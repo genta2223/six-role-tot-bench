@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/genta2223/six-role-tot-bench/benchmarks/tasks_schema.json",
+  "title": "six-role-tot-bench Benchmark Task Suite Schema",
+  "description": "4カテゴリ（実測解剖・論理トラップ・構造発見・軽量実装）の研究ベンチマーク課題を定義するJSONスキーマ。",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "preregistration_lock",
+    "categories",
+    "tasks"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "preregistration_lock": {
+      "type": "object",
+      "required": [
+        "locked",
+        "lock_commit_sha",
+        "locked_at_utc",
+        "imputation_forbidden"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        },
+        "lock_commit_sha": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "locked_at_utc": {
+          "type": ["string", "null"]
+        },
+        "imputation_forbidden": {
+          "type": "boolean",
+          "const": true
+        }
+      }
+    },
+    "categories": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "empirical_anatomy",
+          "logic_trap",
+          "structural_discovery",
+          "lightweight_implementation"
+        ]
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/task"
+      }
+    }
+  },
+  "$defs": {
+    "task": {
+      "type": "object",
+      "required": [
+        "task_id",
+        "category",
+        "title",
+        "difficulty",
+        "prompt",
+        "expected_output_sections",
+        "token_budget",
+        "objective_criteria",
+        "forbidden_leak_terms_extra"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "type": "string",
+          "pattern": "^T[0-9]{2}_[a-z0-9_]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "empirical_anatomy",
+            "logic_trap",
+            "structural_discovery",
+            "lightweight_implementation"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["medium", "hard", "frontier"]
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 20
+        },
+        "primary_data_refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "sha256"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string" },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "expected_output_sections": {
+          "type": "array",
+          "minItems": 4,
+          "items": {
+            "type": "string"
+          }
+        },
+        "token_budget": {
+          "type": "object",
+          "required": [
+            "target_total_tokens",
+            "max_relative_diff",
+            "turn_targets"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "target_total_tokens": {
+              "type": "integer",
+              "minimum": 200
+            },
+            "max_relative_diff": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 0.15
+            },
+            "turn_targets": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "integer",
+                "minimum": 50
+              }
+            }
+          }
+        },
+        "objective_criteria": {
+          "type": "object",
+          "required": ["evaluation_type", "checks"],
+          "additionalProperties": false,
+          "properties": {
+            "evaluation_type": {
+              "type": "string",
+              "enum": [
+                "numeric_audit",
+                "trap_detection_keys",
+                "structural_invariant_checklist",
+                "unit_test_suite"
+              ]
+            },
+            "checks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["check_id", "description", "weight"],
+                "additionalProperties": false,
+                "properties": {
+                  "check_id": { "type": "string" },
+                  "description": { "type": "string" },
+                  "weight": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1.0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "forbidden_leak_terms_extra": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

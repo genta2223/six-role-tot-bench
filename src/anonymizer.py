@@ -1,0 +1,356 @@
+"""Anonymizer and Leakage Detector for six-role-tot-bench.
+
+Responsibilities:
+1. Strip method-specific structural headers/markers and normalize candidate outputs
+   into a unified evaluation template.
+2. Detect ANY remaining method/role/persona/turn/branch leakage tokens and raise
+   LeakageDetectedError immediately if even one token remains.
+3. Shuffle candidate group assignments with a fixed seed into CAND_1..CAND_4,
+   emitting a blind evaluation packet and a separate keyed blind map.
+
+Scientific Guards:
+- AST assert == 0 (explicit exceptions only)
+- No missing value imputation
+- Zero-leakage blinding enforcement
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import random
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+
+class AnonymizationError(ValueError):
+    """Base error for anonymization failures."""
+
+
+class MissingCandidateError(AnonymizationError):
+    """Raised when required candidate outputs are missing or empty."""
+
+
+class LeakageDetectedError(AnonymizationError):
+    """Raised immediately when any method-identifying token leaks into anonymized text."""
+
+    def __init__(self, findings: Sequence[Dict[str, Any]], candidate_label: Optional[str] = None) -> None:
+        self.findings = list(findings)
+        self.candidate_label = candidate_label
+        summary_tokens = ", ".join(sorted({str(item["matched_text"]) for item in self.findings}))
+        prefix = f"[{candidate_label}] " if candidate_label else ""
+        super().__init__(
+            f"{prefix}Leakage detected ({len(self.findings)} hit(s)): {summary_tokens}"
+        )
+
+
+UNIFIED_SECTIONS: Tuple[str, ...] = (
+    "結論",
+    "根拠と分析",
+    "限界と反証条件",
+    "検証手順・実装",
+)
+
+# Patterns that must NEVER appear in anonymized candidate outputs.
+# Each tuple is (rule_id, compiled_regex).
+FORBIDDEN_LEAK_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
+    ("role_expert", re.compile(r"(?<![A-Za-z0-9_])Expert(?:\s*[A-C1-3])?(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("role_assistant_ja", re.compile(r"助手(?:\s*[A-CＡ-Ｃ1-3１-３])?")),
+    ("role_assistant_en", re.compile(r"(?<![A-Za-z0-9_])Assistant\s*[A-C1-3](?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("persona_einstein_ja", re.compile(r"アインシュタイン")),
+    ("persona_einstein_en", re.compile(r"(?<![A-Za-z0-9_])Einstein(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("persona_dirac_ja", re.compile(r"ディラック")),
+    ("persona_dirac_en", re.compile(r"(?<![A-Za-z0-9_])Dirac(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("persona_neumann_ja", re.compile(r"フォン[・\s]?ノイマン")),
+    ("persona_neumann_en", re.compile(r"(?<![A-Za-z0-9_])(?:von\s+)?Neumann(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("role_anti_conservative", re.compile(r"Anti[-\s]?Conservative", re.IGNORECASE)),
+    ("role_anti_conservative_ja", re.compile(r"反保守")),
+    ("tot_branch_en", re.compile(r"(?<![A-Za-z0-9_])Branch(?:\s*[0-9A-Za-z]+)?(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("tot_branch_ja", re.compile(r"思考ブランチ")),
+    ("tot_turn_en", re.compile(r"(?<![A-Za-z0-9_])Turn\s*[0-9]+(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("tot_turn_ja", re.compile(r"ターン\s*[0-9０-９]+")),
+    ("method_six_role_tot", re.compile(r"Six[-\s]?Role\s*ToT|6人ToT|６人ToT|5人版|５人版", re.IGNORECASE)),
+    ("method_standard_tot", re.compile(r"Standard\s*ToT|Matched\s*4[-\s]?Turn\s*ToT|通常ToT", re.IGNORECASE)),
+    ("method_ablation", re.compile(r"(?<![A-Za-z0-9_])No\s+Assistant\s+C(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("group_label", re.compile(r"(?<![A-Za-z0-9_])G[1-4](?![A-Za-z0-9_])")),
+)
+
+# Line-level structural prefixes that are safe to strip automatically before leakage auditing.
+STRIPPABLE_HEADER_LINE_PATTERNS: Tuple[re.Pattern[str], ...] = (
+    re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Turn\s*[0-9]+|ターン\s*[0-9０-９]+)(?:\s*[:：\-—].*)?(?:\*\*)?\s*$", re.IGNORECASE),
+    re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Branch\s*[0-9A-Za-z]+|思考ブランチ\s*[0-9０-９A-Za-z]*)(?:\s*[:：\-—].*)?(?:\*\*)?\s*$", re.IGNORECASE),
+    re.compile(
+        r"^\s*(?:[-*]\s*)?(?:\*\*)?(?:Expert\s*[A-C1-3]|助手\s*[A-CＡ-Ｃ1-3１-３]|Assistant\s*[A-C1-3]|"
+        r"アインシュタイン|ディラック|フォン[・\s]?ノイマン|Anti[-\s]?Conservative)"
+        r"(?:\s*[（(][^）)]*[）)])?(?:\*\*)?\s*[:：]\s*",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Group\s*)?G[1-4](?:\s*[:：\-—].*)?(?:\*\*)?\s*$",
+        re.IGNORECASE,
+    ),
+)
+
+
+@dataclass(frozen=True)
+class LeakageFinding:
+    rule_id: str
+    matched_text: str
+    line_number: int
+    line_excerpt: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "rule_id": self.rule_id,
+            "matched_text": self.matched_text,
+            "line_number": self.line_number,
+            "line_excerpt": self.line_excerpt,
+        }
+
+
+def detect_leakage(
+    text: str,
+    extra_forbidden_terms: Optional[Sequence[str]] = None,
+) -> List[Dict[str, Any]]:
+    """Scan text for any method-identifying leakage tokens.
+
+    Returns a list of finding dicts (empty list means zero leakage).
+    """
+    if not isinstance(text, str):
+        raise AnonymizationError("Input text for leakage detection must be a string.")
+
+    compiled_patterns: List[Tuple[str, re.Pattern[str]]] = list(FORBIDDEN_LEAK_PATTERNS)
+    if extra_forbidden_terms:
+        for idx, term in enumerate(extra_forbidden_terms):
+            if term and isinstance(term, str):
+                compiled_patterns.append((f"extra_term_{idx}", re.compile(re.escape(term), re.IGNORECASE)))
+
+    findings: List[Dict[str, Any]] = []
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        for rule_id, pattern in compiled_patterns:
+            for match in pattern.finditer(line):
+                finding = LeakageFinding(
+                    rule_id=rule_id,
+                    matched_text=match.group(0),
+                    line_number=line_no,
+                    line_excerpt=line.strip()[:160],
+                )
+                findings.append(finding.to_dict())
+    return findings
+
+
+def verify_no_leakage(
+    text: str,
+    candidate_label: Optional[str] = None,
+    extra_forbidden_terms: Optional[Sequence[str]] = None,
+) -> None:
+    """Raise LeakageDetectedError immediately if any leakage token is found."""
+    findings = detect_leakage(text, extra_forbidden_terms=extra_forbidden_terms)
+    if findings:
+        raise LeakageDetectedError(findings, candidate_label=candidate_label)
+
+
+def strip_structural_markers(raw_text: str) -> str:
+    """Remove structural role/turn/branch header prefixes without altering substantive content."""
+    if not isinstance(raw_text, str) or not raw_text.strip():
+        raise MissingCandidateError("Candidate output text is missing or empty.")
+
+    cleaned_lines: List[str] = []
+    for line in raw_text.splitlines():
+        updated = line
+        skip_line = False
+        for idx, pattern in enumerate(STRIPPABLE_HEADER_LINE_PATTERNS):
+            if idx in (0, 1, 3):
+                if pattern.match(updated):
+                    skip_line = True
+                    break
+            else:
+                updated = pattern.sub("", updated)
+        if not skip_line:
+            cleaned_lines.append(updated.rstrip())
+
+    # Collapse excessive blank lines
+    collapsed = re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned_lines)).strip()
+    if not collapsed:
+        raise MissingCandidateError("Candidate output became empty after stripping structural markers.")
+    return collapsed
+
+
+def format_unified_template(body_text: str) -> str:
+    """Ensure the candidate response adheres to the unified Markdown template.
+
+    If all required unified section headers already exist, preserve their content
+    in canonical order; otherwise wrap the cleaned text under a standard header block
+    while keeping all substantive text intact.
+    """
+    section_pattern = re.compile(
+        r"^##\s*(結論|根拠と分析|限界と反証条件|検証手順・実装)\s*$",
+        re.MULTILINE,
+    )
+    matches = list(section_pattern.finditer(body_text))
+    if not matches:
+        return (
+            "## 結論\n"
+            f"{body_text.strip()}\n"
+        )
+
+    extracted: Dict[str, str] = {}
+    for i, match in enumerate(matches):
+        header = match.group(1)
+        start = match.end()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(body_text)
+        content = body_text[start:end].strip()
+        if header in extracted and extracted[header]:
+            extracted[header] = f"{extracted[header]}\n\n{content}".strip()
+        else:
+            extracted[header] = content
+
+    rendered_parts: List[str] = []
+    for sec in UNIFIED_SECTIONS:
+        if sec in extracted and extracted[sec]:
+            rendered_parts.append(f"## {sec}\n{extracted[sec]}")
+    if not rendered_parts:
+        raise MissingCandidateError("No non-empty unified sections could be formatted.")
+    return "\n\n".join(rendered_parts).strip() + "\n"
+
+
+def anonymize_single_response(
+    raw_text: str,
+    candidate_label: Optional[str] = None,
+    extra_forbidden_terms: Optional[Sequence[str]] = None,
+) -> str:
+    """Strip structural headers, format to unified template, and enforce zero leakage."""
+    stripped = strip_structural_markers(raw_text)
+    formatted = format_unified_template(stripped)
+    verify_no_leakage(
+        formatted,
+        candidate_label=candidate_label,
+        extra_forbidden_terms=extra_forbidden_terms,
+    )
+    return formatted
+
+
+def build_blind_packet(
+    task_id: str,
+    group_outputs: Mapping[str, str],
+    seed: int,
+    extra_forbidden_terms: Optional[Sequence[str]] = None,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Create a blinded evaluation packet (CAND_1..CAND_N) and a separate keyed blind map.
+
+    Args:
+        task_id: Identifier of the benchmark task.
+        group_outputs: Mapping from group_id (e.g., G1..G4) to raw response text.
+        seed: Fixed integer seed for reproducible deterministic shuffling.
+        extra_forbidden_terms: Optional task-specific forbidden terms.
+
+    Returns:
+        Tuple of (blind_packet, blind_key_map).
+    """
+    if not task_id or not isinstance(task_id, str):
+        raise AnonymizationError("task_id must be a non-empty string.")
+    if not group_outputs:
+        raise MissingCandidateError("group_outputs cannot be empty.")
+
+    sorted_groups = sorted(group_outputs.keys())
+    for gid in sorted_groups:
+        val = group_outputs[gid]
+        if val is None or not isinstance(val, str) or not val.strip():
+            raise MissingCandidateError(f"Missing or empty output for group '{gid}' (imputation forbidden).")
+
+    rng = random.Random(seed)
+    shuffled_groups = list(sorted_groups)
+    rng.shuffle(shuffled_groups)
+
+    candidates: List[Dict[str, Any]] = []
+    label_to_group: Dict[str, str] = {}
+
+    for idx, gid in enumerate(shuffled_groups, start=1):
+        cand_label = f"CAND_{idx}"
+        anonymized_text = anonymize_single_response(
+            group_outputs[gid],
+            candidate_label=cand_label,
+            extra_forbidden_terms=extra_forbidden_terms,
+        )
+        candidates.append(
+            {
+                "candidate_id": cand_label,
+                "response_markdown": anonymized_text,
+                "char_count": len(anonymized_text),
+                "sha256": hashlib.sha256(anonymized_text.encode("utf-8")).hexdigest(),
+            }
+        )
+        label_to_group[cand_label] = gid
+
+    packet_core = {
+        "schema_version": "1.0.0",
+        "task_id": task_id,
+        "blinded": True,
+        "leakage_audit_passed": True,
+        "candidate_count": len(candidates),
+        "candidates": candidates,
+    }
+    packet_canonical = json.dumps(packet_core, ensure_ascii=False, sort_keys=True)
+    packet_sha256 = hashlib.sha256(packet_canonical.encode("utf-8")).hexdigest()
+
+    blind_packet = dict(packet_core)
+    blind_packet["packet_sha256"] = packet_sha256
+
+    key_payload = {
+        "schema_version": "1.0.0",
+        "task_id": task_id,
+        "seed": seed,
+        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "packet_sha256": packet_sha256,
+        "candidate_to_group": label_to_group,
+    }
+    key_canonical = json.dumps(
+        {
+            "task_id": task_id,
+            "seed": seed,
+            "packet_sha256": packet_sha256,
+            "candidate_to_group": label_to_group,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    key_payload["key_seal_sha256"] = hashlib.sha256(key_canonical.encode("utf-8")).hexdigest()
+
+    return blind_packet, key_payload
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Anonymize candidate outputs and verify zero leakage.")
+    parser.add_argument("--input", required=True, help="Path to raw JSON containing task_id and group_outputs.")
+    parser.add_argument("--packet-out", required=True, help="Output path for the blinded evaluation packet JSON.")
+    parser.add_argument("--key-out", required=True, help="Output path for the separated keyed blind map JSON.")
+    parser.add_argument("--seed", type=int, required=True, help="Fixed integer seed for deterministic shuffling.")
+    args = parser.parse_args(argv)
+
+    raw_data = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    task_id = raw_data.get("task_id")
+    group_outputs = raw_data.get("group_outputs")
+    extra_terms = raw_data.get("extra_forbidden_terms", [])
+
+    packet, key_map = build_blind_packet(
+        task_id=task_id,
+        group_outputs=group_outputs,
+        seed=args.seed,
+        extra_forbidden_terms=extra_terms,
+    )
+
+    packet_path = Path(args.packet_out)
+    key_path = Path(args.key_out)
+    packet_path.parent.mkdir(parents=True, exist_ok=True)
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    packet_path.write_text(json.dumps(packet, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    key_path.write_text(json.dumps(key_map, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
