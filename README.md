@@ -1,31 +1,32 @@
 # six-role-tot-bench
 
-構造化6人ToT（Tree of Thoughts: Expert 3名＋助手3名・4ターン）と、トークン数・ターン数を厳密に一致させた通常ToT（Matched 4-Turn ToT）を比較検証するためのベンチマーク基盤。
+構造化6人ToT（Tree of Thoughts: Expert 3名＋助手3名・4ターン）と、トークン予算・ターン数・検証指示を厳密統制した対照群（G1〜G5）を比較検証するためのベンチマーク基盤。
 
 - **研究フェーズ**: `PURE DISCOVERY`（論文化 `.tex` / `.pdf` の生成・コミット禁止）
 - **対象リポジトリ**: `genta2223/six-role-tot-bench`
-- **現在サイクル**: Cycle 0（Scaffolding & Audit Infrastructure）
+- **現在サイクル**: Cycle 0R（独立監査 `MUST-01`〜`MUST-05` 反映済み）
 
-## 1. 研究目的と4群比較設計
+## 1. 研究目的と5群比較設計
 
-「複数人格・役割分担（特に反保守・反証担当の助手Cを含む6人構造）が、単純な推論トークン増量や多ターン化を超えた本質的優位性を持つのか」を、トークン予算・ターン数・評価バイアスを統制したうえで検証する。
+「6人ToT（G3）の性能向上は、単なるトークン増量・多ターン化（G2）を超えるか。さらに、その効果は**検証チェックリスト・反証指示（G5）**によるものか、それとも**人格・役割付与（G3 − G5）**固有の効果なのか」を、客観正答率を主要評価項目として検証する。
 
-| 群ID | 手法名 | 構造 | 対照としての役割 |
+| 群ID | 手法名 | 構造 | 比較上の役割 |
 | :--- | :--- | :--- | :--- |
-| **G1** | Standard ToT（素朴版） | 単一プロンプト・標準分岐探索 | ベースライン（素朴ToT） |
-| **G2** | Matched 4-Turn ToT | 4ターン・トークン予算一致の通常ToT | **最重要対照群**（トークン増量・多ターン効果の分離） |
-| **G3** | Six-Role ToT | Expert 3名＋助手3名・4ターン構造化討議 | **提案手法**（役割分化＋反証構造の効果検証） |
-| **G4** | Ablation (No Assistant C) | Expert 3名＋助手2名（助手C抜き）・4ターン | **アブレーション群**（反保守・反証役の寄与分離） |
+| **G1** | Standard ToT（素朴版） | 1ターン・標準分岐探索 | ベースライン |
+| **G2** | Matched 4-Turn ToT | 4ターン・トークン予算一致の通常ToT | **主要対照群**（`G3 - G2` 主要比較） |
+| **G3** | Six-Role ToT | Expert 3名＋助手3名・4ターン・守り50%/攻め50% | **提案手法** |
+| **G4** | Ablation (No Assistant C) | Expert 3名＋助手2名（助手C抜き）・4ターン | **副次アブレーション**（`G3 - G4`） |
+| **G5** | Role-Free Instruction-Matched ToT | 役割名・割当なし・G3と同一検証項目・反証指示・守り50%/攻め50%・4ターン | **メカニズム対照群**（`G3 - G5`） |
+
+※実験群メタデータは [docs/PROMPT_DESIGN_NOTES.md](docs/PROMPT_DESIGN_NOTES.md) に完全分離し、`prompts/*.md` にはモデル投入用の純粋なプロンプト本文のみを収録しています。
 
 ## 2. 科学ガード規約（厳守）
 
-本リポジトリでは以下の5つの科学ガードを自動監査およびプロセス規律として強制する。
-
-1. **`AST assert == 0`**: 製品コード・検証コードのすべてにおいて Python の `assert` 文を禁止し、明示的な例外送出または構造化された検証レポート返却を行う。
-2. **SHA-256 マニフェスト検証**: 全データ・設定・スクリプト・結果ファイルに対して `manifests/sha256_manifest.json` による完全整合性検証を通す。
-3. **欠損値の推測補完禁止**: 欠損した採点・メトリクス・トークン計測値を平均値や推測値で補完してはならない（欠損時は明示的にエラーまたは `MISSING` として停止・報告する）。
-4. **事前登録ロック（Pre-registration Lock）**: 実験実行前に課題セット・評価ルーブリック・判定閾値・事前予測を Git コミットで固定する。
-5. **完全匿名化（Blinding）**: 採点前に `src/anonymizer.py` で手法名・役割名（`Expert A`、`助手C`、`Branch`、`Turn` 等）を自動剥離し、統一フォーマットへ整形したうえでランダムラベル（`CAND_1`〜`CAND_4`）へ置換する。リーク検査（Leakage Detector）が1語でも識別トークンを検知した場合は即座に停止する。
+1. **`AST assert == 0`**: 全 `.py` ファイルで `assert` 文を禁止し、明示的例外または検証レポートを返す。
+2. **SHA-256 マニフェスト検証**: 全データ・設定・スクリプト・結果ファイルに対して `manifests/sha256_manifest.json` による 100% 双方向整合性検証を通す。
+3. **欠損値の推測補完禁止**: 欠損した採点・トークン計測値・客観スコアの推測補完を禁止する（`reasoning_tokens` が観測不可な場合のみ `null` 許容とし、主張を `Token-Budget-Matched` に限定）。
+4. **事前登録ロック & アンブラインド前ロック**: 実験前の課題・ルーブリック・SESOI・同等性マージン固定に加え、群解除前に `pre_unblind_lock.json` の検証を強制する。
+5. **完全匿名化（Blinding）**: `(task_id, replication_id)` ごとの独立秘密シードで `CAND_1`〜`CAND_5` へ置換し、Leakage Detector で手法・役割識別語 0 語を強制する。
 
 ## 3. ディレクトリ構成
 
@@ -33,22 +34,24 @@
 six-role-tot-bench/
 ├── README.md
 ├── docs/
-│   ├── WORKFLOW_PROTOCOL.md           # 実行・匿名化・並行ブラインド評価プロトコル
-│   └── EVALUATION_RUBRIC.md           # 5軸100点ルーブリック＋客観判定基準＋トークン効率定義
+│   ├── WORKFLOW_PROTOCOL.md           # 実行・分離予算監査・独立評価・統計・前ロックプロトコル
+│   ├── EVALUATION_RUBRIC.md           # 客観主軸・対称5軸ルーブリック・SESOI・同等性マージン
+│   └── PROMPT_DESIGN_NOTES.md         # 5群設計メタデータ（prompts/*.md からの完全分離先）
 ├── prompts/
-│   ├── g1_standard_tot.md             # 群1：通常ToT（素朴版）
-│   ├── g2_matched_4turn_tot.md        # 群2：トークン一致・4ターン通常ToT
-│   ├── g3_six_role_tot.md             # 群3：6人ToT（Expert 3名＋助手3名・4ターン）
-│   └── g4_ablation_no_assistant_c.md  # 群4：助手C抜きアブレーション（5人版）
+│   ├── g1_standard_tot.md             # G1 純粋プロンプト本文
+│   ├── g2_matched_4turn_tot.md        # G2 純粋プロンプト本文
+│   ├── g3_six_role_tot.md             # G3 純粋プロンプト本文（守り50%・攻め50%）
+│   ├── g4_ablation_no_assistant_c.md  # G4 純粋プロンプト本文
+│   └── g5_role_free_instruction_matched_tot.md  # G5 純粋プロンプト本文（役割名除去・同一指示）
 ├── benchmarks/
-│   └── tasks_schema.json              # 4カテゴリ課題のJSONスキーマ定義
+│   └── tasks_schema.json              # 4カテゴリ＋正常問題・外部未見・客観主軸スキーマ
 ├── src/
-│   ├── anonymizer.py                  # 剥離・統一整形・シャッフル・リーク検知
-│   ├── token_budget_checker.py        # G2/G3 トークン数・文字数バランス監査
+│   ├── anonymizer.py                  # 見出し前保持・5群完全一致・独立秘密シード・リーク検知
+│   ├── token_budget_checker.py        # 内部検討長/最終回答長の分離監査・5%厳格閾値
 │   ├── manifest_audit.py              # AST assert==0 / .tex,.pdf==0 / SHA-256 監査
-│   └── scoring_aggregator.py          # ブラインド採点と客観テストの集計・最終段階のみの対応解除
+│   └── scoring_aggregator.py          # 客観主軸＋Cluster Bootstrap CI・ICC/Kendall・前ロック強制
 ├── tests/
-│   └── test_pipeline_integrity.py     # リーク検知・トークン監査・マニフェスト監査テスト
+│   └── test_pipeline_integrity.py     # MUST-01〜05 対応パイプライン整合性テスト
 ├── results/                           # 実行ログ・匿名化パケット・採点結果
 └── manifests/
     └── sha256_manifest.json           # 自動生成 SHA-256 マニフェスト

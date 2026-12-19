@@ -1,12 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/genta2223/six-role-tot-bench/benchmarks/tasks_schema.json",
-  "title": "six-role-tot-bench Benchmark Task Suite Schema",
-  "description": "4カテゴリ（実測解剖・論理トラップ・構造発見・軽量実装）の研究ベンチマーク課題を定義するJSONスキーマ。",
+  "title": "six-role-tot-bench Benchmark Task Suite Schema (Cycle 0R)",
+  "description": "4カテゴリ（実測解剖・論理トラップ・構造発見・軽量実装）の研究ベンチマーク課題スキーマ。正常問題フラグ・外部未見ソース・主要客観指標を必須化。",
   "type": "object",
   "required": [
     "schema_version",
     "preregistration_lock",
+    "pilot_design",
     "categories",
     "tasks"
   ],
@@ -22,7 +23,8 @@
         "locked",
         "lock_commit_sha",
         "locked_at_utc",
-        "imputation_forbidden"
+        "imputation_forbidden",
+        "selective_regeneration_forbidden"
       ],
       "additionalProperties": false,
       "properties": {
@@ -39,6 +41,45 @@
         "imputation_forbidden": {
           "type": "boolean",
           "const": true
+        },
+        "selective_regeneration_forbidden": {
+          "type": "boolean",
+          "const": true
+        }
+      }
+    },
+    "pilot_design": {
+      "type": "object",
+      "required": [
+        "groups",
+        "tasks_per_category",
+        "replications_per_task",
+        "min_external_unseen_ratio"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "groups": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["G1", "G2", "G3", "G4", "G5"]
+          }
+        },
+        "tasks_per_category": {
+          "type": "integer",
+          "minimum": 3
+        },
+        "replications_per_task": {
+          "type": "integer",
+          "minimum": 5
+        },
+        "min_external_unseen_ratio": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1.0
         }
       }
     },
@@ -72,6 +113,9 @@
         "category",
         "title",
         "difficulty",
+        "is_clean_control",
+        "author_source",
+        "primary_objective_metric",
         "prompt",
         "expected_output_sections",
         "token_budget",
@@ -100,6 +144,25 @@
         "difficulty": {
           "type": "string",
           "enum": ["medium", "hard", "frontier"]
+        },
+        "is_clean_control": {
+          "type": "boolean",
+          "description": "反証不要な正常問題（真命題・正常データ）フラグ。過剰懐疑・誤反証の減点判定に使用。"
+        },
+        "author_source": {
+          "type": "string",
+          "enum": ["internal", "external_unseen"],
+          "description": "課題の作成元。半数以上を external_unseen とする。"
+        },
+        "primary_objective_metric": {
+          "type": "string",
+          "enum": [
+            "numeric_match",
+            "auto_verify",
+            "unseen_prediction",
+            "hidden_tests"
+          ],
+          "description": "主要評価項目（客観正答率）の自動検証方式。"
         },
         "prompt": {
           "type": "string",
@@ -130,20 +193,25 @@
         "token_budget": {
           "type": "object",
           "required": [
-            "target_total_tokens",
+            "target_internal_deliberation_tokens",
+            "target_final_answer_tokens",
             "max_relative_diff",
             "turn_targets"
           ],
           "additionalProperties": false,
           "properties": {
-            "target_total_tokens": {
+            "target_internal_deliberation_tokens": {
               "type": "integer",
               "minimum": 200
+            },
+            "target_final_answer_tokens": {
+              "type": "integer",
+              "minimum": 100
             },
             "max_relative_diff": {
               "type": "number",
               "minimum": 0.01,
-              "maximum": 0.15
+              "maximum": 0.05
             },
             "turn_targets": {
               "type": "array",
@@ -164,10 +232,10 @@
             "evaluation_type": {
               "type": "string",
               "enum": [
-                "numeric_audit",
-                "trap_detection_keys",
-                "structural_invariant_checklist",
-                "unit_test_suite"
+                "numeric_match",
+                "auto_verify",
+                "unseen_prediction",
+                "hidden_tests"
               ]
             },
             "checks": {

@@ -1,12 +1,14 @@
-"""Anonymizer and Leakage Detector for six-role-tot-bench.
+"""Anonymizer and Leakage Detector for six-role-tot-bench (Cycle 0R).
 
 Responsibilities:
 1. Strip method-specific structural headers/markers and normalize candidate outputs
-   into a unified evaluation template.
-2. Detect ANY remaining method/role/persona/turn/branch leakage tokens and raise
+   into a unified evaluation template while preserving ALL substantive pre-header text.
+2. Enforce exact expected group set membership (default: {G1, G2, G3, G4, G5}).
+3. Detect ANY remaining method/role/persona/turn/branch leakage tokens and raise
    LeakageDetectedError immediately if even one token remains.
-3. Shuffle candidate group assignments with a fixed seed into CAND_1..CAND_4,
-   emitting a blind evaluation packet and a separate keyed blind map.
+4. Shuffle candidate assignments using an independent secret seed per
+   (task_id, replication_id), emitting a blind packet (CAND_1..CAND_5) and a
+   separately sealed blind key map.
 
 Scientific Guards:
 - AST assert == 0 (explicit exceptions only)
@@ -18,13 +20,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
 import random
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
 
 
 class AnonymizationError(ValueError):
@@ -33,6 +36,10 @@ class AnonymizationError(ValueError):
 
 class MissingCandidateError(AnonymizationError):
     """Raised when required candidate outputs are missing or empty."""
+
+
+class IncompleteGroupSetError(AnonymizationError):
+    """Raised when input group IDs do not exactly match the expected group set."""
 
 
 class LeakageDetectedError(AnonymizationError):
@@ -48,6 +55,8 @@ class LeakageDetectedError(AnonymizationError):
         )
 
 
+DEFAULT_EXPECTED_GROUPS: FrozenSet[str] = frozenset({"G1", "G2", "G3", "G4", "G5"})
+
 UNIFIED_SECTIONS: Tuple[str, ...] = (
     "結論",
     "根拠と分析",
@@ -56,7 +65,6 @@ UNIFIED_SECTIONS: Tuple[str, ...] = (
 )
 
 # Patterns that must NEVER appear in anonymized candidate outputs.
-# Each tuple is (rule_id, compiled_regex).
 FORBIDDEN_LEAK_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     ("role_expert", re.compile(r"(?<![A-Za-z0-9_])Expert(?:\s*[A-C1-3])?(?![A-Za-z0-9_])", re.IGNORECASE)),
     ("role_assistant_ja", re.compile(r"助手(?:\s*[A-CＡ-Ｃ1-3１-３])?")),
@@ -75,11 +83,12 @@ FORBIDDEN_LEAK_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     ("tot_turn_ja", re.compile(r"ターン\s*[0-9０-９]+")),
     ("method_six_role_tot", re.compile(r"Six[-\s]?Role\s*ToT|6人ToT|６人ToT|5人版|５人版", re.IGNORECASE)),
     ("method_standard_tot", re.compile(r"Standard\s*ToT|Matched\s*4[-\s]?Turn\s*ToT|通常ToT", re.IGNORECASE)),
+    ("method_role_free_tot", re.compile(r"Role[-\s]?Free\s+Instruction[-\s]?Matched\s*ToT", re.IGNORECASE)),
     ("method_ablation", re.compile(r"(?<![A-Za-z0-9_])No\s+Assistant\s+C(?![A-Za-z0-9_])", re.IGNORECASE)),
-    ("group_label", re.compile(r"(?<![A-Za-z0-9_])G[1-4](?![A-Za-z0-9_])")),
+    ("group_label", re.compile(r"(?<![A-Za-z0-9_])G[1-5](?![A-Za-z0-9_])")),
 )
 
-# Line-level structural prefixes that are safe to strip automatically before leakage auditing.
+# Line-level structural prefixes safe to strip automatically before leakage auditing.
 STRIPPABLE_HEADER_LINE_PATTERNS: Tuple[re.Pattern[str], ...] = (
     re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Turn\s*[0-9]+|ターン\s*[0-9０-９]+)(?:\s*[:：\-—].*)?(?:\*\*)?\s*$", re.IGNORECASE),
     re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Branch\s*[0-9A-Za-z]+|思考ブランチ\s*[0-9０-９A-Za-z]*)(?:\s*[:：\-—].*)?(?:\*\*)?\s*$", re.IGNORECASE),
@@ -90,7 +99,7 @@ STRIPPABLE_HEADER_LINE_PATTERNS: Tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(
-        r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Group\s*)?G[1-4](?:\s*[:：\-—].*)?(?:\*\*)?\s*$",
+        r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Group\s*)?G[1-5](?:\s*[:：\-—].*)?(?:\*\*)?\s*$",
         re.IGNORECASE,
     ),
 )
@@ -112,14 +121,27 @@ class LeakageFinding:
         }
 
 
+def derive_unit_secret_seed(
+    master_secret: str,
+    task_id: str,
+    replication_id: str,
+) -> str:
+    """Derive a cryptographically independent secret seed per (task_id, replication_id)."""
+    if not master_secret or not isinstance(master_secret, str):
+        raise AnonymizationError("master_secret must be a non-empty string.")
+    if not task_id or not isinstance(task_id, str):
+        raise AnonymizationError("task_id must be a non-empty string.")
+    if not replication_id or not isinstance(replication_id, str):
+        raise AnonymizationError("replication_id must be a non-empty string.")
+    msg = f"{task_id}::{replication_id}".encode("utf-8")
+    return hmac.new(master_secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+
 def detect_leakage(
     text: str,
     extra_forbidden_terms: Optional[Sequence[str]] = None,
 ) -> List[Dict[str, Any]]:
-    """Scan text for any method-identifying leakage tokens.
-
-    Returns a list of finding dicts (empty list means zero leakage).
-    """
+    """Scan text for any method-identifying leakage tokens."""
     if not isinstance(text, str):
         raise AnonymizationError("Input text for leakage detection must be a string.")
 
@@ -173,7 +195,6 @@ def strip_structural_markers(raw_text: str) -> str:
         if not skip_line:
             cleaned_lines.append(updated.rstrip())
 
-    # Collapse excessive blank lines
     collapsed = re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned_lines)).strip()
     if not collapsed:
         raise MissingCandidateError("Candidate output became empty after stripping structural markers.")
@@ -181,33 +202,40 @@ def strip_structural_markers(raw_text: str) -> str:
 
 
 def format_unified_template(body_text: str) -> str:
-    """Ensure the candidate response adheres to the unified Markdown template.
+    """Format candidate response into the unified Markdown template.
 
-    If all required unified section headers already exist, preserve their content
-    in canonical order; otherwise wrap the cleaned text under a standard header block
-    while keeping all substantive text intact.
+    MUST-04 Fix: Any substantive text appearing BEFORE the first recognized section
+    header (preamble/lead-in conclusions/numbers) is preserved intact at the top of
+    the unified `## 結論` section rather than being discarded.
     """
     section_pattern = re.compile(
-        r"^##\s*(結論|根拠と分析|限界と反証条件|検証手順・実装)\s*$",
+        r"^##\s*(?:[0-9０-９]+[\.\)．、]\s*)?(結論|根拠と分析|限界と反証条件|検証手順・実装)\s*$",
         re.MULTILINE,
     )
     matches = list(section_pattern.finditer(body_text))
     if not matches:
-        return (
-            "## 結論\n"
-            f"{body_text.strip()}\n"
-        )
+        return f"## 結論\n{body_text.strip()}\n"
 
+    preamble = body_text[: matches[0].start()].strip()
     extracted: Dict[str, str] = {}
+
     for i, match in enumerate(matches):
         header = match.group(1)
         start = match.end()
         end = matches[i + 1].start() if i + 1 < len(matches) else len(body_text)
         content = body_text[start:end].strip()
         if header in extracted and extracted[header]:
-            extracted[header] = f"{extracted[header]}\n\n{content}".strip()
+            if content:
+                extracted[header] = f"{extracted[header]}\n\n{content}".strip()
         else:
             extracted[header] = content
+
+    if preamble:
+        existing_conclusion = extracted.get("結論", "").strip()
+        if existing_conclusion:
+            extracted["結論"] = f"{preamble}\n\n{existing_conclusion}"
+        else:
+            extracted["結論"] = preamble
 
     rendered_parts: List[str] = []
     for sec in UNIFIED_SECTIONS:
@@ -234,35 +262,63 @@ def anonymize_single_response(
     return formatted
 
 
+def validate_group_set(
+    group_outputs: Mapping[str, str],
+    expected_groups: Optional[Sequence[str]] = None,
+) -> List[str]:
+    """Enforce exact match against the expected group set (default: G1..G5)."""
+    if not isinstance(group_outputs, Mapping) or not group_outputs:
+        raise IncompleteGroupSetError("group_outputs must be a non-empty mapping.")
+
+    expected_set = (
+        frozenset(expected_groups) if expected_groups is not None else DEFAULT_EXPECTED_GROUPS
+    )
+    actual_set = frozenset(group_outputs.keys())
+    if actual_set != expected_set:
+        missing = sorted(expected_set - actual_set)
+        extra = sorted(actual_set - expected_set)
+        raise IncompleteGroupSetError(
+            f"Group set mismatch: expected {sorted(expected_set)}, "
+            f"missing={missing}, extra={extra} (partial blinding forbidden)."
+        )
+    return sorted(actual_set)
+
+
 def build_blind_packet(
     task_id: str,
     group_outputs: Mapping[str, str],
-    seed: int,
+    seed: Union[int, str],
+    replication_id: str = "rep_01",
+    expected_groups: Optional[Sequence[str]] = None,
     extra_forbidden_terms: Optional[Sequence[str]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Create a blinded evaluation packet (CAND_1..CAND_N) and a separate keyed blind map.
+    """Create a blinded evaluation packet (CAND_1..CAND_5) and a separately sealed key map.
 
-    Args:
-        task_id: Identifier of the benchmark task.
-        group_outputs: Mapping from group_id (e.g., G1..G4) to raw response text.
-        seed: Fixed integer seed for reproducible deterministic shuffling.
-        extra_forbidden_terms: Optional task-specific forbidden terms.
-
-    Returns:
-        Tuple of (blind_packet, blind_key_map).
+    Each (task_id, replication_id) must use an independent secret seed (either passed
+    directly or derived via derive_unit_secret_seed).
     """
     if not task_id or not isinstance(task_id, str):
         raise AnonymizationError("task_id must be a non-empty string.")
-    if not group_outputs:
-        raise MissingCandidateError("group_outputs cannot be empty.")
+    if not replication_id or not isinstance(replication_id, str):
+        raise AnonymizationError("replication_id must be a non-empty string.")
+    if seed is None or (isinstance(seed, str) and not seed.strip()):
+        raise AnonymizationError("seed must be a non-empty string or integer.")
 
-    sorted_groups = sorted(group_outputs.keys())
+    sorted_groups = validate_group_set(group_outputs, expected_groups=expected_groups)
     for gid in sorted_groups:
         val = group_outputs[gid]
         if val is None or not isinstance(val, str) or not val.strip():
-            raise MissingCandidateError(f"Missing or empty output for group '{gid}' (imputation forbidden).")
+            raise MissingCandidateError(
+                f"Missing or empty output for group '{gid}' in ({task_id}, {replication_id}) (imputation forbidden)."
+            )
 
-    rng = random.Random(seed)
+    # Bind RNG deterministically to (task_id, replication_id, seed) so even accidental
+    # integer reuse across different units yields distinct shuffles, while still requiring
+    # independent secret seeds per protocol.
+    seed_material = f"{task_id}::{replication_id}::{seed}"
+    seed_digest = hashlib.sha256(seed_material.encode("utf-8")).hexdigest()
+    rng = random.Random(int(seed_digest[:16], 16))
+
     shuffled_groups = list(sorted_groups)
     rng.shuffle(shuffled_groups)
 
@@ -287,8 +343,9 @@ def build_blind_packet(
         label_to_group[cand_label] = gid
 
     packet_core = {
-        "schema_version": "1.0.0",
+        "schema_version": "2.0.0",
         "task_id": task_id,
+        "replication_id": replication_id,
         "blinded": True,
         "leakage_audit_passed": True,
         "candidate_count": len(candidates),
@@ -300,46 +357,47 @@ def build_blind_packet(
     blind_packet = dict(packet_core)
     blind_packet["packet_sha256"] = packet_sha256
 
-    key_payload = {
-        "schema_version": "1.0.0",
+    key_core = {
         "task_id": task_id,
-        "seed": seed,
-        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "replication_id": replication_id,
+        "seed_commitment_sha256": seed_digest,
         "packet_sha256": packet_sha256,
         "candidate_to_group": label_to_group,
     }
-    key_canonical = json.dumps(
-        {
-            "task_id": task_id,
-            "seed": seed,
-            "packet_sha256": packet_sha256,
-            "candidate_to_group": label_to_group,
-        },
-        ensure_ascii=False,
-        sort_keys=True,
-    )
-    key_payload["key_seal_sha256"] = hashlib.sha256(key_canonical.encode("utf-8")).hexdigest()
-
+    key_canonical = json.dumps(key_core, ensure_ascii=False, sort_keys=True)
+    key_payload = {
+        "schema_version": "2.0.0",
+        "task_id": task_id,
+        "replication_id": replication_id,
+        "seed_commitment_sha256": seed_digest,
+        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "packet_sha256": packet_sha256,
+        "candidate_to_group": label_to_group,
+        "key_seal_sha256": hashlib.sha256(key_canonical.encode("utf-8")).hexdigest(),
+    }
     return blind_packet, key_payload
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Anonymize candidate outputs and verify zero leakage.")
-    parser.add_argument("--input", required=True, help="Path to raw JSON containing task_id and group_outputs.")
+    parser = argparse.ArgumentParser(description="Anonymize G1..G5 candidate outputs and verify zero leakage.")
+    parser.add_argument("--input", required=True, help="Path to raw JSON containing task_id, replication_id, group_outputs.")
     parser.add_argument("--packet-out", required=True, help="Output path for the blinded evaluation packet JSON.")
     parser.add_argument("--key-out", required=True, help="Output path for the separated keyed blind map JSON.")
-    parser.add_argument("--seed", type=int, required=True, help="Fixed integer seed for deterministic shuffling.")
+    parser.add_argument("--master-secret", required=True, help="Secret key used to derive an independent seed per (task_id, replication_id).")
     args = parser.parse_args(argv)
 
     raw_data = json.loads(Path(args.input).read_text(encoding="utf-8"))
     task_id = raw_data.get("task_id")
+    replication_id = raw_data.get("replication_id", "rep_01")
     group_outputs = raw_data.get("group_outputs")
     extra_terms = raw_data.get("extra_forbidden_terms", [])
 
+    unit_seed = derive_unit_secret_seed(args.master_secret, task_id=task_id, replication_id=replication_id)
     packet, key_map = build_blind_packet(
         task_id=task_id,
+        replication_id=replication_id,
         group_outputs=group_outputs,
-        seed=args.seed,
+        seed=unit_seed,
         extra_forbidden_terms=extra_terms,
     )
 
