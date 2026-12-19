@@ -1,8 +1,12 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 18,
+  "file_count": 19,
   "files": {
+    ".gitattributes": {
+      "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
+      "bytes": 19
+    },
     ".gitignore": {
       "sha256": "b87605aaa09ec1a37f74ec556df96499c6db9eb8e3bc52594987cd3de8ac7f4d",
       "bytes": 215
@@ -48,8 +52,8 @@
       "bytes": 3563
     },
     "results/.gitkeep": {
-      "sha256": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
-      "bytes": 2
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "bytes": 1
     },
     "src/__init__.py": {
       "sha256": "2e26068eb91b6d28d4f57f43ff614af2343c820cd07ddbc0903a830a12482fab",
