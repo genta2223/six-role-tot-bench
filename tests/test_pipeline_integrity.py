@@ -217,6 +217,33 @@ class TestAnonymizerBlocker03(unittest.TestCase):
         with self.assertRaises(anonymizer.LeakageDetectedError):
             anonymizer.anonymize_single_response(leaked_code, candidate_label="CAND_2")
 
+    def test_fix02_code_block_verbatim_preservation(self) -> None:
+        """FIX-02: Consecutive newlines and trailing spaces inside fenced code blocks must be preserved byte-for-byte."""
+        verbatim_block = (
+            "```python\n"
+            'TEXT = """line1   \n'
+            "\n"
+            "\n"
+            "line2_after_triple_newline  \n"
+            '"""\n'
+            "def f():   \n"
+            "    return TEXT\n"
+            "```"
+        )
+        raw = (
+            "Turn 1: 重要な前提である。\n\n\n\n"
+            "## 検証手順・実装\n"
+            f"{verbatim_block}\n"
+        )
+        cleaned = anonymizer.anonymize_single_response(raw, candidate_label="CAND_3")
+        self.assertEqual(anonymizer.detect_leakage(cleaned), [])
+        self.assertIn("重要な前提である。", cleaned)
+        # Extract the fenced code block from anonymized output and verify exact equality (==)
+        start = cleaned.index("```python")
+        end = cleaned.index("```", start + 9) + 3
+        extracted_block = cleaned[start:end]
+        self.assertEqual(extracted_block, verbatim_block)
+
     def test_exact_five_group_set_and_independent_secret_seeds(self) -> None:
         three_groups = {g: SAMPLE_CLEAN_RESPONSE for g in ("G1", "G2", "G3")}
         with self.assertRaises(anonymizer.IncompleteGroupSetError):
@@ -399,7 +426,10 @@ class TestScoringAggregatorBlocker02And04(unittest.TestCase):
         guesses = {f"CAND_{i}": f"G{i}" for i in range(1, 6)}
         obj = {f"CAND_{i}": 0.8 for i in range(1, 6)}
         pre_lock = scoring_aggregator.create_pre_unblind_lock(
-            target_commit_sha=commit_sha, bootstrap_resamples=200
+            target_commit_sha=commit_sha,
+            expected_task_ids=["T01_b04"],
+            expected_replication_ids=["rep_01"],
+            bootstrap_resamples=200,
         )
 
         r_neon = _make_rater_payload("neon_panel", "ai_panel", "neon", commit_sha, pkt_sha, "T01_b04", "rep_01", scores, guesses)
@@ -435,9 +465,13 @@ class TestScoringAggregatorBlocker02And04(unittest.TestCase):
 
     def test_exclusions_duplicate_rejection_g5_minus_g2_and_wilson_leak_warning(self) -> None:
         commit_sha = "d" * 40
+        expected_tasks = ["T01_demo", "T02_demo", "T03_demo", "T04_demo"]
+        expected_reps = ["rep_01", "rep_02"]
         # (5) Exclude T04_demo via pre_unblind_lock!
         pre_lock = scoring_aggregator.create_pre_unblind_lock(
             target_commit_sha=commit_sha,
+            expected_task_ids=expected_tasks,
+            expected_replication_ids=expected_reps,
             excluded_task_ids=["T04_demo"],
             bootstrap_resamples=300,
             bootstrap_seed=42,
@@ -467,17 +501,46 @@ class TestScoringAggregatorBlocker02And04(unittest.TestCase):
                 expected_replications_per_task=2,
             )
 
-        # Default full-pilot completeness check (expects 12 tasks x 5 reps) must reject 4x2
+        # Explicit count mismatch check must reject when caller expects 12 tasks
         with self.assertRaises(scoring_aggregator.IncompleteSuiteError):
-            scoring_aggregator.compute_suite_statistics(units, pre_lock)
+            scoring_aggregator.compute_suite_statistics(
+                units, pre_lock, expected_task_count=12, expected_replications_per_task=5
+            )
 
-        # With explicit expected counts (4x2), T04_demo must be ACTUALLY excluded -> task_count == 3
-        stats = scoring_aggregator.compute_suite_statistics(
-            units,
-            pre_lock,
-            expected_task_count=4,
-            expected_replications_per_task=2,
+        # FIX-01: Replacing 1 valid replication_id with unregistered 'rep_99' (same total count) must fail!
+        rogue_units = list(units[:-1])
+        rogue_last = dict(units[-1])
+        rogue_last["replication_id"] = "rep_99"
+        rogue_units.append(rogue_last)
+        with self.assertRaises(scoring_aggregator.PreregisteredUnitSetMismatchError):
+            scoring_aggregator.compute_suite_statistics(rogue_units, pre_lock)
+
+        # FIX-03 (1): Swapping in another valid lock (same commit, NO exclusions) must fail!
+        no_excl_lock = scoring_aggregator.create_pre_unblind_lock(
+            target_commit_sha=commit_sha,
+            expected_task_ids=expected_tasks,
+            expected_replication_ids=expected_reps,
+            excluded_task_ids=[],
+            bootstrap_resamples=300,
+            bootstrap_seed=42,
         )
+        with self.assertRaises(scoring_aggregator.UnblindLockBindingError):
+            scoring_aggregator.compute_suite_statistics(units, no_excl_lock)
+
+        # FIX-03 (2): Swapping in another valid lock with a different commit SHA must fail!
+        other_commit_lock = scoring_aggregator.create_pre_unblind_lock(
+            target_commit_sha="9" * 40,
+            expected_task_ids=expected_tasks,
+            expected_replication_ids=expected_reps,
+            excluded_task_ids=["T04_demo"],
+            bootstrap_resamples=300,
+            bootstrap_seed=42,
+        )
+        with self.assertRaises(scoring_aggregator.UnblindLockBindingError):
+            scoring_aggregator.compute_suite_statistics(units, other_commit_lock)
+
+        # With the exact bound lock, T04_demo must be ACTUALLY excluded -> task_count == 3
+        stats = scoring_aggregator.compute_suite_statistics(units, pre_lock)
         self.assertEqual(stats["task_count"], 3)
         self.assertEqual(stats["exclusion_audit"]["excluded_task_ids"], ["T04_demo"])
         self.assertEqual(stats["exclusion_audit"]["excluded_unit_count"], 2)

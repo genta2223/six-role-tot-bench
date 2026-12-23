@@ -9,7 +9,7 @@
 
 - **主要比較（Primary Comparison）**: `G3 - G2`（6人ToT vs トークン予算・4ターン一致通常ToT）
 - **副次比較 1（Mechanism Comparison）**: `G3 - G5`（役割付与あり vs 役割名・割当のみを除去した同一指示 4 ターン ToT）
-- **副次比較 2（Checklist Effect / `G3 ≈ G5` 解釈条件）**: `G5 - G2`（役割なしの構造化チェックリスト・反証指示そのものの効果）
+- **副次比較 2（Checklist Effect / `G3 ≈ G5` 解釈条件）**: `G5 - G2`（役割なしの構造化チェックリスト・反証指示そのものの効果。ただし点推定が正であっても 95% CI が 0 を跨ぐ場合はチェックリスト効果の確定を避け、Pilot では方向性の確認に限定する）
 - **副次比較 3（Ablation Comparison）**: `G3 - G4`（6人ToT vs 助手C抜き 5 人版）
 - **ベースライン参照**: `G1`（単一ターン素朴 ToT）
 
@@ -31,7 +31,7 @@ Turn 1〜Turn 3 の内部検討（`internal_deliberation_tokens`）では、以�
 3. **選択的再生成の禁止（No Cherry-Picking / No Selective Regeneration）**
    - 予算超過・ドリフトを起こした試行を破棄して再生成することを**禁止**する。全試行のログ・回答・違反フラグを欠損なく保存し、主解析および事前ロックした除外条件による感度分析の両方を報告する。
 4. **主張スコープの厳格自動判定**
-   - `api_calls` 完全一致＋全トークン項目 5% 以内＋全群で `reasoning_tokens` 非 null を満たした場合のみ **`Compute-Matched-Eligible`** とする。
+   - `api_calls` 完全一致＋全トークン項目 5% 以内＋全群で `reasoning_tokens` 非 null を満たした場合のみ **`Compute-Matched-Eligible`** とする。ただし `Compute-Matched-Eligible` はトークン数・呼出回数ベースの計算量同等性の必要条件として扱い、実 FLOPs 一致までは主張しない。
    - `reasoning_tokens` が観測不可（全群 `null`）かつその他全項目が PASS の場合は **`Token-Budget-Matched-Only`** に限定する。1項目でも違反があれば自動的に **`BUDGET_AUDIT_FAILED`** へ格下げする。
 
 ## 3. パイロット規模と統計設計
@@ -82,4 +82,4 @@ Turn 1〜Turn 3 の内部検討（`internal_deliberation_tokens`）では、以�
 2. **必須3評価者セット（`human`, `neon`, `chatgpt`）の強制**: 自動評価パネル間の同質性バイアス（例：Neon 6人ToT による自己選好バイアス）を定量検出するため、**独立人間評価者（Independent Human Rater）**を含む3評価者全員の揃いを `scoring_aggregator.py` で強制する。1名でも欠落すればアンブラインドおよび最終集計を拒否する。
 3. **提出時原得点ハッシュ固定 ＆ パケットハッシュ照合**: 各評価者は採点提出時に `raw_scores_sha256` と対象 `packet_sha256` を必須提出する。未提出・不一致・改竄がある場合は即座に拒否する。
 4. **所属群推定試験の実施順序（採点固定後に限定）**: 採点中の誘導・確認バイアスを防ぐため、**所属群推定（Blinding Integrity Guess Test: G1〜G5 強制選択）は必ず原得点提出および `raw_scores_sha256` 固定が完了した後に実施**する。未提出の場合はアンブラインドを拒否し、集計時は Wilson 95% 信頼区間を算出してチャンスレベル 20% を有意に上回る場合に `BLINDING_LEAK_WARNING` を発出する。
-5. **アンブラインド前ロック（`pre_unblind_lock.json`）と除外規則の実適用**: 群ラベル解除（`unblind_results`）およびスイート集計を実行する前に、統計パラメータおよび除外対象（`excluded_task_ids` / `excluded_units` / `exclusion_flags`）を `pre_unblind_lock.json` に確定・署名する。`scoring_aggregator.py` は有効なロックファイルがない限りアンブラインドを拒否し、指定された除外課題・ユニットを集計および Cluster Bootstrap CI から実際に除外して監査ログへ明記する。
+5. **アンブラインド前ロック（`pre_unblind_lock.json`）・直積集合完全一致・ロック差替え防止**: 群ラベル解除（`unblind_results`）およびスイート集計を実行する前に、統計パラメータ・事前登録直積集合（`expected_task_ids × expected_replication_ids × expected_group_ids`）・除外対象（`excluded_task_ids` / `excluded_units` / `exclusion_flags`）を `pre_unblind_lock.json` に確定・署名する。`scoring_aggregator.py` はアンブラインド時に各ユニットへ `pre_unblind_lock_sha256` と `target_commit_sha` を刻印し、`compute_suite_statistics()` 冒頭で全ユニットの刻印一致（ロック差替え防止）および事前登録直積集合との完全一致（`rep_99` 等の未登録ID混入拒否）を検証したうえで、除外指定された課題・ユニットを実際に除外する。

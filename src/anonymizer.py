@@ -193,36 +193,62 @@ def verify_no_leakage(
 def strip_structural_markers(raw_text: str) -> str:
     """Strip ONLY structural prefixes outside fenced code blocks, preserving line bodies.
 
-    BLOCKER-03 fixes:
+    FIX-02 / BLOCKER-03 guarantees:
     - Lines like 'Turn 1: 重要な条件' become '重要な条件' instead of being deleted.
-    - Lines inside Markdown fenced code blocks (``` or ~~~) are protected verbatim.
+    - Markdown fenced code blocks (``` or ~~~) are stashed verbatim before ANY
+      prefix stripping, trailing-whitespace stripping, or blank-line collapsing,
+      and restored byte-for-byte identically afterwards.
     """
     if not isinstance(raw_text, str) or not raw_text.strip():
         raise MissingCandidateError("Candidate output text is missing or empty.")
 
     normalized = raw_text.replace("\r\n", "\n")
-    cleaned_lines: List[str] = []
+    lines = normalized.splitlines()
+
+    stashed_blocks: Dict[str, str] = {}
+    prose_lines: List[str] = []
     in_fence = False
     fence_char = ""
     fence_len = 0
+    current_block: List[str] = []
 
-    for line in normalized.splitlines():
+    for line in lines:
         fence_match = FENCE_PATTERN.match(line)
-        if fence_match:
-            marker = fence_match.group(1)
-            if not in_fence:
+        if not in_fence:
+            if fence_match:
+                marker = fence_match.group(1)
                 in_fence = True
                 fence_char = marker[0]
                 fence_len = len(marker)
-            elif marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
+                current_block = [line]
+            else:
+                prose_lines.append(line)
+        else:
+            current_block.append(line)
+            if (
+                fence_match
+                and fence_match.group(1)[0] == fence_char
+                and len(fence_match.group(1)) >= fence_len
+                and line.strip() == fence_match.group(1)
+            ):
+                placeholder = f"@@VERBATIM_CODE_BLOCK_{len(stashed_blocks)}@@"
+                stashed_blocks[placeholder] = "\n".join(current_block)
+                prose_lines.append(placeholder)
                 in_fence = False
                 fence_char = ""
                 fence_len = 0
-            cleaned_lines.append(line.rstrip())
-            continue
+                current_block = []
 
-        if in_fence:
-            cleaned_lines.append(line.rstrip())
+    # If an unclosed fence reaches EOF, still preserve it verbatim
+    if in_fence and current_block:
+        placeholder = f"@@VERBATIM_CODE_BLOCK_{len(stashed_blocks)}@@"
+        stashed_blocks[placeholder] = "\n".join(current_block)
+        prose_lines.append(placeholder)
+
+    cleaned_lines: List[str] = []
+    for line in prose_lines:
+        if line in stashed_blocks:
+            cleaned_lines.append(line)
             continue
 
         updated = line
@@ -241,6 +267,9 @@ def strip_structural_markers(raw_text: str) -> str:
         cleaned_lines.append(updated.rstrip())
 
     collapsed = re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned_lines)).strip()
+    for placeholder, block_text in stashed_blocks.items():
+        collapsed = collapsed.replace(placeholder, block_text)
+
     if not collapsed:
         raise MissingCandidateError("Candidate output became empty after stripping structural markers.")
     return collapsed

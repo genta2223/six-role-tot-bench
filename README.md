@@ -4,7 +4,7 @@
 
 - **研究フェーズ**: `PURE DISCOVERY`（論文化 `.tex` / `.pdf` の生成・コミット禁止）
 - **対象リポジトリ**: `genta2223/six-role-tot-bench`
-- **現在サイクル**: Cycle 0R2（独立再監査 `BLOCKER-01`〜`04` ＋ 残存 PARTIAL 対応済み）
+- **現在サイクル**: Cycle 0R3（`FIX-01`〜`03` 反映・`CYCLE_1_PRE_EXEC_LOCK_AUDIT` 準備完了）
 
 ## 1. 研究目的と5群比較設計
 

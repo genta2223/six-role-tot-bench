@@ -12,7 +12,7 @@
       "bytes": 215
     },
     "README.md": {
-      "sha256": "b07b0d703ddb70dc245937df95a4141a926b6f56f3dea61978748431403ec855",
+      "sha256": "07b8d150b815325db1dc4f4e58751ee22c1ebe212fd018e97abb8aaada44b2a5",
       "bytes": 5867
     },
     "benchmarks/tasks_schema.json": {
@@ -20,16 +20,16 @@
       "bytes": 7343
     },
     "docs/EVALUATION_RUBRIC.md": {
-      "sha256": "ba4ca5ac0e92007b872788f90f3d18ac5bb03cc1998cdc04aaff14ce0dc1f540",
-      "bytes": 9246
+      "sha256": "076f415074decb0fbbb7303800fae8fef303b62bc305306c6c9f76bb3edcf992",
+      "bytes": 9764
     },
     "docs/PROMPT_DESIGN_NOTES.md": {
       "sha256": "ea156cfb29d4a48e8f0599a80e6de70e2a418f74dcc2d38f13928aa54f152e18",
       "bytes": 3866
     },
     "docs/WORKFLOW_PROTOCOL.md": {
-      "sha256": "e79b9eb228ad47719add40c390c51ce7bc7105ca6c15b1933a0bc3090fb65fac",
-      "bytes": 10617
+      "sha256": "c773815480db42f7f9b68c09c1302ab7ec33640b62c29347d33c5a10ffdaedc9",
+      "bytes": 11263
     },
     "prompts/g1_standard_tot.md": {
       "sha256": "12b67ecc457c663fc3a0d63e3a77879544391b5c7034e1c05da206089f623245",
@@ -64,8 +64,8 @@
       "bytes": 52
     },
     "src/anonymizer.py": {
-      "sha256": "2bb7dda56177be70a7facc1dcffe802ac7a760f5dd8a30fee470949b59599abe",
-      "bytes": 19775
+      "sha256": "e3f4733a9255f4b938c511697ce501ccd970394fbfa97644a40a5a9d528a944d",
+      "bytes": 20936
     },
     "src/manifest_audit.py": {
       "sha256": "6cf0744f0a79b329e4c2765b16dcc6399aea258f08921cb2264cf47ce73536c1",
@@ -76,8 +76,8 @@
       "bytes": 7744
     },
     "src/scoring_aggregator.py": {
-      "sha256": "90ab14f48945a70a4841f44c23629be38eadbe6330ee0000b86ed07054a7905a",
-      "bytes": 49552
+      "sha256": "2d6d8cab4243c973b5457488ce010783ae9d86aebf2ecb2117993072075f2f82",
+      "bytes": 53498
     },
     "src/task_validator.py": {
       "sha256": "b2e5ddf59ed0f05fa6ce1678ab2c3069c372949af0c5d5d38f447d7a2e7792a1",
@@ -88,8 +88,8 @@
       "bytes": 19237
     },
     "tests/test_pipeline_integrity.py": {
-      "sha256": "fe25410ea656e87a8eaef1c02627bda618df0b79fbfc122594a587b17214850a",
-      "bytes": 25845
+      "sha256": "605e2b68d2e5008e50bf92f14c02d5d89e22c10cc418a09d1fde5635434958db",
+      "bytes": 28831
     }
   }
 }

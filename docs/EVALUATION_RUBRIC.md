@@ -59,13 +59,16 @@
 
 | 評価項目 | 主要比較 `G3 - G2` SESOI | メカニズム同等性マージン `G3 ≈ G5` ($\pm \Delta_{\text{eq}}$) | 解釈条件 `G5 - G2` | 判定ルール（95% 課題単位 Bootstrap CI） |
 | :--- | :---: | :---: | :---: | :--- |
-| **Primary: 客観正答率（0.0〜1.0）** | `+0.08`（+8.0 pt 相当） | `±0.05`（±5.0 pt 相当） | `G5 - G2 > 0`（95% CI 併記） | `G3 - G5` の 95% CI 全体が `[-0.05, +0.05]` に収まり、かつ `G5 - G2` が正であれば「役割付与固有効果は同等、主因は構造化検証指示」と判定 |
+| **Primary: 客観正答率（0.0〜1.0）** | `+0.08`（+8.0 pt 相当） | `±0.05`（±5.0 pt 相当） | `G5 - G2 > 0`（95% CI 併記） | `G3 - G5` の 95% CI 全体が `[-0.05, +0.05]` に収まり、かつ `G5 - G2` の 95% CI 下限が 0 を超える場合に「役割付与固有効果は同等、主因は構造化検証指示」と判定 |
 | **Secondary: 5軸100点スコア** | `+5.0` 点 | `±3.0` 点 | `G5 - G2 > 0`（95% CI 併記） | `G3 - G5` の 95% CI 全体が `[-3.0, +3.0]` に収まれば副次評価上も同等と判定 |
+
+> **解釈境界（`G5 - G2`）**: `G5 - G2` は点推定が正であっても **95% CI が 0 を跨ぐ場合はチェックリスト効果の確定を避け、Pilot（12問）では方向性の確認に限定する**。
 
 ## 4. トークン予算一致基準（Full-Field 5% & API Call Exact Match）
 
 - `src/token_budget_checker.py` により、G2〜G5 間の `api_calls` 完全一致および全トークン項目（`input_tokens`, `history_reinjection_tokens`, `output_tokens`, `internal_deliberation_tokens`, `final_answer_tokens`, 非 null 時の `reasoning_tokens`）の 5% 以内一致・内訳整合性を監査する。
 - 全項目 PASS かつ `reasoning_tokens` 非 null の場合のみ `Compute-Matched-Eligible`、全項目 PASS かつ `reasoning_tokens` 全群 null の場合は `Token-Budget-Matched-Only`、1項目でも違反があれば `BUDGET_AUDIT_FAILED`（`status == "FAIL"`）とする。選択的再生成は禁止し全試行を保存する。
+- **解釈境界（`Compute-Matched-Eligible`）**: `Compute-Matched-Eligible` はトークン数・API 呼出回数ベースの計算量同等性の**必要条件**として扱い、ハードウェア・モデル内部の**実 FLOPs 一致までは主張しない**。
 - トークン効率指標（参考値）:
   - $\text{QPT}_g = \frac{S_g}{T_g / 1000}$（副次100点ベース）および $\text{OPT}_g = \frac{O_g}{T_g / 1000}$（客観正答率ベース）
 

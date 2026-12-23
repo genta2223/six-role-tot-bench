@@ -85,6 +85,14 @@ class PreUnblindLockError(ScoringAggregationError):
     """Raised when pre_unblind_lock.json is missing, unlocked, tampered, or mismatched."""
 
 
+class PreregisteredUnitSetMismatchError(ScoringAggregationError):
+    """Raised when actual (task_id, replication_id, group_id) triples do not exactly match the pre-registered Cartesian product."""
+
+
+class UnblindLockBindingError(ScoringAggregationError):
+    """Raised when post-unblind aggregation lock SHA-256 or target_commit_sha does not match unit bindings."""
+
+
 def _parse_axis_score(value: Any, context: str) -> float:
     if value is None or value == "":
         raise MissingScoreError(f"Missing score in {context} (imputation forbidden).")
@@ -613,8 +621,20 @@ def aggregate_blind_raters(
     }
 
 
+DEFAULT_EXPECTED_REPLICATIONS: Tuple[str, ...] = (
+    "rep_01",
+    "rep_02",
+    "rep_03",
+    "rep_04",
+    "rep_05",
+)
+
+
 def create_pre_unblind_lock(
     target_commit_sha: str,
+    expected_task_ids: Sequence[str],
+    expected_replication_ids: Sequence[str] = DEFAULT_EXPECTED_REPLICATIONS,
+    expected_group_ids: Sequence[str] = DEFAULT_EXPECTED_GROUPS,
     exclusion_flags: Optional[Mapping[str, Any]] = None,
     excluded_task_ids: Sequence[str] = (),
     excluded_units: Sequence[str] = (),
@@ -626,22 +646,34 @@ def create_pre_unblind_lock(
     sesoi_secondary_rubric: float = 5.0,
     equivalence_margin_secondary: float = 3.0,
 ) -> Dict[str, Any]:
-    """Create a cryptographically sealed pre_unblind_lock.json payload."""
+    """Create a cryptographically sealed pre_unblind_lock.json payload with exact expected Cartesian set."""
     if not isinstance(target_commit_sha, str) or len(target_commit_sha) != 40:
         raise PreUnblindLockError("target_commit_sha must be a 40-char hex string.")
+    if not expected_task_ids:
+        raise PreUnblindLockError("expected_task_ids must be a non-empty sequence.")
+    if not expected_replication_ids:
+        raise PreUnblindLockError("expected_replication_ids must be a non-empty sequence.")
+    if not expected_group_ids:
+        raise PreUnblindLockError("expected_group_ids must be a non-empty sequence.")
     if bootstrap_resamples < 100:
         raise PreUnblindLockError("bootstrap_resamples must be >= 100.")
     if not (0.0 < confidence_level < 1.0):
         raise PreUnblindLockError("confidence_level must be in (0, 1).")
 
+    norm_expected_tasks = sorted({str(t) for t in expected_task_ids})
+    norm_expected_reps = sorted({str(r) for r in expected_replication_ids})
+    norm_expected_groups = sorted({str(g) for g in expected_group_ids})
     norm_flags = dict(sorted((exclusion_flags or {}).items()))
     norm_excluded_tasks = sorted({str(t) for t in excluded_task_ids})
     norm_excluded_units = sorted({str(u) for u in excluded_units})
 
     core = {
-        "schema_version": "2.0.0",
+        "schema_version": "3.0.0",
         "locked": True,
         "target_commit_sha": target_commit_sha,
+        "expected_task_ids": norm_expected_tasks,
+        "expected_replication_ids": norm_expected_reps,
+        "expected_group_ids": norm_expected_groups,
         "bootstrap_resamples": int(bootstrap_resamples),
         "bootstrap_seed": int(bootstrap_seed),
         "confidence_level": float(confidence_level),
@@ -670,6 +702,9 @@ def verify_pre_unblind_lock(
         "schema_version",
         "locked",
         "target_commit_sha",
+        "expected_task_ids",
+        "expected_replication_ids",
+        "expected_group_ids",
         "bootstrap_resamples",
         "bootstrap_seed",
         "confidence_level",
@@ -687,6 +722,8 @@ def verify_pre_unblind_lock(
             raise PreUnblindLockError(f"Pre-unblind lock missing required field '{field_name}'.")
     if lock_payload["locked"] is not True:
         raise PreUnblindLockError("Pre-unblind lock is not locked (locked != True).")
+    if not lock_payload["expected_task_ids"] or not lock_payload["expected_replication_ids"] or not lock_payload["expected_group_ids"]:
+        raise PreUnblindLockError("Pre-unblind lock expected_task_ids/replication_ids/group_ids must be non-empty.")
     if expected_commit_sha is not None and lock_payload["target_commit_sha"] != expected_commit_sha:
         raise PreUnblindLockError(
             f"Pre-unblind lock commit SHA mismatch: {lock_payload['target_commit_sha']} vs {expected_commit_sha}."
@@ -933,20 +970,41 @@ def _task_cluster_bootstrap_stats(
 def compute_suite_statistics(
     unblinded_units: Sequence[Mapping[str, Any]],
     pre_unblind_lock: Mapping[str, Any],
-    expected_task_count: Optional[int] = 12,
-    expected_replications_per_task: Optional[int] = 5,
-    expected_groups: Sequence[str] = DEFAULT_EXPECTED_GROUPS,
+    expected_task_count: Optional[int] = None,
+    expected_replications_per_task: Optional[int] = None,
+    expected_groups: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
-    """Compute task-level Primary & Secondary comparisons with duplicate guard, completeness check, and lock exclusions."""
+    """Compute task-level Primary & Secondary comparisons with lock-binding, exact Cartesian set, duplicate guard, and lock exclusions."""
     verify_pre_unblind_lock(pre_unblind_lock)
     if not unblinded_units:
         raise MissingScoreError("No unblinded units provided for suite statistics.")
 
-    expected_group_set = set(expected_groups)
+    lock_sha = str(pre_unblind_lock["lock_sha256"])
+    lock_commit = str(pre_unblind_lock["target_commit_sha"])
+    exp_tasks = list(pre_unblind_lock["expected_task_ids"])
+    exp_reps = list(pre_unblind_lock["expected_replication_ids"])
+    exp_groups = list(expected_groups) if expected_groups is not None else list(pre_unblind_lock["expected_group_ids"])
+    expected_group_set = set(exp_groups)
+
     seen_units: set[Tuple[str, str]] = set()
     pre_excl_reps_by_task: Dict[str, set[str]] = {}
+    actual_triples: set[Tuple[str, str, str]] = set()
 
-    for unit in unblinded_units:
+    for idx, unit in enumerate(unblinded_units):
+        # FIX-03: Enforce 100% binding between unit lock metadata and the aggregation lock
+        unit_lock_sha = unit.get("pre_unblind_lock_sha256")
+        unit_commit_sha = unit.get("target_commit_sha")
+        if not unit_lock_sha or unit_lock_sha != lock_sha:
+            raise UnblindLockBindingError(
+                f"Unit index {idx} pre_unblind_lock_sha256 mismatch: "
+                f"unit={unit_lock_sha!r} vs aggregation_lock={lock_sha!r} (post-unblind lock swap forbidden)."
+            )
+        if not unit_commit_sha or unit_commit_sha != lock_commit:
+            raise UnblindLockBindingError(
+                f"Unit index {idx} target_commit_sha mismatch: "
+                f"unit={unit_commit_sha!r} vs aggregation_lock={lock_commit!r} (cross-commit aggregation forbidden)."
+            )
+
         task_id = str(unit.get("task_id", ""))
         rep_id = str(unit.get("replication_id", ""))
         if not task_id or not rep_id:
@@ -963,8 +1021,10 @@ def compute_suite_statistics(
                 f"Unit ({task_id}, {rep_id}) group set mismatch: expected {sorted(expected_group_set)}, "
                 f"got {sorted(groups.keys()) if isinstance(groups, Mapping) else None}."
             )
+        for gid in groups.keys():
+            actual_triples.add((task_id, rep_id, str(gid)))
 
-    # Full-pilot completeness check BEFORE locked exclusions
+    # Optional explicit count checks when caller provides them
     if expected_task_count is not None and len(pre_excl_reps_by_task) != expected_task_count:
         raise IncompleteSuiteError(
             f"Expected {expected_task_count} unique tasks, got {len(pre_excl_reps_by_task)}."
@@ -975,6 +1035,19 @@ def compute_suite_statistics(
                 raise IncompleteSuiteError(
                     f"Task '{tid}' has {len(reps)} replication(s), expected {expected_replications_per_task}."
                 )
+
+    # FIX-01: Enforce exact Cartesian product match: expected_task_ids x expected_replication_ids x expected_group_ids
+    expected_triples: set[Tuple[str, str, str]] = {
+        (t, r, g) for t in exp_tasks for r in exp_reps for g in exp_groups
+    }
+    if actual_triples != expected_triples:
+        missing_sample = sorted(expected_triples - actual_triples)[:5]
+        unexpected_sample = sorted(actual_triples - expected_triples)[:5]
+        raise PreregisteredUnitSetMismatchError(
+            f"Actual (task_id, replication_id, group_id) set does not match pre-registered Cartesian product: "
+            f"missing_count={len(expected_triples - actual_triples)} (e.g. {missing_sample}), "
+            f"unexpected_count={len(actual_triples - expected_triples)} (e.g. {unexpected_sample})."
+        )
 
     # BLOCKER-04: Actually enforce pre_unblind_lock exclusions!
     excluded_task_set = set(pre_unblind_lock.get("excluded_task_ids") or [])
