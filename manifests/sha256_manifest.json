@@ -112,8 +112,8 @@
       "bytes": 27946
     },
     "tests/test_pipeline_integrity.py": {
-      "sha256": "8f585aa12d3eed2d88ef15fcba9d66077fa431ddb8d5110cf885b2df30bf9bca",
-      "bytes": 31196
+      "sha256": "013d525e70db01d879ee080418775dd0c8b278eb5c3e963cd1cfbba09df948fd",
+      "bytes": 54587
     }
   }
 }
