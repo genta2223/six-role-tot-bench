@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/genta2223/six-role-tot-bench/schemas/claude_spot_audit_schema.json",
+  "title": "Claude Adversarial Spot-Check Auditor Record Schema (C1-C / audit_only)",
+  "description": "Claude 抜き打ち敵対的監査官の監査記録スキーマ。audit_only 専用であり、主集計の評価者スコアへ混入させてはならない。",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "record_mode",
+    "auditor_id",
+    "audit_round",
+    "max_allowed_rounds",
+    "audit_stage",
+    "target_commit_sha",
+    "findings",
+    "intervention_boundary_respected",
+    "winner_override_forbidden"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "record_mode": {
+      "type": "string",
+      "const": "audit_only"
+    },
+    "auditor_id": {
+      "type": "string",
+      "pattern": "^claude"
+    },
+    "audit_round": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "max_allowed_rounds": {
+      "type": "integer",
+      "const": 5
+    },
+    "audit_stage": {
+      "type": "string",
+      "enum": [
+        "prereg_grader_audit",
+        "post_generation_leak_spot_check",
+        "post_score_lock_discrepancy_audit"
+      ]
+    },
+    "target_commit_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "spot_check_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sampled_packet_count": { "type": "integer", "minimum": 0 },
+        "sampled_response_count": { "type": "integer", "minimum": 0 },
+        "discrepancy_total_threshold": { "type": "number", "const": 15.0 },
+        "discrepancy_axis_threshold": { "type": "number", "const": 8.0 }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["finding_id", "severity", "description", "modifications_allowed"],
+        "additionalProperties": false,
+        "properties": {
+          "finding_id": { "type": "string" },
+          "severity": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL"] },
+          "description": { "type": "string" },
+          "modifications_allowed": {
+            "type": "boolean",
+            "description": "True ONLY before preregistration lock; False once execution has started."
+          }
+        }
+      }
+    },
+    "intervention_boundary_respected": {
+      "type": "boolean",
+      "const": true
+    },
+    "winner_override_forbidden": {
+      "type": "boolean",
+      "const": true
+    }
+  }
+}

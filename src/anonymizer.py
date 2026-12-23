@@ -44,11 +44,22 @@ class IncompleteGroupSetError(AnonymizationError):
 
 
 class LeakageDetectedError(AnonymizationError):
-    """Raised immediately when any method-identifying token leaks into anonymized text."""
+    """Raised immediately when any method-identifying token leaks into anonymized text.
 
-    def __init__(self, findings: Sequence[Dict[str, Any]], candidate_label: Optional[str] = None) -> None:
+    Operational policy (C5-FIX-06): Do NOT discard or selectively regenerate the failed
+    response; preserve the raw response and log this exception under blinding.
+    """
+
+    def __init__(
+        self,
+        findings: Sequence[Dict[str, Any]],
+        candidate_label: Optional[str] = None,
+        raw_sha256: Optional[str] = None,
+    ) -> None:
         self.findings = list(findings)
         self.candidate_label = candidate_label
+        self.raw_sha256 = raw_sha256
+        self.preservation_policy = "DO_NOT_DISCARD_OR_REGENERATE_PRESERVE_RAW_AND_LOG_BLIND_EXCEPTION"
         summary_tokens = ", ".join(sorted({str(item["matched_text"]) for item in self.findings}))
         prefix = f"[{candidate_label}] " if candidate_label else ""
         super().__init__(
@@ -187,11 +198,16 @@ def verify_no_leakage(
     text: str,
     candidate_label: Optional[str] = None,
     extra_forbidden_terms: Optional[Sequence[str]] = None,
+    raw_sha256: Optional[str] = None,
 ) -> None:
     """Raise LeakageDetectedError immediately if any leakage token is found."""
     findings = detect_leakage(text, extra_forbidden_terms=extra_forbidden_terms)
     if findings:
-        raise LeakageDetectedError(findings, candidate_label=candidate_label)
+        raise LeakageDetectedError(
+            findings,
+            candidate_label=candidate_label,
+            raw_sha256=raw_sha256,
+        )
 
 
 def _generate_collision_free_prefix(raw_text: str) -> str:
@@ -205,13 +221,12 @@ def _generate_collision_free_prefix(raw_text: str) -> str:
         nonce += 1
 
 
-def strip_structural_markers(raw_text: str) -> str:
-    """Strip ONLY structural prefixes outside fenced code blocks, preserving code blocks verbatim.
+def stash_code_blocks(raw_text: str) -> Tuple[List[str], List[Tuple[str, str]]]:
+    """Stash Markdown fenced code blocks BEFORE any newline normalization or formatting.
 
-    FIX-02 guarantees:
-    1. Fenced code blocks are stashed BEFORE newline normalization (\\r\\n -> \\n),
-       preserving internal CRLF, indentation, consecutive newlines, and trailing spaces 1-to-1.
-    2. Placeholders use a dynamically generated collision-free token verified absent from raw_text.
+    Preserves 100% of bytes from leading spaces on the opening fence line through
+    trailing spaces on the closing fence line (including internal CRLF, indentation,
+    and consecutive blank lines).
     """
     if not isinstance(raw_text, str) or not raw_text.strip():
         raise MissingCandidateError("Candidate output text is missing or empty.")
@@ -219,7 +234,7 @@ def strip_structural_markers(raw_text: str) -> str:
     token_prefix = _generate_collision_free_prefix(raw_text)
     raw_lines = raw_text.splitlines(keepends=True)
 
-    stashed_blocks: Dict[str, str] = {}
+    blocks_ordered: List[Tuple[str, str]] = []
     prose_lines: List[str] = []
     in_fence = False
     fence_char = ""
@@ -245,11 +260,10 @@ def strip_structural_markers(raw_text: str) -> str:
                 and len(fence_match.group(1)) >= fence_len
                 and line_no_nl.strip() == fence_match.group(1)
             ):
-                # Keep closing fence line without its trailing newline so surrounding prose handles line separation,
-                # while every internal line keeps its exact original newline (CRLF or LF).
+                # Keep exact closing fence line including any leading/trailing spaces (strip only \r\n)
                 current_block_chunks.append(line_no_nl)
-                placeholder = f"{token_prefix}{len(stashed_blocks)}__"
-                stashed_blocks[placeholder] = "".join(current_block_chunks)
+                placeholder = f"{token_prefix}{len(blocks_ordered)}__"
+                blocks_ordered.append((placeholder, "".join(current_block_chunks)))
                 prose_lines.append(placeholder)
                 in_fence = False
                 fence_char = ""
@@ -260,13 +274,20 @@ def strip_structural_markers(raw_text: str) -> str:
 
     if in_fence and current_block_chunks:
         block_raw = "".join(current_block_chunks).rstrip("\r\n")
-        placeholder = f"{token_prefix}{len(stashed_blocks)}__"
-        stashed_blocks[placeholder] = block_raw
+        placeholder = f"{token_prefix}{len(blocks_ordered)}__"
+        blocks_ordered.append((placeholder, block_raw))
         prose_lines.append(placeholder)
 
+    return prose_lines, blocks_ordered
+
+
+def _clean_stashed_prose(
+    prose_lines: Sequence[str],
+    placeholder_set: FrozenSet[str],
+) -> str:
     cleaned_lines: List[str] = []
     for line in prose_lines:
-        if line in stashed_blocks:
+        if line in placeholder_set:
             cleaned_lines.append(line)
             continue
 
@@ -286,12 +307,42 @@ def strip_structural_markers(raw_text: str) -> str:
         cleaned_lines.append(updated.rstrip())
 
     collapsed = re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned_lines)).strip()
-    for placeholder, block_text in stashed_blocks.items():
-        collapsed = collapsed.replace(placeholder, block_text, 1)
-
     if not collapsed:
         raise MissingCandidateError("Candidate output became empty after stripping structural markers.")
     return collapsed
+
+
+def restore_code_blocks_verified(
+    formatted_text: str,
+    blocks_ordered: Sequence[Tuple[str, str]],
+) -> str:
+    """Restore stashed code blocks AFTER template formatting and verify byte-level integrity."""
+    restored = formatted_text
+    for placeholder, block_text in blocks_ordered:
+        if restored.count(placeholder) != 1:
+            raise AnonymizationError(
+                f"Code block placeholder '{placeholder}' count mismatch during restoration."
+            )
+        restored = restored.replace(placeholder, block_text, 1)
+
+    # Verify exact UTF-8 byte sequence presence and ordering for every code block
+    restored_bytes = restored.encode("utf-8")
+    search_offset = 0
+    for _placeholder, block_text in blocks_ordered:
+        expected_bytes = block_text.encode("utf-8")
+        found_idx = restored_bytes.find(expected_bytes, search_offset)
+        if found_idx == -1:
+            raise AnonymizationError("Verbatim UTF-8 byte verification failed after code block restoration.")
+        search_offset = found_idx + len(expected_bytes)
+    return restored
+
+
+def strip_structural_markers(raw_text: str) -> str:
+    """Strip ONLY structural prefixes outside fenced code blocks, preserving code blocks verbatim."""
+    prose_lines, blocks_ordered = stash_code_blocks(raw_text)
+    placeholder_set = frozenset(ph for ph, _ in blocks_ordered)
+    collapsed = _clean_stashed_prose(prose_lines, placeholder_set)
+    return restore_code_blocks_verified(collapsed, blocks_ordered)
 
 
 def _find_top_level_section_headers(body_text: str) -> List[Tuple[str, int, int]]:
@@ -371,15 +422,20 @@ def anonymize_single_response(
     candidate_label: Optional[str] = None,
     extra_forbidden_terms: Optional[Sequence[str]] = None,
 ) -> str:
-    """Strip structural prefixes, format to unified template, and enforce zero leakage."""
-    stripped = strip_structural_markers(raw_text)
-    formatted = format_unified_template(stripped)
+    """Stash code blocks, strip prefixes, format template, restore verbatim, and enforce zero leakage."""
+    raw_sha = hashlib.sha256(raw_text.encode("utf-8")).hexdigest() if isinstance(raw_text, str) else None
+    prose_lines, blocks_ordered = stash_code_blocks(raw_text)
+    placeholder_set = frozenset(ph for ph, _ in blocks_ordered)
+    cleaned_prose = _clean_stashed_prose(prose_lines, placeholder_set)
+    formatted_prose = format_unified_template(cleaned_prose)
+    restored = restore_code_blocks_verified(formatted_prose, blocks_ordered)
     verify_no_leakage(
-        formatted,
+        restored,
         candidate_label=candidate_label,
         extra_forbidden_terms=extra_forbidden_terms,
+        raw_sha256=raw_sha,
     )
-    return formatted
+    return restored
 
 
 def validate_group_set(

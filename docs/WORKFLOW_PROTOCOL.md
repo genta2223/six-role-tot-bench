@@ -1,89 +1,93 @@
-# WORKFLOW PROTOCOL — 案A（全7群客観＋盲検4群）並行評価・統計・監査プロトコル（Commit 5）
+# WORKFLOW PROTOCOL — 案A（全7群客観420回答＋盲検4群240回答・720評価記録）プロトコル（Commit 6）
 
-本ドキュメントは、`six-role-tot-bench` における **案A（全7群客観評価 420回答 ＋ 盲検4群 240回答）** の実験実行、計算予算・実コスト分離監査、独立秘密シード匿名化、完全ブラインド並行評価（Neon・ChatGPT・独立人間評価者）、アンブラインド前ロック、および統計・Pareto 前線集計の手順を定義する。
+本ドキュメントは、`six-role-tot-bench`（固定プロファイル `PLAN_A_PILOT_V1`）における二段階ロック、3層作問・非公開コミットメント、全7群実験実行、計算予算・実コスト監査、盲検4群匿名化、並行評価、Claude 抜き打ち敵対的監査、および統計・Pareto 前線集計の手順を定義する。
 
-## 1. 案A 7群設計と「守り50%・攻め50%」の指示配分定義
+## 1. 案A 7群設計（`PLAN_A_PILOT_V1`）と「守り50%・攻め50%」指示配分
 
 ### 1.1 2層評価集合と比較階層
-実験メタデータ詳細は `docs/PROMPT_DESIGN_NOTES.md` に集約し、`prompts/*.md` にはモデル投入用の純粋なプロンプト本文のみを置く。特に `G3` と `G5` は `prompts/templates/g3_g5_shared_template.md` および `src/prompt_builder.py` から同一テンプレート生成し、役割・人格スロット以外の差分を 0 に固定する。
+実験メタデータ詳細は `docs/PROMPT_DESIGN_NOTES.md` に集約し、`prompts/*.md` には純粋なプロンプト本文のみを置く。`G3` と `G5` は `prompts/templates/g3_g5_shared_template.md` および `src/prompt_builder.py` から同一テンプレート生成し、役割・人格スロット以外の差分を 0 に固定する。
 
 - **客観評価集合（Primary / 全7群）**: `["G0_direct", "G0_cot", "G1", "G2", "G3", "G4", "G5"]`（12問 × 7群 × 5反復 ＝ **420回答**）
-- **盲検主観評価集合（Secondary / 4群）**: `["G2", "G3", "G4", "G5"]`（12問 × 4群 × 5反復 ＝ **240回答 × 3評価者**）
-- **未評価ベースラインの補完禁止**: `G0_direct`・`G0_cot`・`G1` の Secondary 100点スコアは `null`（未評価）として明示分離し、推測補完を禁止する。
+  - 論文化時の正式名称：`G0_direct: Format-Controlled Direct Prompting`、`G0_cot: Format-Controlled CoT Prompting`（統一出力フォーマット制約付きであり、自由チャットへの過度な一般化を禁止する）。
+- **盲検主観評価集合（Secondary / 4群）**: `["G2", "G3", "G4", "G5"]`（12問 × 4群 × 5反復 ＝ **240回答 × 3評価者 ＝ 720評価記録**）
+- **非盲検3群の補完禁止**: `G0_direct`・`G0_cot`・`G1` は `secondary_consensus_total`, `secondary_by_rater`, `axis_consensus`, `source_candidate_id` すべて `null`、かつ `blinded_subjective_evaluated == false` を強制し、補完を禁止する。
 - **比較階層**:
-  - **主要比較（Primary Comparison）**: `G3 - G2`
-  - **メカニズム比較（Mechanism Comparison）**: `G3 - G5`（および解釈条件 `G5 - G2`：点推定が正でも 95% CI が 0 を跨ぐ場合はチェックリスト効果の確定を避け、Pilot では方向性確認に限定）
-  - **アブレーション比較（Ablation Comparison）**: `G3 - G4`
-  - **探索的 ROI 副次比較（Exploratory ROI Secondary）**: `G3 - G0_direct`, `G3 - G0_cot`, `G3 - G1`（客観正答率・OPT・Pareto 前線）
+  - **主要比較（Primary）**: `G3 - G2`
+  - **メカニズム比較（Mechanism）**: `G3 - G5`（同等性マージン検証）および `G5 - G2`（点推定が正でも 95% CI が 0 を跨ぐ場合はチェックリスト効果の確定を避け、Pilot では方向性確認に限定）
+  - **アブレーション比較（Ablation）**: `G3 - G4`
+  - **探索的 ROI 副次比較（Exploratory ROI Secondary）**: `G3 - G0_direct`, `G3 - G0_cot`, `G3 - G1`（課題均等重み OPT および費用・トークン・時間ごとの 3 本の 2D Pareto 前線）
 
 ### 1.2 「守り50%・攻め50%」の指示配分定義（Instructed Allocation, G3 / G5 共通）
-Turn 1〜Turn 3 の内部検討（`internal_deliberation_tokens`）では、以下の2軸におおむね各50%相当を割り当てる **指示配分（Instructed Allocation: 50% / 50%）** をプロンプト上で指定する（実測トークン配分を別途計測していない段階では、これを実測比率ではなく指示配分として厳密に区別する）。
+Turn 1〜Turn 3 の内部検討（`internal_deliberation_tokens`）では、以下を各50%相当とする **指示配分（Instructed Allocation: 50% / 50%）** をプロンプト上で指定する（実測トークン配分とは厳密に区別する）。
+1. **守り（Defense, 指示配分 約50%）**: 厳密検証、反証チェック、前提点検、境界値確認、一次データ照合、および正常問題での誤反証・過剰懐疑回避。
+2. **攻め（Offense, 指示配分 約50%）**: 非自明な仮説生成、第一原理・構造統合、独立した別解探索、異分野視点導入、未見データへの一般化予測。
 
-1. **守り（Defense, 約50%）**: 厳密検証、反証チェック、前提点検、境界値・エッジケース確認、一次データ・数値照合、および正常問題（`is_clean_control == true`）における誤反証・過剰懐疑の回避。
-2. **攻め（Offense, 約50%）**: 非自明な仮説生成、第一原理・構造統合、独立した別解探索、異分野視点の導入、および未見データへの一般化予測。
+## 2. 3層作問・非公開コミットメント・二段階ロック（C1-A / C1-B）
 
-## 2. 計算予算規約（Token-Budget-Matched ＆ 分離監査）
+1. **3層作問と交差配置（`src/task_validator.py`）**:
+   - `author_source` は `["external", "chatgpt", "neon"]` の3区分とし、12問中 **`external == 6`, `chatgpt == 3`, `neon == 3`** を強制する。
+   - 全課題で `previously_used_in_project: false`、`model_training_exposure: "unknown"`、`source_family_id`、`selection_rank`、`is_clean_control` を必須化する。
+   - 交差配置：全4カテゴリ各3問・各カテゴリ正常問題1問・全3出題元で正常問題比率 1/3（外部2・ChatGPT 1・Neon 1）・ChatGPT/Neon は各3カテゴリ分散・外部問題は全4カテゴリに存在。
+   - 外部6問は `external_sampling_history`（プール凍結ハッシュ `frozen_pool_sha256`・抽出シード・不適格理由コード・補欠順位）を機械記録する。
+2. **非公開隔離コミットメント（`src/sealed_commitment.py`）**:
+   - 方式 `SHA256_DOMAIN_NONCE_RAW_BYTES`：`commitment = SHA256(domain_separator || length_prefixed_artifact_id || nonce_32bytes || original_file_bytes)`。
+   - 公開マニフェスト（`preregistered_sealed_hashes.json`）には不透明 ID（`A0001` 等）とコミットメントハッシュのみを記載し、ファイル名・出題元・正常フラグは非公開マニフェストへ隔離保管して実験後に `verify_reveal()` で照合する。
+3. **二段階ロック分離**:
+   - **Stage 1（実験前）`preregistration_lock.json`**: 統計方針・プロファイル `PLAN_A_PILOT_V1`・公開コミットメントハッシュを固定。
+   - **Stage 2（実験後・アンブラインド前）`pre_unblind_lock.json`**: `preregistration_lock_sha256` の必須参照・整合照合のうえで除外判定（`excluded_task_ids` / `excluded_units`）を固定。アンブラインド後のロック差替えおよび呼出側引数による群集合上書きは禁止する。
 
-1. **必須記録フィールド（全7群共通・`src/token_budget_checker.py`）**
-   - トークン・呼出・実コスト・時間ログ：`input_tokens`, `history_reinjection_tokens`, `output_tokens`, `reasoning_tokens`（観測不可環境では `null` のみ許容し、推測補完を禁止）, `internal_deliberation_tokens`, `final_answer_tokens`, `api_calls`, **`estimated_cost_usd`（実課金費用）**, **`elapsed_sec`（処理時間）**
-   - 固定条件メタデータ：`model_id`, `reasoning_config`, `temperature`, `tool_config`（全7群で完全一致を強制。短文強制・予算消化強制は禁止）
-2. **予算一致4群（`G2`〜`G5`）の厳格監査 vs `Unmatched Efficiency Baselines`（`G0_direct`, `G0_cot`, `G1`）**
-   - 厳格な `api_calls` 完全一致強制および全トークン項目 5% 以内一致監査は **`G2`〜`G5` 間のみ** に適用する。
-   - `G0_direct`・`G0_cot`・`G1` は **`Unmatched Efficiency Baselines`** として、トークン内訳整合性（`internal + final <= output`, `history <= input`）・固定条件メタデータ一致・実コスト/時間記録のみを検証し、5% 一致強制・API 呼出一致強制の対象外とする。
-3. **選択的再生成の禁止（No Cherry-Picking / No Selective Regeneration）**
-   - 予算超過・ドリフトを起こした試行を破棄して再生成することを**禁止**する。全試行のログ・回答・違反フラグを欠損なく保存し、主解析および事前ロックした除外条件による感度分析の両方を報告する。
-4. **主張スコープの厳格自動判定**
-   - `api_calls` 完全一致＋全トークン項目 5% 以内＋全群で `reasoning_tokens` 非 null を満たした場合のみ **`Compute-Matched-Eligible`** とする。ただし `Compute-Matched-Eligible` はトークン数・呼出回数ベースの計算量同等性の必要条件として扱い、実 FLOPs 一致までは主張しない。
-   - `reasoning_tokens` が観測不可（全群 `null`）かつその他全項目が PASS の場合は **`Token-Budget-Matched-Only`** に限定する。1項目でも違反があれば自動的に **`BUDGET_AUDIT_FAILED`** へ格下げする。
+## 3. 計算予算・論理ターン・課金会計規約（C5-FIX-01 / 03 / 04）
 
-## 3. パイロット規模と統計設計
+1. **必須記録フィールド（全7群・420記録共通）**:
+   - `input_tokens`, `history_reinjection_tokens`, `output_tokens`, `reasoning_tokens`（観測不可時は `null` のみ許容・課金ゼロと断定しない）, `internal_deliberation_tokens`, `final_answer_tokens`, `total_billed_tokens`（欠損時の `output_tokens` への自動フォールバック禁止）, `logical_turns`, `network_retry_count`, `api_calls`, `estimated_cost_usd`（推定費用）, `invoice_reconciled`（実請求額照合フラグ）, `elapsed_sec`, `billing_token_accounting_mode`（`reasoning_included_in_output` vs `reasoning_billed_separately`）。
+   - 固定条件メタデータ：`model_id`, `reasoning_config`, `temperature`, `tool_config`, `billing_token_accounting_mode`（全7群完全一致）。
+2. **論理ターン数と再試行規約**:
+   - `G0_direct`, `G0_cot`, `G1` は `logical_turns == 1`、`G2`〜`G5` は `logical_turns == 4`、かつ全群で `api_calls == logical_turns + network_retry_count` を強制する。
+   - 通信障害による自動再試行のみ `network_retry_count` へ計上し、**成功回答閲覧後の再試行・選択的再生成を禁止**する。
+3. **監査区分と主張スコープ**:
+   - 厳格 5% 監査および `api_calls` 一致強制は **`G2`〜`G5` 間のみ**。`G0_direct`・`G0_cot`・`G1` は `Unmatched Efficiency Baselines` として内訳整合性・論理ターン・固定条件メタデータのみ検証する。
+   - `Compute-Matched-Eligible` はトークン・呼出回数ベースの計算量同等性の必要条件であり、実 FLOPs 一致までは主張しない。
 
-- **推奨パイロット規模（案A）**:
-  - **客観評価（Primary）**: 4カテゴリ × 3問 ＝ **12問 × 7群（`G0_direct`〜`G5`）× 5独立反復 ＝ 420回答**。
-  - **盲検100点評価（Secondary）**: 12問 × **4群（`G2`〜`G5`）× 5独立反復 ＝ 240回答 × 3評価者**。
-- **外部未見課題比率**: 12問中 **半数以上（6問以上）** を外部作問者による未見課題（`author_source == "external_unseen"`）とする。
-- **正常問題（Clean Control）の混入**: 反証不要な真命題・正常データ（`is_clean_control == true`）を各カテゴリに必ず混入し、過剰懐疑バイアスを検知する。
-- **集計単位とブートストラップ CI**:
-  - 反復（5回）を独立課題としてサンプルサイズを水増ししてはならない。
-  - まず各課題内で反復平均を算出し、**課題内平均差（Task-level mean difference）**、**勝敗同率（Win/Loss/Tie）**、および **95% 課題単位ブートストラップ信頼区間（Task-level Cluster Bootstrap CI）** を算出する。
-- **パイロットの位置づけ**: 12問パイロットの目的は **分散推定・実行可能性確認・盲検性検証** に限定し、12問の結果のみをもって手法の一般的優越性を確定してはならない。
-
-## 4. 完全匿名化・並行ブラインド評価・アンブラインド前ロック
+## 4. 案A 完全パイプライン（420回答生成 → 240回答匿名化 → 720評価記録）
 
 ```text
-[実験実行（G1〜G5 × 12問 × 5反復 = 300回答）]
-   │ 1. 全試行を保存（選択的再生成禁止）
-   │    token_budget_checker.py で内部検討長・最終回答長を分離監査（閾値 5%）
+[Stage 1: preregistration_lock.json & preregistered_sealed_hashes.json コミット固定]
    ▼
-[完全匿名化（src/anonymizer.py）]
-   │ 2. 期待群集合 {G1, G2, G3, G4, G5} の完全一致を強制
-   │    見出し前テキストを含む意味保存整形＋Leakage Detector（0語強制）
-   │    (task_id, replication_id) ごとに独立した秘密シードで CAND_1〜CAND_5 へシャッフル
-   │    評価用パケットのみコミット固定（Full Commit SHA 確定）
+[全7群 実験実行（12問 × 7群 × 5反復 ＝ 420回答生成）]
+   │ 1. 全420回答・資源ログを保存（選択的再生成禁止）
+   │    token_budget_checker.py（PLAN_A_PILOT_V1 / 既定 require_unmatched_baselines=True）で
+   │    60ユニット・420記録・G2..G5 5%一致・論理ターンを監査
    ▼
-┌──────────────────────────────────────────────────────────────────────────────┐
-│  同一 Commit SHA の一次ファイルのみを参照する完全ブラインド並行評価（新規コンテキスト）  │
-│                                                                              │
-│  [評価者 A: Neon（6人ToT）]   [評価者 B: ChatGPT（独立）]   [評価者 C: 独立人間評価者] │
-│   ・匿名化済み回答のみを新規コンテキストで提示                                      │
-│   ・提出時に原得点の SHA-256 ハッシュを固定（突合後の原得点改変禁止）                 │
-│   ・併せて所属群推定試験（Blinding Integrity Guess Test）を実施                   │
-└──────────────────────────────────────────────────────────────────────────────┘
-   │ 3. ブラインド状態で評価者間一致度を算出（ICC(2,1) / ICC(3,1) / Kendall's W / Kendall's tau / MAE / Pearson r）
-   │    評価者ごとの傾向差（例: Neon 固有バイアス）を定量比較
-   │ 4. 客観正答率（Primary Outcome）と統計処理パラメータ・除外判定フラグを
-   │    pre_unblind_lock.json としてコミット固定（アンブラインド前ロック）
+[盲検4群 匿名化（src/anonymizer.py / G2..G5 → 240回答を CAND_1〜CAND_4 へ置換）]
+   │ 2. フェンスドコードブロックを改行正規化前に非衝突退避 → 整形完了後に 1 バイト Verbatim 復元
+   │    (task_id, replication_id) 独立秘密シードで CAND_1〜CAND_4 へシャッフル
+   │    Leakage Detector で 0 語確認（リーク停止時も原回答は破棄・再生成せず盲検例外記録）
+   │    ※評価者提示パケット内容：匿名回答＋問題文＋入力データ＋仕様（正解・隠しテスト・出題元・群ラベルは非提示）
    ▼
-[最終アンブラインド＆統計集計（src/scoring_aggregator.py）]
-   │ 5. pre_unblind_lock.json の存在・ハッシュ検証が通った場合のみ鍵付き対応表を解除
-   │ 6. Primary（客観正答率）と Secondary（5軸100点）を分離して
-   │    G3-G2 / G3-G5 / G3-G4 の課題内平均差・Win/Loss/Tie・95% Cluster Bootstrap CI を出力
-   │ 7. manifest_audit.py で AST assert==0 / .tex,.pdf==0 / SHA-256 100%一致を検証
+┌───────────────────────────────────────────────────────────────────────────────────┐
+│  同一 Commit SHA の一次ファイルのみを参照する完全ブラインド並行評価（新規コンテキスト）    │
+│  対象：240回答（60パケット × 4候補）× 必須3評価者 ＝ 720評価記録                      │
+│  [評価者 A: Neon]      [評価者 B: ChatGPT]      [評価者 C: 独立人間評価者]            │
+│   ・提出時に原得点 raw_scores_sha256 と packet_sha256 を固定（改変禁止）              │
+│   ・原得点固定「後」に所属群推定試験（G2〜G5 強制選択：チャンス 25%）を提出             │
+└───────────────────────────────────────────────────────────────────────────────────┘
+   │ 3. 評価者間一致度（ICC(2,1)/ICC(3,1)/Kendall's W/Kendall's tau-b/MAE/Pearson r）監査
+   │ 4. Stage 2: pre_unblind_lock.json（preregistration_lock_sha256 参照＋除外判定）固定
+   ▼
+[最終アンブラインド＆統計・Pareto 集計（src/scoring_aggregator.py）]
+   │ 5. 必須3評価者・ハッシュ照合・二段階ロック検証・720評価記録照合・420客観直積集合検証
+   │ 6. 正式盲検性検証：パケット内置換検定（10,000回以上・G3単独識別率＆片側p値）＋Wilson 95% CI
+   │ 7. 課題均等重み ROI/OPT・丸め前 2D Pareto 前線（費用・トークン・時間）・Cluster Bootstrap 95% CI 出力
+   │ 8. manifest_audit.py（AST assert==0 / .tex,.pdf==0 / LF統一 SHA-256 100%一致）検証
 ```
 
-### 4.1 評価独立性と原得点固定規約
-1. **新規コンテキスト隔離**: Neon および ChatGPT による採点時は、生成時の会話履歴を一切引き継がず、確定 Commit SHA の匿名化済み回答と `docs/EVALUATION_RUBRIC.md` のみを**新規コンテキスト**へ投入する。
-2. **必須3評価者セット（`human`, `neon`, `chatgpt`）の強制**: 自動評価パネル間の同質性バイアス（例：Neon 6人ToT による自己選好バイアス）を定量検出するため、**独立人間評価者（Independent Human Rater）**を含む3評価者全員の揃いを `scoring_aggregator.py` で強制する。1名でも欠落すればアンブラインドおよび最終集計を拒否する。
-3. **提出時原得点ハッシュ固定 ＆ パケットハッシュ照合**: 各評価者は採点提出時に `raw_scores_sha256` と対象 `packet_sha256` を必須提出する。未提出・不一致・改竄がある場合は即座に拒否する。
-4. **所属群推定試験の実施順序（採点固定後に限定・4群チャンスレベル 25%）**: 採点中の誘導・確認バイアスを防ぐため、**所属群推定（Blinding Integrity Guess Test: `G2`〜`G5` 4群の強制選択）は必ず原得点提出および `raw_scores_sha256` 固定が完了した後に実施**する。未提出の場合はアンブラインドを拒否し、集計時は Wilson 95% 信頼区間を算出してチャンスレベル 25%（1/4）を有意に上回る場合または点推定 40% 超で `BLINDING_LEAK_WARNING` を発出する。
-5. **アンブラインド前ロック（`pre_unblind_lock.json`）・2層直積集合固定・上書き禁止・ロック差替え防止**: 群ラベル解除（`unblind_results`）およびスイート集計を実行する前に、統計パラメータ・2層評価群集合（`expected_objective_groups` 7群 / `expected_blinded_groups` 4群）・`expected_task_ids`・`expected_replication_ids`・除外対象（`excluded_task_ids` / `excluded_units` / `exclusion_flags`）を `pre_unblind_lock.json` に確定・署名する。呼出側引数によるロック群集合の上書きは禁止し、全ユニットの `pre_unblind_lock_sha256` / `target_commit_sha` 刻印一致および両層の直積集合完全一致を検証したうえで集計する。
+## 5. Claude 抜き打ち敵対的監査官（Spot-Check Auditor）規約と介入境界（C1-C）
+
+- **役割と上限**: 独立監査官 `claude` による抜き打ち監査を **最大5回（推奨4回）** 実施し、すべての記録は `schemas/claude_spot_audit_schema.json` に従う **`record_mode: "audit_only"`** として隔離保存する。
+  1. 事前登録前の採点器・パイプライン監査（推奨 2 回）
+  2. 回答固定後のリーク抜き打ち監査（8 パケット＝32 回答、推奨 1 回）
+  3. 原得点固定後の乖離監査（評価者間の総得点差 **15 点以上** または単一軸差 **8 点以上** の抽出、推奨 1 回）
+- **介入境界（厳守）**:
+  - **事前登録ロック前のみ** 課題・採点器・コードの修正が可能。
+  - **実行開始後は凍結維持**とし、発見事項は事後監査注記として記録するのみ。
+  - **Claude の判断による勝者変更・スコア改変を禁止**し、`claude` / `audit_only` スコアが主集計（`human`, `neon`, `chatgpt`）へ混入した場合は `AuditOnlyContaminationError` で即座に拒否する。

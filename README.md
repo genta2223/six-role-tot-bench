@@ -4,7 +4,7 @@
 
 - **研究フェーズ**: `PURE DISCOVERY`（論文化 `.tex` / `.pdf` の生成・コミット禁止）
 - **対象リポジトリ**: `genta2223/six-role-tot-bench`
-- **現在サイクル**: Commit 5（案A：全7群客観420回答＋盲検4群240回答・FIX-01/02残存修正完了）
+- **現在サイクル**: Commit 6（`PLAN_A_PILOT_V1`・`C5-FIX-01`〜`06`・`C1-A`〜`C` 事前登録コード完全化）
 
 ## 1. 研究目的と案A 7群比較設計
 
@@ -12,8 +12,8 @@
 
 | 群ID | 手法名 | 評価層 | 予算監査区分 | 比較上の役割 |
 | :--- | :--- | :--- | :--- | :--- |
-| **G0_direct** | Direct Baseline | 客観のみ | Unmatched Efficiency Baseline | 探索的 ROI 比較（`G3 - G0_direct`） |
-| **G0_cot** | Chain-of-Thought Baseline | 客観のみ | Unmatched Efficiency Baseline | 探索的 ROI 比較（`G3 - G0_cot`） |
+| **G0_direct** | Format-Controlled Direct Prompting | 客観のみ | Unmatched Efficiency Baseline | 探索的 ROI 比較（`G3 - G0_direct`・自由チャット一般化禁止） |
+| **G0_cot** | Format-Controlled CoT Prompting | 客観のみ | Unmatched Efficiency Baseline | 探索的 ROI 比較（`G3 - G0_cot`・自由チャット一般化禁止） |
 | **G1** | Standard ToT（素朴版） | 客観のみ | Unmatched Efficiency Baseline | 探索的 ROI 比較（`G3 - G1`） |
 | **G2** | Matched 4-Turn ToT | 客観＋盲検4群 | Budget-Matched（5%・API一致） | **主要対照群**（`G3 - G2`） |
 | **G3** | Six-Role ToT | 客観＋盲検4群 | Budget-Matched（5%・API一致） | **提案手法** |
@@ -51,13 +51,16 @@ six-role-tot-bench/
 │   └── g5_role_free_instruction_matched_tot.md  # G5 純粋プロンプト本文（共通テンプレート生成）
 ├── benchmarks/
 │   └── tasks_schema.json              # 4カテゴリ＋正常問題・外部未見・客観主軸スキーマ
+├── schemas/
+│   └── claude_spot_audit_schema.json  # Claude 抜き打ち監査官（audit_only）スキーマ
 ├── src/
+│   ├── sealed_commitment.py           # SHA256_DOMAIN_NONCE_RAW_BYTES 公開/非公開コミットメント＆開示照合
 │   ├── prompt_builder.py              # G3/G5 共通テンプレート生成・スロット外0差分検証
-│   ├── task_validator.py              # 外部未見>=50%・各カテゴリ正常問題>=1 の実充足検証
-│   ├── anonymizer.py                  # 接頭辞のみ剥離・コードブロック保護・5群一致・独立秘密シード
-│   ├── token_budget_checker.py        # API呼出完全一致・全トークン項目5%監査・内訳整合性検査
+│   ├── task_validator.py              # 3層作問（外部6/ChatGPT3/Neon3）・交差配置バリデータ
+│   ├── anonymizer.py                  # フェンス境界含む1バイトVerbatim保護・4群盲検・独立秘密シード
+│   ├── token_budget_checker.py        # PLAN_A_PILOT_V1・論理ターン固定・課金モード・全7群コスト/時間監査
 │   ├── manifest_audit.py              # AST assert==0 / .tex,.pdf==0 / SHA-256 監査
-│   └── scoring_aggregator.py          # 必須3評価者・ハッシュ照合・Wilson 95% CI・Cluster Bootstrap CI・除外実適用
+│   └── scoring_aggregator.py          # 二段階ロック・720記録・10,000回置換検定・課題均等OPT＆2D Pareto・Claude混入拒否
 ├── tests/
 │   └── test_pipeline_integrity.py     # MUST-01〜05 対応パイプライン整合性テスト
 ├── results/                           # 実行ログ・匿名化パケット・採点結果

@@ -1,13 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/genta2223/six-role-tot-bench/benchmarks/tasks_schema.json",
-  "title": "six-role-tot-bench Benchmark Task Suite Schema (Cycle 0R)",
-  "description": "4カテゴリ（実測解剖・論理トラップ・構造発見・軽量実装）の研究ベンチマーク課題スキーマ。正常問題フラグ・外部未見ソース・主要客観指標を必須化。",
+  "title": "six-role-tot-bench Benchmark Task Suite Schema (Commit 6 / C1-B 3-Tier Authoring)",
+  "description": "4カテゴリ×3問=12問の研究ベンチマーク課題スキーマ。3層作問（external 6 / chatgpt 3 / neon 3）・交差配置・外部抽出履歴を定義。",
   "type": "object",
   "required": [
     "schema_version",
     "preregistration_lock",
     "pilot_design",
+    "external_sampling_history",
     "categories",
     "tasks"
   ],
@@ -28,38 +29,30 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "locked": {
-          "type": "boolean"
-        },
+        "locked": { "type": "boolean" },
         "lock_commit_sha": {
           "type": ["string", "null"],
           "pattern": "^[0-9a-f]{40}$"
         },
-        "locked_at_utc": {
-          "type": ["string", "null"]
-        },
-        "imputation_forbidden": {
-          "type": "boolean",
-          "const": true
-        },
-        "selective_regeneration_forbidden": {
-          "type": "boolean",
-          "const": true
-        }
+        "locked_at_utc": { "type": ["string", "null"] },
+        "imputation_forbidden": { "type": "boolean", "const": true },
+        "selective_regeneration_forbidden": { "type": "boolean", "const": true }
       }
     },
     "pilot_design": {
       "type": "object",
       "required": [
+        "profile_id",
         "objective_groups",
         "blinded_groups",
         "unmatched_baseline_groups",
         "tasks_per_category",
         "replications_per_task",
-        "min_external_unseen_ratio"
+        "author_source_quota"
       ],
       "additionalProperties": false,
       "properties": {
+        "profile_id": { "type": "string", "const": "PLAN_A_PILOT_V1" },
         "objective_groups": {
           "type": "array",
           "minItems": 7,
@@ -90,18 +83,66 @@
             "enum": ["G0_direct", "G0_cot", "G1"]
           }
         },
-        "tasks_per_category": {
-          "type": "integer",
-          "minimum": 3
+        "tasks_per_category": { "type": "integer", "const": 3 },
+        "replications_per_task": { "type": "integer", "const": 5 },
+        "author_source_quota": {
+          "type": "object",
+          "required": ["external", "chatgpt", "neon"],
+          "additionalProperties": false,
+          "properties": {
+            "external": { "type": "integer", "const": 6 },
+            "chatgpt": { "type": "integer", "const": 3 },
+            "neon": { "type": "integer", "const": 3 }
+          }
+        }
+      }
+    },
+    "external_sampling_history": {
+      "type": "object",
+      "required": ["frozen_pool_sha256", "sampling_seed", "candidate_records"],
+      "additionalProperties": false,
+      "properties": {
+        "frozen_pool_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         },
-        "replications_per_task": {
-          "type": "integer",
-          "minimum": 5
-        },
-        "min_external_unseen_ratio": {
-          "type": "number",
-          "minimum": 0.5,
-          "maximum": 1.0
+        "sampling_seed": { "type": ["integer", "string"] },
+        "candidate_records": {
+          "type": "array",
+          "minItems": 6,
+          "items": {
+            "type": "object",
+            "required": [
+              "candidate_id",
+              "source_family_id",
+              "selection_rank",
+              "status",
+              "rejection_reason_code",
+              "reserve_rank"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "candidate_id": { "type": "string" },
+              "source_family_id": { "type": "string" },
+              "selection_rank": { "type": "integer", "minimum": 1 },
+              "status": {
+                "type": "string",
+                "enum": ["selected", "rejected", "reserve"]
+              },
+              "rejection_reason_code": {
+                "type": ["string", "null"],
+                "enum": [
+                  null,
+                  "AMBIGUOUS_SPEC",
+                  "NON_DETERMINISTIC_GRADER",
+                  "DUPLICATE_FAMILY",
+                  "LICENSE_OR_ACCESS_BLOCK",
+                  "CATEGORY_QUOTA_FULL"
+                ]
+              },
+              "reserve_rank": { "type": ["integer", "null"], "minimum": 1 }
+            }
+          }
         }
       }
     },
@@ -122,9 +163,7 @@
     },
     "tasks": {
       "type": "array",
-      "items": {
-        "$ref": "#/$defs/task"
-      }
+      "items": { "$ref": "#/$defs/task" }
     }
   },
   "$defs": {
@@ -137,6 +176,10 @@
         "difficulty",
         "is_clean_control",
         "author_source",
+        "previously_used_in_project",
+        "model_training_exposure",
+        "source_family_id",
+        "selection_rank",
         "primary_objective_metric",
         "prompt",
         "expected_output_sections",
@@ -159,23 +202,23 @@
             "lightweight_implementation"
           ]
         },
-        "title": {
-          "type": "string",
-          "minLength": 3
-        },
-        "difficulty": {
-          "type": "string",
-          "enum": ["medium", "hard", "frontier"]
-        },
-        "is_clean_control": {
-          "type": "boolean",
-          "description": "反証不要な正常問題（真命題・正常データ）フラグ。過剰懐疑・誤反証の減点判定に使用。"
-        },
+        "title": { "type": "string", "minLength": 3 },
+        "difficulty": { "type": "string", "enum": ["medium", "hard", "frontier"] },
+        "is_clean_control": { "type": "boolean" },
         "author_source": {
           "type": "string",
-          "enum": ["internal", "external_unseen"],
-          "description": "課題の作成元。半数以上を external_unseen とする。"
+          "enum": ["external", "chatgpt", "neon"]
         },
+        "previously_used_in_project": {
+          "type": "boolean",
+          "const": false
+        },
+        "model_training_exposure": {
+          "type": "string",
+          "const": "unknown"
+        },
+        "source_family_id": { "type": "string", "minLength": 2 },
+        "selection_rank": { "type": "integer", "minimum": 1 },
         "primary_objective_metric": {
           "type": "string",
           "enum": [
@@ -183,13 +226,9 @@
             "auto_verify",
             "unseen_prediction",
             "hidden_tests"
-          ],
-          "description": "主要評価項目（客観正答率）の自動検証方式。"
+          ]
         },
-        "prompt": {
-          "type": "string",
-          "minLength": 20
-        },
+        "prompt": { "type": "string", "minLength": 20 },
         "primary_data_refs": {
           "type": "array",
           "items": {
@@ -198,19 +237,14 @@
             "additionalProperties": false,
             "properties": {
               "path": { "type": "string" },
-              "sha256": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              }
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
             }
           }
         },
         "expected_output_sections": {
           "type": "array",
           "minItems": 4,
-          "items": {
-            "type": "string"
-          }
+          "items": { "type": "string" }
         },
         "token_budget": {
           "type": "object",
@@ -222,27 +256,14 @@
           ],
           "additionalProperties": false,
           "properties": {
-            "target_internal_deliberation_tokens": {
-              "type": "integer",
-              "minimum": 200
-            },
-            "target_final_answer_tokens": {
-              "type": "integer",
-              "minimum": 100
-            },
-            "max_relative_diff": {
-              "type": "number",
-              "minimum": 0.01,
-              "maximum": 0.05
-            },
+            "target_internal_deliberation_tokens": { "type": "integer", "minimum": 200 },
+            "target_final_answer_tokens": { "type": "integer", "minimum": 100 },
+            "max_relative_diff": { "type": "number", "minimum": 0.01, "maximum": 0.05 },
             "turn_targets": {
               "type": "array",
               "minItems": 4,
               "maxItems": 4,
-              "items": {
-                "type": "integer",
-                "minimum": 50
-              }
+              "items": { "type": "integer", "minimum": 50 }
             }
           }
         },
@@ -270,11 +291,7 @@
                 "properties": {
                   "check_id": { "type": "string" },
                   "description": { "type": "string" },
-                  "weight": {
-                    "type": "number",
-                    "minimum": 0.0,
-                    "maximum": 1.0
-                  }
+                  "weight": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
                 }
               }
             }

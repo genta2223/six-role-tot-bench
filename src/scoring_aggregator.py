@@ -1,26 +1,21 @@
-"""Blind scoring aggregator, 2-tier Plan A evaluator, Pareto ROI analyzer, and late unblinder (Commit 5).
+"""Blind scoring aggregator, 2-tier Plan A evaluator, permutation test, Pareto ROI & two-stage lock (Commit 6).
 
-Plan A Architecture & Scientific Guards:
-1. Two-tier locked group sets in pre_unblind_lock.json (caller override FORBIDDEN):
-   - expected_objective_groups: ['G0_direct', 'G0_cot', 'G1', 'G2', 'G3', 'G4', 'G5'] (7 groups; 420 responses)
-   - expected_blinded_groups:   ['G2', 'G3', 'G4', 'G5'] (4 groups; 240 responses x 3 raters)
-   - Secondary rubric scores for G0_direct, G0_cot, G1 MUST remain None (imputation forbidden).
-2. Mandatory 3-rater set ('human', 'neon', 'chatgpt'), immutable raw_scores_sha256,
-   packet_sha256 match, and post-score-lock Blinding Integrity Guess Test (4-group chance = 25%,
-   Wilson 95% CI lower > 0.25 or accuracy > 0.40 -> BLINDING_LEAK_WARNING).
-3. Exact Cartesian product enforcement + post-unblind lock binding (FIX-01 & FIX-03).
-4. Objective Token Efficiency OPT_g = 1000 * O_g / T_g and Pareto Frontier over
-   estimated_cost_usd, total_billed_tokens, and elapsed_sec across all 7 groups.
-5. Comparison hierarchy:
-   - Primary: G3 - G2
-   - Mechanism: G3 - G5 (+ equivalence check) and G5 - G2 (checklist effect)
-   - Ablation: G3 - G4
-   - Exploratory ROI Secondary (Primary Objective only): G3 - G0_direct, G3 - G0_cot, G3 - G1
+Enforces C5-FIX-01..04, C1-A, and C1-C:
+1. Fixed production profile PLAN_A_PILOT_V1 (12 tasks x 5 reps = 60 units; 420 objective; 240 blinded; 720 eval records).
+2. Two-stage lock: preregistration_lock.json -> pre_unblind_lock.json (mandatory SHA-256 reference).
+3. Full 5-field unblinded baseline check for G0_direct/G0_cot/G1 (secondary_consensus_total,
+   secondary_by_rater, axis_consensus, source_candidate_id all None; blinded_subjective_evaluated False).
+4. Exact 720-record guess completeness + 10,000-iteration within-packet permutation test
+   reporting overall, per-rater, and G3-specific precision/recall/accuracy & one-sided p-values.
+5. Zero-tolerance pre-exclusion validation (math.isfinite, 0<=O<=1, 0<=S<=100, T>=output_tokens>0,
+   cost>=0, elapsed>0, NO total_billed_tokens fallback, zero-missing ROI).
+6. Task-equal weighting for mean accuracy/tokens/cost/latency/OPT and unrounded 2D Pareto frontiers,
+   plus separate raw_total_cost_usd reporting.
+7. Immediate rejection of Claude / audit_only records from main evaluation aggregation.
 
 Scientific Guards:
 - AST assert == 0
 - No missing value imputation
-- Pre-unblind lock mandatory before unblinding
 """
 
 from __future__ import annotations
@@ -28,6 +23,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import itertools
 import json
 import math
 import random
@@ -59,9 +55,24 @@ DEFAULT_EXPECTED_REPLICATIONS: Tuple[str, ...] = (
     "rep_04",
     "rep_05",
 )
+
+PLAN_A_PILOT_V1: Dict[str, Any] = {
+    "profile_id": "PLAN_A_PILOT_V1",
+    "tasks": 12,
+    "replications": 5,
+    "exact_unit_count": 60,
+    "exact_objective_records": 420,
+    "exact_blinded_responses": 240,
+    "exact_blinded_eval_records": 720,
+    "objective_groups": DEFAULT_OBJECTIVE_GROUPS,
+    "blinded_groups": DEFAULT_BLINDED_GROUPS,
+    "unmatched_groups": DEFAULT_UNMATCHED_BASELINE_GROUPS,
+}
+
 VALID_BLINDED_GROUP_IDS: FrozenSet[str] = frozenset(DEFAULT_BLINDED_GROUPS)
 WILSON_Z_95 = 1.959963984540054
 BLINDING_ACCURACY_WARNING_THRESHOLD = 0.40
+DEFAULT_PERMUTATION_ITERATIONS = 10000
 
 
 class ScoringAggregationError(ValueError):
@@ -69,7 +80,7 @@ class ScoringAggregationError(ValueError):
 
 
 class MissingScoreError(ScoringAggregationError):
-    """Raised when any required score or metadata field is missing (imputation forbidden)."""
+    """Raised when any required score, resource, or metadata field is missing or non-finite."""
 
 
 class CommitMismatchError(ScoringAggregationError):
@@ -86,6 +97,10 @@ class PacketHashMismatchError(ScoringAggregationError):
 
 class MissingRequiredRaterError(ScoringAggregationError):
     """Raised when the required 3-rater set (human, neon, chatgpt) is incomplete."""
+
+
+class AuditOnlyContaminationError(ScoringAggregationError):
+    """Raised when a Claude or audit_only record attempts to enter main evaluation aggregation."""
 
 
 class MissingGroupGuessError(ScoringAggregationError):
@@ -105,7 +120,7 @@ class BlindKeyIntegrityError(ScoringAggregationError):
 
 
 class PreUnblindLockError(ScoringAggregationError):
-    """Raised when pre_unblind_lock.json is missing, unlocked, tampered, or mismatched."""
+    """Raised when preregistration_lock or pre_unblind_lock is missing, unlocked, tampered, or mismatched."""
 
 
 class PreregisteredUnitSetMismatchError(ScoringAggregationError):
@@ -125,12 +140,37 @@ def _parse_axis_score(value: Any, context: str) -> float:
         num = float(value)
     except (TypeError, ValueError) as exc:
         raise MissingScoreError(f"Non-numeric score {value!r} in {context}.") from exc
-    if math.isnan(num) or math.isinf(num):
-        raise MissingScoreError(f"NaN/Inf score in {context} (imputation forbidden).")
+    if not math.isfinite(num):
+        raise MissingScoreError(f"Non-finite score {value!r} in {context} (imputation forbidden).")
     if num < AXIS_MIN or num > AXIS_MAX:
         raise ScoringAggregationError(
             f"Score {num} out of bounds [{AXIS_MIN}, {AXIS_MAX}] in {context}."
         )
+    return num
+
+
+def _require_finite_range(
+    value: Any,
+    context: str,
+    min_val: Optional[float] = None,
+    max_val: Optional[float] = None,
+    strict_min: bool = False,
+) -> float:
+    if value is None or isinstance(value, bool):
+        raise MissingScoreError(f"Missing or invalid numeric value in {context}: {value!r}.")
+    try:
+        num = float(value)
+    except (TypeError, ValueError) as exc:
+        raise MissingScoreError(f"Non-numeric value in {context}: {value!r}.") from exc
+    if not math.isfinite(num):
+        raise MissingScoreError(f"Non-finite value in {context}: {value!r}.")
+    if min_val is not None:
+        if strict_min and num <= min_val:
+            raise ScoringAggregationError(f"Value {num} must be > {min_val} in {context}.")
+        if not strict_min and num < min_val:
+            raise ScoringAggregationError(f"Value {num} must be >= {min_val} in {context}.")
+    if max_val is not None and num > max_val:
+        raise ScoringAggregationError(f"Value {num} must be <= {max_val} in {context}.")
     return num
 
 
@@ -142,6 +182,8 @@ def _infer_rater_role(panel_id: str, rater_type: str, explicit_role: Optional[st
     if rater_type == "human_rater":
         return "human"
     lowered = panel_id.lower()
+    if "claude" in lowered:
+        return "claude"
     if "human" in lowered:
         return "human"
     if "neon" in lowered:
@@ -159,7 +201,6 @@ def compute_raw_scores_sha256(
     scores: Mapping[str, Mapping[str, float]],
     packet_sha256: Optional[str] = None,
 ) -> str:
-    """Compute immutable SHA-256 fingerprint of a rater's raw submitted scores."""
     canonical_scores = {
         str(cand): {axis: float(scores[cand][axis]) for axis in RUBRIC_AXES}
         for cand in sorted(scores.keys())
@@ -182,7 +223,6 @@ def wilson_score_interval(
     total: int,
     z: float = WILSON_Z_95,
 ) -> Tuple[float, float]:
-    """Compute 95% Wilson score confidence interval for a binomial proportion."""
     if total <= 0 or successes < 0 or successes > total:
         raise ScoringAggregationError(f"Invalid binomial counts: successes={successes}, total={total}.")
     p_hat = successes / float(total)
@@ -190,85 +230,32 @@ def wilson_score_interval(
     denom = 1.0 + z2 / float(total)
     center = (p_hat + z2 / (2.0 * total)) / denom
     margin = (z / denom) * math.sqrt((p_hat * (1.0 - p_hat) + z2 / (4.0 * total)) / float(total))
-    lower = max(0.0, center - margin)
-    upper = min(1.0, center + margin)
-    return lower, upper
-
-
-def load_panel_scores(file_path: Path) -> Dict[str, Any]:
-    """Load a rater's blind scoring file (JSON or CSV) with strict validation."""
-    suffix = file_path.suffix.lower()
-    if suffix == ".json":
-        data = json.loads(file_path.read_text(encoding="utf-8"))
-        return _validate_panel_payload(data, source=str(file_path))
-    if suffix == ".csv":
-        return _load_panel_csv(file_path)
-    raise ScoringAggregationError(f"Unsupported panel score format: {file_path.suffix}")
-
-
-def _load_panel_csv(file_path: Path) -> Dict[str, Any]:
-    rows: List[Dict[str, str]] = []
-    with file_path.open("r", encoding="utf-8", newline="") as fh:
-        reader = csv.DictReader(fh)
-        for row in reader:
-            rows.append(dict(row))
-    if not rows:
-        raise MissingScoreError(f"CSV file {file_path} contains no rows.")
-
-    panel_id = (rows[0].get("panel_id") or "").strip()
-    rater_type = (rows[0].get("rater_type") or "ai_panel").strip()
-    rater_role = (rows[0].get("rater_role") or "").strip() or None
-    commit_sha = (rows[0].get("target_commit_sha") or "").strip()
-    packet_sha = (rows[0].get("packet_sha256") or "").strip()
-    task_id = (rows[0].get("task_id") or "").strip()
-    replication_id = (rows[0].get("replication_id") or "rep_01").strip()
-    raw_hash = (rows[0].get("raw_scores_sha256") or "").strip()
-    scores: Dict[str, Dict[str, float]] = {}
-    guesses: Dict[str, str] = {}
-
-    for idx, row in enumerate(rows):
-        if (row.get("target_commit_sha") or "").strip() != commit_sha:
-            raise CommitMismatchError(f"Inconsistent target_commit_sha in CSV row {idx + 2}.")
-        if (row.get("packet_sha256") or "").strip() != packet_sha:
-            raise PacketHashMismatchError(f"Inconsistent packet_sha256 in CSV row {idx + 2}.")
-        cand_id = (row.get("candidate_id") or "").strip()
-        if not cand_id:
-            raise MissingScoreError(f"Missing candidate_id in CSV row {idx + 2}.")
-        if cand_id in scores:
-            raise DuplicateUnitError(f"Duplicate candidate_id '{cand_id}' in CSV row {idx + 2}.")
-        axis_map: Dict[str, float] = {}
-        for axis in RUBRIC_AXES:
-            axis_map[axis] = _parse_axis_score(row.get(axis), f"{file_path}:{cand_id}.{axis}")
-        scores[cand_id] = axis_map
-        guess_val = (row.get("group_guess") or "").strip()
-        if guess_val:
-            guesses[cand_id] = guess_val
-
-    return _validate_panel_payload(
-        {
-            "panel_id": panel_id,
-            "rater_type": rater_type,
-            "rater_role": rater_role,
-            "target_commit_sha": commit_sha,
-            "packet_sha256": packet_sha,
-            "task_id": task_id,
-            "replication_id": replication_id,
-            "scores": scores,
-            "raw_scores_sha256": raw_hash,
-            "group_guesses": guesses if guesses else None,
-        },
-        source=str(file_path),
-    )
+    return max(0.0, center - margin), min(1.0, center + margin)
 
 
 def _validate_panel_payload(payload: Mapping[str, Any], source: str) -> Dict[str, Any]:
+    # C1-C: Reject Claude / audit_only records immediately
+    record_mode = str(payload.get("record_mode") or "").strip().lower()
     panel_id = payload.get("panel_id")
-    rater_type = payload.get("rater_type", "ai_panel")
     explicit_role = payload.get("rater_role")
+    if record_mode == "audit_only":
+        raise AuditOnlyContaminationError(
+            f"Record in {source} is marked record_mode='audit_only' and cannot enter main aggregation."
+        )
+    if isinstance(panel_id, str) and "claude" in panel_id.lower():
+        raise AuditOnlyContaminationError(
+            f"Claude spot-check auditor ('{panel_id}') cannot enter main 3-rater evaluation aggregation."
+        )
+    if isinstance(explicit_role, str) and explicit_role.strip().lower() == "claude":
+        raise AuditOnlyContaminationError(
+            f"rater_role='claude' in {source} is audit_only and forbidden from main aggregation."
+        )
+
+    rater_type = payload.get("rater_type", "ai_panel")
     commit_sha = payload.get("target_commit_sha")
     packet_sha = payload.get("packet_sha256")
     task_id = payload.get("task_id")
-    replication_id = payload.get("replication_id", "rep_01")
+    replication_id = payload.get("replication_id")
     raw_scores = payload.get("scores")
     provided_hash = payload.get("raw_scores_sha256")
     guesses = payload.get("group_guesses")
@@ -319,8 +306,7 @@ def _validate_panel_payload(payload: Mapping[str, Any], source: str) -> Dict[str
     )
     if provided_hash not in (hash_with_pkt, hash_without_pkt):
         raise ScoreIntegrityError(
-            f"Immutable raw_scores_sha256 mismatch for {panel_id} ({source}): "
-            f"expected {provided_hash}, computed {hash_with_pkt}."
+            f"Immutable raw_scores_sha256 mismatch for {panel_id} ({source})."
         )
 
     if not isinstance(guesses, Mapping) or not guesses:
@@ -332,12 +318,14 @@ def _validate_panel_payload(payload: Mapping[str, Any], source: str) -> Dict[str
         gval = guesses.get(cand_id)
         if not isinstance(gval, str) or gval not in VALID_BLINDED_GROUP_IDS:
             raise MissingGroupGuessError(
-                f"Missing or invalid blinded group_guess (must be in {sorted(VALID_BLINDED_GROUP_IDS)}) "
-                f"for {cand_id} in {panel_id} ({source}): got {gval!r}."
+                f"Missing or invalid blinded group_guess for {cand_id} in {panel_id} ({source}): got {gval!r}."
             )
         validated_guesses[cand_id] = gval
 
     inferred_role = _infer_rater_role(panel_id, rater_type, explicit_role)
+    if inferred_role == "claude":
+        raise AuditOnlyContaminationError(f"Claude rater ('{panel_id}') forbidden in main aggregation.")
+
     return {
         "panel_id": panel_id,
         "rater_type": rater_type,
@@ -476,13 +464,14 @@ def aggregate_blind_raters(
     objective_scores: Optional[Mapping[str, float]] = None,
     required_rater_roles: Sequence[str] = ("human", "neon", "chatgpt"),
 ) -> Dict[str, Any]:
-    """Aggregate independent blind raters for the 4 blinded groups (G2..G5 -> CAND_1..CAND_4)."""
-    if len(raters) < len(required_rater_roles):
+    """Aggregate exact 3-rater set (human, neon, chatgpt) for blinded 4 groups."""
+    validated = [_validate_panel_payload(r, source=f"rater_{i}") for i, r in enumerate(raters)]
+    if len(validated) != len(required_rater_roles):
         raise MissingRequiredRaterError(
-            f"At least {len(required_rater_roles)} required raters ({list(required_rater_roles)}) must be supplied."
+            f"Main aggregation requires exactly {len(required_rater_roles)} raters "
+            f"({list(required_rater_roles)}), got {len(validated)}."
         )
 
-    validated = [_validate_panel_payload(r, source=f"rater_{i}") for i, r in enumerate(raters)]
     ref = validated[0]
     ref_cands = set(ref["scores"].keys())
 
@@ -512,18 +501,13 @@ def aggregate_blind_raters(
             )
         if set(r["scores"].keys()) != ref_cands:
             raise MissingScoreError(
-                f"Candidate mismatch across raters (imputation forbidden): "
-                f"{sorted(ref_cands)} vs {sorted(r['scores'].keys())}."
+                f"Candidate mismatch across raters: {sorted(ref_cands)} vs {sorted(r['scores'].keys())}."
             )
 
-    missing_roles = sorted(set(required_rater_roles) - present_roles)
-    if missing_roles:
+    if present_roles != set(required_rater_roles) or not has_human_type:
         raise MissingRequiredRaterError(
-            f"Missing required rater role(s): {missing_roles} (present={sorted(present_roles)})."
-        )
-    if "human" in required_rater_roles and not has_human_type:
-        raise MissingRequiredRaterError(
-            "An independent human rater with rater_type='human_rater' is strictly required."
+            f"Required rater roles {sorted(required_rater_roles)} with human_rater not satisfied "
+            f"(present={sorted(present_roles)}, has_human_type={has_human_type})."
         )
 
     sorted_cands = sorted(ref_cands)
@@ -557,18 +541,15 @@ def aggregate_blind_raters(
 
         obj_val: Optional[float] = None
         if objective_scores is not None:
-            if cand not in objective_scores or objective_scores[cand] is None:
+            if cand not in objective_scores:
                 raise MissingScoreError(f"Missing objective score for {cand} (imputation forbidden).")
-            raw_obj = float(objective_scores[cand])
-            if math.isnan(raw_obj) or raw_obj < 0.0 or raw_obj > 1.0:
-                raise ScoringAggregationError(
-                    f"Objective score for {cand} must be in [0.0, 1.0], got {raw_obj}."
-                )
-            obj_val = round(raw_obj, 6)
+            obj_val = _require_finite_range(
+                objective_scores[cand], context=f"objective.{cand}", min_val=0.0, max_val=1.0
+            )
 
         candidate_summary[cand] = {
             "primary_objective_score": obj_val,
-            "secondary_consensus_total": round(sum(row_totals) / len(row_totals), 4),
+            "secondary_consensus_total": sum(row_totals) / float(len(row_totals)),
             "secondary_by_rater": rater_totals,
             "axis_consensus": axis_consensus,
         }
@@ -639,9 +620,129 @@ def aggregate_blind_raters(
     }
 
 
+def create_preregistration_lock(
+    target_commit_sha: str,
+    public_sealed_manifest_sha256: str,
+    profile_id: str = "PLAN_A_PILOT_V1",
+    expected_task_ids: Sequence[str] = (),
+    expected_replication_ids: Sequence[str] = DEFAULT_EXPECTED_REPLICATIONS,
+    expected_objective_groups: Sequence[str] = DEFAULT_OBJECTIVE_GROUPS,
+    expected_blinded_groups: Sequence[str] = DEFAULT_BLINDED_GROUPS,
+    bootstrap_resamples: int = 10000,
+    bootstrap_seed: int = 20261219,
+    permutation_iterations: int = DEFAULT_PERMUTATION_ITERATIONS,
+    permutation_seed: int = 20261224,
+) -> Dict[str, Any]:
+    """Stage 1 lock (pre-execution): freezes statistical policy, profile, and public sealed manifest hash."""
+    if not isinstance(target_commit_sha, str) or len(target_commit_sha) != 40:
+        raise PreUnblindLockError("target_commit_sha must be a 40-char hex string.")
+    if not isinstance(public_sealed_manifest_sha256, str) or len(public_sealed_manifest_sha256) != 64:
+        raise PreUnblindLockError("public_sealed_manifest_sha256 must be a 64-char hex string.")
+    if permutation_iterations < 1000:
+        raise PreUnblindLockError("permutation_iterations must be >= 1000.")
+
+    _validate_profile_constraints(
+        profile_id=profile_id,
+        expected_task_ids=expected_task_ids,
+        expected_replication_ids=expected_replication_ids,
+        expected_objective_groups=expected_objective_groups,
+        expected_blinded_groups=expected_blinded_groups,
+    )
+
+    core = {
+        "schema_version": "1.0.0",
+        "lock_stage": "preregistration_lock",
+        "locked": True,
+        "profile_id": profile_id,
+        "target_commit_sha": target_commit_sha,
+        "public_sealed_manifest_sha256": public_sealed_manifest_sha256,
+        "expected_task_ids": sorted({str(t) for t in expected_task_ids}),
+        "expected_replication_ids": sorted({str(r) for r in expected_replication_ids}),
+        "expected_objective_groups": sorted({str(g) for g in expected_objective_groups}),
+        "expected_blinded_groups": sorted({str(g) for g in expected_blinded_groups}),
+        "bootstrap_resamples": int(bootstrap_resamples),
+        "bootstrap_seed": int(bootstrap_seed),
+        "permutation_iterations": int(permutation_iterations),
+        "permutation_seed": int(permutation_seed),
+    }
+    encoded = json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    out = dict(core)
+    out["preregistration_lock_sha256"] = hashlib.sha256(encoded).hexdigest()
+    return out
+
+
+def verify_preregistration_lock(lock_payload: Optional[Mapping[str, Any]]) -> None:
+    if not isinstance(lock_payload, Mapping):
+        raise PreUnblindLockError("preregistration_lock is missing or invalid.")
+    required = (
+        "schema_version",
+        "lock_stage",
+        "locked",
+        "profile_id",
+        "target_commit_sha",
+        "public_sealed_manifest_sha256",
+        "expected_task_ids",
+        "expected_replication_ids",
+        "expected_objective_groups",
+        "expected_blinded_groups",
+        "bootstrap_resamples",
+        "bootstrap_seed",
+        "permutation_iterations",
+        "permutation_seed",
+        "preregistration_lock_sha256",
+    )
+    for field in required:
+        if field not in lock_payload or lock_payload[field] is None:
+            raise PreUnblindLockError(f"preregistration_lock missing required field '{field}'.")
+    if lock_payload["locked"] is not True or lock_payload["lock_stage"] != "preregistration_lock":
+        raise PreUnblindLockError("preregistration_lock is not properly locked.")
+    core = {k: lock_payload[k] for k in required if k != "preregistration_lock_sha256"}
+    computed = hashlib.sha256(
+        json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    if computed != lock_payload["preregistration_lock_sha256"]:
+        raise PreUnblindLockError("preregistration_lock_sha256 integrity verification failed.")
+
+
+def _validate_profile_constraints(
+    profile_id: str,
+    expected_task_ids: Sequence[str],
+    expected_replication_ids: Sequence[str],
+    expected_objective_groups: Sequence[str],
+    expected_blinded_groups: Sequence[str],
+) -> None:
+    if not expected_task_ids or not expected_replication_ids:
+        raise PreUnblindLockError("expected_task_ids and expected_replication_ids must be non-empty.")
+    if not expected_objective_groups or not expected_blinded_groups:
+        raise PreUnblindLockError("expected_objective_groups and expected_blinded_groups must be non-empty.")
+    if not set(expected_blinded_groups).issubset(set(expected_objective_groups)):
+        raise PreUnblindLockError("expected_blinded_groups must be a subset of expected_objective_groups.")
+    if profile_id == "PLAN_A_PILOT_V1":
+        if len(set(expected_task_ids)) != PLAN_A_PILOT_V1["tasks"]:
+            raise PreregisteredUnitSetMismatchError(
+                f"PLAN_A_PILOT_V1 requires exactly {PLAN_A_PILOT_V1['tasks']} tasks, got {len(set(expected_task_ids))}."
+            )
+        if len(set(expected_replication_ids)) != PLAN_A_PILOT_V1["replications"]:
+            raise PreregisteredUnitSetMismatchError(
+                f"PLAN_A_PILOT_V1 requires exactly {PLAN_A_PILOT_V1['replications']} replications."
+            )
+        if set(expected_objective_groups) != set(PLAN_A_PILOT_V1["objective_groups"]):
+            raise PreregisteredUnitSetMismatchError(
+                f"PLAN_A_PILOT_V1 requires exact 7 objective groups {list(PLAN_A_PILOT_V1['objective_groups'])}, "
+                f"got {sorted(expected_objective_groups)}."
+            )
+        if set(expected_blinded_groups) != set(PLAN_A_PILOT_V1["blinded_groups"]):
+            raise PreregisteredUnitSetMismatchError(
+                f"PLAN_A_PILOT_V1 requires exact 4 blinded groups {list(PLAN_A_PILOT_V1['blinded_groups'])}, "
+                f"got {sorted(expected_blinded_groups)}."
+            )
+
+
 def create_pre_unblind_lock(
     target_commit_sha: str,
     expected_task_ids: Sequence[str],
+    preregistration_lock_sha256: str,
+    profile_id: str = "PLAN_A_PILOT_V1",
     expected_replication_ids: Sequence[str] = DEFAULT_EXPECTED_REPLICATIONS,
     expected_objective_groups: Sequence[str] = DEFAULT_OBJECTIVE_GROUPS,
     expected_blinded_groups: Sequence[str] = DEFAULT_BLINDED_GROUPS,
@@ -650,52 +751,57 @@ def create_pre_unblind_lock(
     excluded_units: Sequence[str] = (),
     bootstrap_resamples: int = 10000,
     bootstrap_seed: int = 20261219,
+    permutation_iterations: int = DEFAULT_PERMUTATION_ITERATIONS,
+    permutation_seed: int = 20261224,
     confidence_level: float = 0.95,
     sesoi_primary_objective: float = 0.08,
     equivalence_margin_primary: float = 0.05,
     sesoi_secondary_rubric: float = 5.0,
     equivalence_margin_secondary: float = 3.0,
 ) -> Dict[str, Any]:
-    """Create a cryptographically sealed pre_unblind_lock.json for Plan A 2-tier evaluation."""
+    """Stage 2 lock (post-execution, pre-unblind): binds to preregistration_lock_sha256 and profile_id."""
     if not isinstance(target_commit_sha, str) or len(target_commit_sha) != 40:
         raise PreUnblindLockError("target_commit_sha must be a 40-char hex string.")
-    if not expected_task_ids or not expected_replication_ids:
-        raise PreUnblindLockError("expected_task_ids and expected_replication_ids must be non-empty.")
-    if not expected_objective_groups or not expected_blinded_groups:
-        raise PreUnblindLockError("expected_objective_groups and expected_blinded_groups must be non-empty.")
-    if not set(expected_blinded_groups).issubset(set(expected_objective_groups)):
-        raise PreUnblindLockError("expected_blinded_groups must be a subset of expected_objective_groups.")
+    if not isinstance(preregistration_lock_sha256, str) or len(preregistration_lock_sha256) != 64:
+        raise PreUnblindLockError("preregistration_lock_sha256 must be a 64-char hex string.")
     if bootstrap_resamples < 100:
         raise PreUnblindLockError("bootstrap_resamples must be >= 100.")
+    if permutation_iterations < 1000:
+        raise PreUnblindLockError("permutation_iterations must be >= 1000.")
     if not (0.0 < confidence_level < 1.0):
         raise PreUnblindLockError("confidence_level must be in (0, 1).")
 
-    norm_expected_tasks = sorted({str(t) for t in expected_task_ids})
-    norm_expected_reps = sorted({str(r) for r in expected_replication_ids})
-    norm_obj_groups = sorted({str(g) for g in expected_objective_groups})
-    norm_blind_groups = sorted({str(g) for g in expected_blinded_groups})
-    norm_flags = dict(sorted((exclusion_flags or {}).items()))
-    norm_excluded_tasks = sorted({str(t) for t in excluded_task_ids})
-    norm_excluded_units = sorted({str(u) for u in excluded_units})
+    _validate_profile_constraints(
+        profile_id=profile_id,
+        expected_task_ids=expected_task_ids,
+        expected_replication_ids=expected_replication_ids,
+        expected_objective_groups=expected_objective_groups,
+        expected_blinded_groups=expected_blinded_groups,
+    )
 
     core = {
-        "schema_version": "4.0.0",
+        "schema_version": "5.0.0",
+        "lock_stage": "pre_unblind_lock",
         "locked": True,
+        "profile_id": profile_id,
+        "preregistration_lock_sha256": preregistration_lock_sha256,
         "target_commit_sha": target_commit_sha,
-        "expected_task_ids": norm_expected_tasks,
-        "expected_replication_ids": norm_expected_reps,
-        "expected_objective_groups": norm_obj_groups,
-        "expected_blinded_groups": norm_blind_groups,
+        "expected_task_ids": sorted({str(t) for t in expected_task_ids}),
+        "expected_replication_ids": sorted({str(r) for r in expected_replication_ids}),
+        "expected_objective_groups": sorted({str(g) for g in expected_objective_groups}),
+        "expected_blinded_groups": sorted({str(g) for g in expected_blinded_groups}),
         "bootstrap_resamples": int(bootstrap_resamples),
         "bootstrap_seed": int(bootstrap_seed),
+        "permutation_iterations": int(permutation_iterations),
+        "permutation_seed": int(permutation_seed),
         "confidence_level": float(confidence_level),
         "sesoi_primary_objective": float(sesoi_primary_objective),
         "equivalence_margin_primary": float(equivalence_margin_primary),
         "sesoi_secondary_rubric": float(sesoi_secondary_rubric),
         "equivalence_margin_secondary": float(equivalence_margin_secondary),
-        "excluded_task_ids": norm_excluded_tasks,
-        "excluded_units": norm_excluded_units,
-        "exclusion_flags": norm_flags,
+        "excluded_task_ids": sorted({str(t) for t in excluded_task_ids}),
+        "excluded_units": sorted({str(u) for u in excluded_units}),
+        "exclusion_flags": dict(sorted((exclusion_flags or {}).items())),
     }
     encoded = json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")
     lock_payload = dict(core)
@@ -706,13 +812,16 @@ def create_pre_unblind_lock(
 def verify_pre_unblind_lock(
     lock_payload: Optional[Mapping[str, Any]],
     expected_commit_sha: Optional[str] = None,
+    preregistration_lock: Optional[Mapping[str, Any]] = None,
 ) -> None:
-    """Verify pre_unblind_lock.json exists, is locked, untampered, and matches commit SHA."""
     if not isinstance(lock_payload, Mapping):
         raise PreUnblindLockError("Pre-unblind lock is required before unblinding.")
     required = (
         "schema_version",
+        "lock_stage",
         "locked",
+        "profile_id",
+        "preregistration_lock_sha256",
         "target_commit_sha",
         "expected_task_ids",
         "expected_replication_ids",
@@ -720,6 +829,8 @@ def verify_pre_unblind_lock(
         "expected_blinded_groups",
         "bootstrap_resamples",
         "bootstrap_seed",
+        "permutation_iterations",
+        "permutation_seed",
         "confidence_level",
         "sesoi_primary_objective",
         "equivalence_margin_primary",
@@ -733,15 +844,17 @@ def verify_pre_unblind_lock(
     for field_name in required:
         if field_name not in lock_payload or lock_payload[field_name] is None:
             raise PreUnblindLockError(f"Pre-unblind lock missing required field '{field_name}'.")
-    if lock_payload["locked"] is not True:
-        raise PreUnblindLockError("Pre-unblind lock is not locked (locked != True).")
-    if (
-        not lock_payload["expected_task_ids"]
-        or not lock_payload["expected_replication_ids"]
-        or not lock_payload["expected_objective_groups"]
-        or not lock_payload["expected_blinded_groups"]
-    ):
-        raise PreUnblindLockError("Pre-unblind lock expected ID lists must be non-empty.")
+    if lock_payload["locked"] is not True or lock_payload["lock_stage"] != "pre_unblind_lock":
+        raise PreUnblindLockError("Pre-unblind lock is not properly locked.")
+
+    _validate_profile_constraints(
+        profile_id=str(lock_payload["profile_id"]),
+        expected_task_ids=lock_payload["expected_task_ids"],
+        expected_replication_ids=lock_payload["expected_replication_ids"],
+        expected_objective_groups=lock_payload["expected_objective_groups"],
+        expected_blinded_groups=lock_payload["expected_blinded_groups"],
+    )
+
     if expected_commit_sha is not None and lock_payload["target_commit_sha"] != expected_commit_sha:
         raise PreUnblindLockError(
             f"Pre-unblind lock commit SHA mismatch: {lock_payload['target_commit_sha']} vs {expected_commit_sha}."
@@ -753,9 +866,24 @@ def verify_pre_unblind_lock(
     if computed != lock_payload["lock_sha256"]:
         raise PreUnblindLockError("Pre-unblind lock SHA-256 integrity verification failed.")
 
+    # C1-A: Two-stage lock consistency verification
+    if preregistration_lock is not None:
+        verify_preregistration_lock(preregistration_lock)
+        if lock_payload["preregistration_lock_sha256"] != preregistration_lock["preregistration_lock_sha256"]:
+            raise PreUnblindLockError(
+                "Two-stage lock mismatch: pre_unblind_lock.preregistration_lock_sha256 does not match preregistration_lock."
+            )
+        if lock_payload["profile_id"] != preregistration_lock["profile_id"]:
+            raise PreUnblindLockError(
+                f"Two-stage lock profile mismatch: {lock_payload['profile_id']} vs {preregistration_lock['profile_id']}."
+            )
+        if lock_payload["expected_objective_groups"] != preregistration_lock["expected_objective_groups"]:
+            raise PreUnblindLockError("Two-stage lock expected_objective_groups mismatch.")
+        if lock_payload["expected_blinded_groups"] != preregistration_lock["expected_blinded_groups"]:
+            raise PreUnblindLockError("Two-stage lock expected_blinded_groups mismatch.")
+
 
 def verify_blind_key_seal(blind_key_map: Mapping[str, Any]) -> None:
-    """Verify the SHA-256 seal of the separated blind key map before unblinding."""
     required = (
         "task_id",
         "replication_id",
@@ -809,23 +937,35 @@ def _evaluate_guess_accuracy(
 
 
 def _validate_resource_entry(res: Mapping[str, Any], context: str) -> Dict[str, Any]:
-    total_tok = res.get("total_billed_tokens", res.get("output_tokens"))
-    out_tok = res.get("output_tokens", total_tok)
-    cost = res.get("estimated_cost_usd")
-    elapsed = res.get("elapsed_sec")
+    """C5-FIX-03: Strict finite checks, NO fallback from total_billed_tokens to output_tokens."""
+    if not isinstance(res, Mapping):
+        raise MissingScoreError(f"Missing resource mapping in {context}.")
+    if "total_billed_tokens" not in res or res["total_billed_tokens"] is None:
+        raise MissingScoreError(
+            f"Missing total_billed_tokens in {context} (fallback to output_tokens is forbidden)."
+        )
+    if "output_tokens" not in res or res["output_tokens"] is None:
+        raise MissingScoreError(f"Missing output_tokens in {context}.")
+
+    total_tok = res["total_billed_tokens"]
+    out_tok = res["output_tokens"]
     if isinstance(total_tok, bool) or not isinstance(total_tok, int) or total_tok <= 0:
-        raise MissingScoreError(f"Invalid or missing total_billed_tokens in {context}: {total_tok!r}")
+        raise MissingScoreError(f"Invalid total_billed_tokens in {context}: {total_tok!r}")
     if isinstance(out_tok, bool) or not isinstance(out_tok, int) or out_tok <= 0:
-        raise MissingScoreError(f"Invalid or missing output_tokens in {context}: {out_tok!r}")
-    if isinstance(cost, bool) or not isinstance(cost, (int, float)) or math.isnan(float(cost)) or float(cost) < 0.0:
-        raise MissingScoreError(f"Invalid or missing estimated_cost_usd in {context}: {cost!r}")
-    if isinstance(elapsed, bool) or not isinstance(elapsed, (int, float)) or math.isnan(float(elapsed)) or float(elapsed) <= 0.0:
-        raise MissingScoreError(f"Invalid or missing elapsed_sec in {context}: {elapsed!r}")
+        raise MissingScoreError(f"Invalid output_tokens in {context}: {out_tok!r}")
+    if total_tok < out_tok:
+        raise ScoringAggregationError(
+            f"Contradictory tokens in {context}: total_billed_tokens ({total_tok}) < output_tokens ({out_tok})."
+        )
+
+    cost = _require_finite_range(res.get("estimated_cost_usd"), f"{context}.estimated_cost_usd", min_val=0.0)
+    elapsed = _require_finite_range(res.get("elapsed_sec"), f"{context}.elapsed_sec", min_val=0.0, strict_min=True)
+
     return {
         "output_tokens": int(out_tok),
         "total_billed_tokens": int(total_tok),
-        "estimated_cost_usd": round(float(cost), 8),
-        "elapsed_sec": round(float(elapsed), 4),
+        "estimated_cost_usd": cost,
+        "elapsed_sec": elapsed,
     }
 
 
@@ -833,20 +973,21 @@ def unblind_results(
     blind_aggregate: Mapping[str, Any],
     blind_key_map: Mapping[str, Any],
     pre_unblind_lock: Optional[Mapping[str, Any]],
-    group_resources: Optional[Mapping[str, Mapping[str, Any]]] = None,
+    group_resources: Mapping[str, Mapping[str, Any]],
     unmatched_baseline_objectives: Optional[Mapping[str, float]] = None,
+    preregistration_lock: Optional[Mapping[str, Any]] = None,
     required_rater_roles: Sequence[str] = ("human", "neon", "chatgpt"),
 ) -> Dict[str, Any]:
-    """Final-stage unblinding for blinded 4 groups (G2..G5) plus optional attachment of G0/G1 objective baselines."""
+    """Final-stage unblinding for blinded 4 groups (G2..G5) plus attachment of G0/G1 objective baselines."""
     verify_pre_unblind_lock(
         pre_unblind_lock,
         expected_commit_sha=blind_aggregate.get("target_commit_sha"),
+        preregistration_lock=preregistration_lock,
     )
     verify_blind_key_seal(blind_key_map)
 
     present_roles = set(blind_aggregate.get("present_rater_roles") or [])
-    missing_roles = sorted(set(required_rater_roles) - present_roles)
-    if missing_roles or ("human" in required_rater_roles and not blind_aggregate.get("has_human_rater")):
+    if present_roles != set(required_rater_roles) or not blind_aggregate.get("has_human_rater"):
         raise MissingRequiredRaterError(
             f"Unblinding rejected: required rater roles {list(required_rater_roles)} not satisfied."
         )
@@ -876,54 +1017,39 @@ def unblind_results(
         )
 
     guesses_by_rater = blind_aggregate.get("group_guesses_by_rater")
-    if not isinstance(guesses_by_rater, Mapping) or not guesses_by_rater:
-        raise MissingGroupGuessError("Unblinding rejected: group_guesses_by_rater is missing.")
+    if not isinstance(guesses_by_rater, Mapping) or len(guesses_by_rater) != len(required_rater_roles):
+        raise MissingGroupGuessError("Unblinding rejected: complete 3-rater group_guesses_by_rater is required.")
 
     by_group: Dict[str, Dict[str, Any]] = {}
     for cand_id, group_id in sorted(mapping.items()):
         entry = dict(blind_candidates[cand_id])
         entry["source_candidate_id"] = cand_id
         entry["blinded_subjective_evaluated"] = True
-        if group_resources is not None:
-            if group_id not in group_resources:
-                raise MissingScoreError(f"Missing resource metrics for group '{group_id}' (imputation forbidden).")
-            res = _validate_resource_entry(group_resources[group_id], context=f"{blind_aggregate['task_id']}.{group_id}")
-            entry.update(res)
-            entry["qpt_auxiliary"] = round(
-                1000.0 * entry["secondary_consensus_total"] / float(res["output_tokens"]), 4
-            )
-            if entry["primary_objective_score"] is not None:
-                entry["opt_primary"] = round(
-                    1000.0 * entry["primary_objective_score"] / float(res["total_billed_tokens"]), 6
-                )
+        if group_id not in group_resources:
+            raise MissingScoreError(f"Missing resource metrics for group '{group_id}' (imputation forbidden).")
+        res = _validate_resource_entry(group_resources[group_id], context=f"{blind_aggregate['task_id']}.{group_id}")
+        entry.update(res)
+        if entry["primary_objective_score"] is not None:
+            _require_finite_range(entry["primary_objective_score"], f"{group_id}.primary_objective_score", 0.0, 1.0)
         by_group[group_id] = entry
 
-    # Attach G0_direct, G0_cot, G1 objective-only baselines (Secondary MUST be None; imputation forbidden)
     if unmatched_baseline_objectives is not None:
         for base_gid, raw_obj in sorted(unmatched_baseline_objectives.items()):
             if base_gid in by_group:
                 raise DuplicateUnitError(f"Baseline group '{base_gid}' duplicates a blinded group.")
-            if raw_obj is None or isinstance(raw_obj, bool):
-                raise MissingScoreError(f"Missing objective score for baseline '{base_gid}' (imputation forbidden).")
-            fobj = float(raw_obj)
-            if math.isnan(fobj) or fobj < 0.0 or fobj > 1.0:
-                raise ScoringAggregationError(f"Objective score for '{base_gid}' must be in [0, 1], got {fobj}.")
+            fobj = _require_finite_range(raw_obj, f"baseline.{base_gid}.objective", min_val=0.0, max_val=1.0)
+            if base_gid not in group_resources:
+                raise MissingScoreError(f"Missing resource metrics for baseline '{base_gid}' (imputation forbidden).")
+            res = _validate_resource_entry(group_resources[base_gid], context=f"{blind_aggregate['task_id']}.{base_gid}")
             base_entry: Dict[str, Any] = {
-                "primary_objective_score": round(fobj, 6),
+                "primary_objective_score": fobj,
                 "secondary_consensus_total": None,
                 "secondary_by_rater": None,
                 "axis_consensus": None,
                 "source_candidate_id": None,
                 "blinded_subjective_evaluated": False,
+                **res,
             }
-            if group_resources is not None:
-                if base_gid not in group_resources:
-                    raise MissingScoreError(f"Missing resource metrics for baseline '{base_gid}' (imputation forbidden).")
-                res = _validate_resource_entry(group_resources[base_gid], context=f"{blind_aggregate['task_id']}.{base_gid}")
-                base_entry.update(res)
-                base_entry["opt_primary"] = round(
-                    1000.0 * fobj / float(res["total_billed_tokens"]), 6
-                )
             by_group[base_gid] = base_entry
 
     guess_audit_by_rater: Dict[str, Any] = {}
@@ -960,30 +1086,203 @@ def unblind_results(
         "blinding_integrity_guess_audit": {
             "overall": overall_guess_audit,
             "by_rater": guess_audit_by_rater,
+            "raw_packet_guesses": {str(k): dict(v) for k, v in sorted(guesses_by_rater.items())},
+            "true_candidate_to_group": dict(sorted(mapping.items())),
         },
         "groups": dict(sorted(by_group.items())),
     }
 
 
+def run_within_packet_permutation_test(
+    units: Sequence[Mapping[str, Any]],
+    n_permutations: int = DEFAULT_PERMUTATION_ITERATIONS,
+    seed: int = 20261224,
+) -> Dict[str, Any]:
+    """C5-FIX-02: Exact within-packet permutation test (shared permutation across all 3 raters per packet).
+
+    Reports observed accuracy, per-rater accuracy, G3-specific precision/recall/accuracy,
+    and one-sided permutation p-values over >= 10,000 iterations.
+    """
+    if n_permutations < 1000:
+        raise ScoringAggregationError("n_permutations must be >= 1000.")
+    if not units:
+        raise MissingGroupGuessError("No units available for within-packet permutation test.")
+
+    first_audit = units[0].get("blinding_integrity_guess_audit") or {}
+    rater_ids = sorted((first_audit.get("raw_packet_guesses") or {}).keys())
+    if not rater_ids:
+        raise MissingGroupGuessError("Missing raw_packet_guesses for permutation test.")
+
+    all_perms = list(itertools.permutations(range(4)))  # 24 exact permutations of 4 blinded candidates
+    n_perms_per_pkt = len(all_perms)
+
+    # Precompute per-packet, per-permutation (24) exact match counts for blazingly fast 10,000+ iterations
+    pkt_overall_table: List[List[int]] = []
+    pkt_rater_tables: Dict[str, List[List[int]]] = {rid: [] for rid in rater_ids}
+    pkt_g3_tp_table: List[List[int]] = []
+    pkt_g3_correct_table: List[List[int]] = []
+
+    obs_overall = 0
+    obs_by_rater: Dict[str, int] = {rid: 0 for rid in rater_ids}
+    obs_g3_tp = 0
+    obs_g3_pred_pos = 0
+    obs_g3_true_pos = 0
+    obs_g3_correct = 0
+    total_eval_records = 0
+
+    for unit in units:
+        ga = unit.get("blinding_integrity_guess_audit")
+        if not isinstance(ga, Mapping):
+            raise MissingGroupGuessError(f"Unit ({unit.get('task_id')}, {unit.get('replication_id')}) missing blinding_integrity_guess_audit.")
+        raw_guesses = ga.get("raw_packet_guesses")
+        true_map = ga.get("true_candidate_to_group")
+        if not isinstance(raw_guesses, Mapping) or not isinstance(true_map, Mapping):
+            raise MissingGroupGuessError(f"Unit ({unit.get('task_id')}, {unit.get('replication_id')}) missing raw_packet_guesses/true_candidate_to_group.")
+        if sorted(raw_guesses.keys()) != rater_ids:
+            raise MissingGroupGuessError("Inconsistent rater set across packets in permutation test.")
+        cands = sorted(true_map.keys())
+        if len(cands) != 4:
+            raise MissingGroupGuessError(f"Expected 4 blinded candidates per packet, got {len(cands)}.")
+        true_labels = [true_map[c] for c in cands]
+
+        # Observed counts
+        for rid in rater_ids:
+            g_dict = raw_guesses[rid]
+            for idx_c, c in enumerate(cands):
+                guess_lbl = g_dict[c]
+                true_lbl = true_labels[idx_c]
+                total_eval_records += 1
+                if guess_lbl == true_lbl:
+                    obs_overall += 1
+                    obs_by_rater[rid] += 1
+                is_true_g3 = true_lbl == "G3"
+                is_pred_g3 = guess_lbl == "G3"
+                if is_true_g3:
+                    obs_g3_true_pos += 1
+                if is_pred_g3:
+                    obs_g3_pred_pos += 1
+                if is_true_g3 and is_pred_g3:
+                    obs_g3_tp += 1
+                if is_true_g3 == is_pred_g3:
+                    obs_g3_correct += 1
+
+        # Precompute 24 permutation outcomes for this packet (same permutation applied to all 3 raters)
+        ov_row = [0] * n_perms_per_pkt
+        r_rows = {rid: [0] * n_perms_per_pkt for rid in rater_ids}
+        g3_tp_row = [0] * n_perms_per_pkt
+        g3_corr_row = [0] * n_perms_per_pkt
+
+        for p_idx, perm in enumerate(all_perms):
+            perm_true = [true_labels[perm[k]] for k in range(4)]
+            for rid in rater_ids:
+                g_dict = raw_guesses[rid]
+                r_hits = 0
+                for k, c in enumerate(cands):
+                    g_lbl = g_dict[c]
+                    t_lbl = perm_true[k]
+                    if g_lbl == t_lbl:
+                        r_hits += 1
+                    is_t_g3 = t_lbl == "G3"
+                    is_p_g3 = g_lbl == "G3"
+                    if is_t_g3 and is_p_g3:
+                        g3_tp_row[p_idx] += 1
+                    if is_t_g3 == is_p_g3:
+                        g3_corr_row[p_idx] += 1
+                r_rows[rid][p_idx] = r_hits
+                ov_row[p_idx] += r_hits
+
+        pkt_overall_table.append(ov_row)
+        for rid in rater_ids:
+            pkt_rater_tables[rid].append(r_rows[rid])
+        pkt_g3_tp_table.append(g3_tp_row)
+        pkt_g3_correct_table.append(g3_corr_row)
+
+    # Monte Carlo within-packet permutation sampling
+    rng = random.Random(seed)
+    n_packets = len(units)
+    ge_overall = 0
+    ge_by_rater: Dict[str, int] = {rid: 0 for rid in rater_ids}
+    ge_g3_tp = 0
+    ge_g3_correct = 0
+
+    for _ in range(n_permutations):
+        s_ov = 0
+        s_r = {rid: 0 for rid in rater_ids}
+        s_g3_tp = 0
+        s_g3_corr = 0
+        for pkt_i in range(n_packets):
+            p_idx = rng.randrange(n_perms_per_pkt)
+            s_ov += pkt_overall_table[pkt_i][p_idx]
+            s_g3_tp += pkt_g3_tp_table[pkt_i][p_idx]
+            s_g3_corr += pkt_g3_correct_table[pkt_i][p_idx]
+            for rid in rater_ids:
+                s_r[rid] += pkt_rater_tables[rid][pkt_i][p_idx]
+        if s_ov >= obs_overall:
+            ge_overall += 1
+        if s_g3_tp >= obs_g3_tp:
+            ge_g3_tp += 1
+        if s_g3_corr >= obs_g3_correct:
+            ge_g3_correct += 1
+        for rid in rater_ids:
+            if s_r[rid] >= obs_by_rater[rid]:
+                ge_by_rater[rid] += 1
+
+    per_rater_n = total_eval_records // len(rater_ids)
+    p_overall = (1 + ge_overall) / float(n_permutations + 1)
+    g3_precision = (obs_g3_tp / float(obs_g3_pred_pos)) if obs_g3_pred_pos > 0 else None
+    g3_recall = (obs_g3_tp / float(obs_g3_true_pos)) if obs_g3_true_pos > 0 else None
+    g3_accuracy = obs_g3_correct / float(total_eval_records)
+
+    return {
+        "n_permutations": n_permutations,
+        "seed": seed,
+        "packet_count": n_packets,
+        "total_eval_records": total_eval_records,
+        "overall": {
+            "observed_correct": obs_overall,
+            "observed_accuracy": round(obs_overall / float(total_eval_records), 6),
+            "one_sided_p_value": round(p_overall, 6),
+        },
+        "by_rater": {
+            rid: {
+                "observed_correct": obs_by_rater[rid],
+                "observed_accuracy": round(obs_by_rater[rid] / float(per_rater_n), 6),
+                "one_sided_p_value": round((1 + ge_by_rater[rid]) / float(n_permutations + 1), 6),
+            }
+            for rid in rater_ids
+        },
+        "g3_specific": {
+            "true_positives": obs_g3_tp,
+            "predicted_positives": obs_g3_pred_pos,
+            "actual_positives": obs_g3_true_pos,
+            "precision": round(g3_precision, 6) if g3_precision is not None else None,
+            "recall": round(g3_recall, 6) if g3_recall is not None else None,
+            "accuracy": round(g3_accuracy, 6),
+            "one_sided_p_value_recall": round((1 + ge_g3_tp) / float(n_permutations + 1), 6),
+            "one_sided_p_value_accuracy": round((1 + ge_g3_correct) / float(n_permutations + 1), 6),
+        },
+    }
+
+
 def compute_pareto_frontier(
-    group_profiles: Mapping[str, Mapping[str, float]],
+    unrounded_profiles: Mapping[str, Mapping[str, float]],
     objective_key: str,
     resource_key: str,
 ) -> Dict[str, Any]:
-    """Identify the non-dominated Pareto Frontier (maximize objective_key, minimize resource_key)."""
-    groups = sorted(group_profiles.keys())
+    """C5-FIX-03: Identify non-dominated 2D Pareto Frontier using UNROUNDED floating-point values."""
+    groups = sorted(unrounded_profiles.keys())
     frontier: List[str] = []
     dominated_by: Dict[str, List[str]] = {}
 
     for g_a in groups:
-        obj_a = float(group_profiles[g_a][objective_key])
-        res_a = float(group_profiles[g_a][resource_key])
+        obj_a = float(unrounded_profiles[g_a][objective_key])
+        res_a = float(unrounded_profiles[g_a][resource_key])
         dominators: List[str] = []
         for g_b in groups:
             if g_a == g_b:
                 continue
-            obj_b = float(group_profiles[g_b][objective_key])
-            res_b = float(group_profiles[g_b][resource_key])
+            obj_b = float(unrounded_profiles[g_b][objective_key])
+            res_b = float(unrounded_profiles[g_b][resource_key])
             if obj_b >= obj_a and res_b <= res_a and (obj_b > obj_a or res_b < res_a):
                 dominators.append(g_b)
         if not dominators:
@@ -992,6 +1291,8 @@ def compute_pareto_frontier(
             dominated_by[g_a] = dominators
 
     return {
+        "frontier_type": "2d_pairwise_pareto_frontier",
+        "dominance_computed_unrounded": True,
         "objective_metric": objective_key,
         "resource_metric": resource_key,
         "pareto_frontier_groups": frontier,
@@ -1060,17 +1361,13 @@ def _task_cluster_bootstrap_stats(
 def compute_suite_statistics(
     unblinded_units: Sequence[Mapping[str, Any]],
     pre_unblind_lock: Mapping[str, Any],
+    preregistration_lock: Optional[Mapping[str, Any]] = None,
     expected_objective_groups: Optional[Sequence[str]] = None,
     expected_blinded_groups: Optional[Sequence[str]] = None,
     expected_groups: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
-    """Compute Plan A 2-tier statistics, OPT, and Pareto Frontier.
-
-    FIX-01 strictness: Caller arguments CANNOT override pre_unblind_lock group sets.
-    Any mismatch between caller-passed group sets and lock group sets raises
-    PreregisteredUnitSetMismatchError immediately.
-    """
-    verify_pre_unblind_lock(pre_unblind_lock)
+    """Compute Plan A 2-tier statistics, task-equal ROI/OPT, 2D unrounded Pareto frontiers, and permutation test."""
+    verify_pre_unblind_lock(pre_unblind_lock, preregistration_lock=preregistration_lock)
     if not unblinded_units:
         raise MissingScoreError("No unblinded units provided for suite statistics.")
 
@@ -1083,20 +1380,11 @@ def compute_suite_statistics(
 
     # FIX-01: Forbid caller override of locked group sets
     if expected_groups is not None and set(expected_groups) != set(locked_obj_groups):
-        raise PreregisteredUnitSetMismatchError(
-            f"Caller attempted to override locked expected_objective_groups {locked_obj_groups} "
-            f"with expected_groups={sorted(expected_groups)}."
-        )
+        raise PreregisteredUnitSetMismatchError("Caller cannot override locked expected_objective_groups.")
     if expected_objective_groups is not None and set(expected_objective_groups) != set(locked_obj_groups):
-        raise PreregisteredUnitSetMismatchError(
-            f"Caller attempted to override locked expected_objective_groups {locked_obj_groups} "
-            f"with {sorted(expected_objective_groups)}."
-        )
+        raise PreregisteredUnitSetMismatchError("Caller cannot override locked expected_objective_groups.")
     if expected_blinded_groups is not None and set(expected_blinded_groups) != set(locked_blind_groups):
-        raise PreregisteredUnitSetMismatchError(
-            f"Caller attempted to override locked expected_blinded_groups {locked_blind_groups} "
-            f"with {sorted(expected_blinded_groups)}."
-        )
+        raise PreregisteredUnitSetMismatchError("Caller cannot override locked expected_blinded_groups.")
 
     obj_group_set = set(locked_obj_groups)
     blind_group_set = set(locked_blind_groups)
@@ -1105,21 +1393,17 @@ def compute_suite_statistics(
     seen_units: set[Tuple[str, str]] = set()
     actual_obj_triples: set[Tuple[str, str, str]] = set()
     actual_blind_triples: set[Tuple[str, str, str]] = set()
+    raw_total_cost_all_submitted: Dict[str, float] = {g: 0.0 for g in locked_obj_groups}
+    total_pre_exclusion_eval_records = 0
 
+    # C5-FIX-02 & C5-FIX-03: Strict pre-exclusion validation across ALL submitted records (420 objective, 720 eval)
     for idx, unit in enumerate(unblinded_units):
-        # FIX-03: Enforce 100% binding between unit lock metadata and the aggregation lock
         unit_lock_sha = unit.get("pre_unblind_lock_sha256")
         unit_commit_sha = unit.get("target_commit_sha")
         if not unit_lock_sha or unit_lock_sha != lock_sha:
-            raise UnblindLockBindingError(
-                f"Unit index {idx} pre_unblind_lock_sha256 mismatch: "
-                f"unit={unit_lock_sha!r} vs aggregation_lock={lock_sha!r}."
-            )
+            raise UnblindLockBindingError(f"Unit index {idx} pre_unblind_lock_sha256 mismatch.")
         if not unit_commit_sha or unit_commit_sha != lock_commit:
-            raise UnblindLockBindingError(
-                f"Unit index {idx} target_commit_sha mismatch: "
-                f"unit={unit_commit_sha!r} vs aggregation_lock={lock_commit!r}."
-            )
+            raise UnblindLockBindingError(f"Unit index {idx} target_commit_sha mismatch.")
 
         task_id = str(unit.get("task_id", ""))
         rep_id = str(unit.get("replication_id", ""))
@@ -1130,26 +1414,58 @@ def compute_suite_statistics(
             raise DuplicateUnitError(f"Duplicate unit detected in suite: ({task_id}, {rep_id}).")
         seen_units.add(unit_key)
 
+        # C5-FIX-02: Verify blinding_integrity_guess_audit exists on EVERY unit (720 total for pilot)
+        g_audit_unit = unit.get("blinding_integrity_guess_audit")
+        if not isinstance(g_audit_unit, Mapping) or not isinstance(g_audit_unit.get("by_rater"), Mapping):
+            raise MissingGroupGuessError(
+                f"Unit ({task_id}, {rep_id}) missing blinding_integrity_guess_audit."
+            )
+        by_rater_g = g_audit_unit["by_rater"]
+        if len(by_rater_g) != 3:
+            raise MissingGroupGuessError(
+                f"Unit ({task_id}, {rep_id}) must have 3 raters in blinding_integrity_guess_audit, got {len(by_rater_g)}."
+            )
+        for rid, rstat in by_rater_g.items():
+            if int(rstat.get("total", 0)) != len(blind_group_set):
+                raise MissingGroupGuessError(
+                    f"Unit ({task_id}, {rep_id}) rater '{rid}' guess count {rstat.get('total')} != {len(blind_group_set)}."
+                )
+            total_pre_exclusion_eval_records += int(rstat["total"])
+
         groups = unit.get("groups")
         if not isinstance(groups, Mapping) or set(groups.keys()) != obj_group_set:
             raise PreregisteredUnitSetMismatchError(
-                f"Unit ({task_id}, {rep_id}) group set mismatch: expected {sorted(obj_group_set)}, "
-                f"got {sorted(groups.keys()) if isinstance(groups, Mapping) else None}."
+                f"Unit ({task_id}, {rep_id}) group set mismatch: expected {sorted(obj_group_set)}."
             )
+
         for gid, gdata in groups.items():
+            ctx = f"{task_id}.{rep_id}.{gid}"
             actual_obj_triples.add((task_id, rep_id, str(gid)))
-            sec_score = gdata.get("secondary_consensus_total")
+            _require_finite_range(gdata.get("primary_objective_score"), f"{ctx}.primary_objective_score", 0.0, 1.0)
+            res = _validate_resource_entry(gdata, context=ctx)
+            raw_total_cost_all_submitted[gid] += res["estimated_cost_usd"]
+
             if gid in blind_group_set:
-                if sec_score is None:
-                    raise MissingScoreError(
-                        f"Missing blinded secondary_consensus_total for ({task_id}, {rep_id}, {gid})."
-                    )
+                _require_finite_range(gdata.get("secondary_consensus_total"), f"{ctx}.secondary_consensus_total", 0.0, 100.0)
+                if not isinstance(gdata.get("secondary_by_rater"), Mapping) or len(gdata["secondary_by_rater"]) != 3:
+                    raise MissingScoreError(f"Blinded group {ctx} must have 3-rater secondary_by_rater.")
+                if not isinstance(gdata.get("axis_consensus"), Mapping) or set(gdata["axis_consensus"].keys()) != set(RUBRIC_AXES):
+                    raise MissingScoreError(f"Blinded group {ctx} must have all 5 axes in axis_consensus.")
+                if not gdata.get("source_candidate_id") or gdata.get("blinded_subjective_evaluated") is not True:
+                    raise ScoringAggregationError(f"Blinded group {ctx} missing blinding metadata.")
                 actual_blind_triples.add((task_id, rep_id, str(gid)))
             elif gid in unblinded_only_set:
-                if sec_score is not None:
+                # C5-FIX-02: Strict 5-field check for unblinded baselines (G0_direct, G0_cot, G1)
+                if (
+                    gdata.get("secondary_consensus_total") is not None
+                    or gdata.get("secondary_by_rater") is not None
+                    or gdata.get("axis_consensus") is not None
+                    or gdata.get("source_candidate_id") is not None
+                    or gdata.get("blinded_subjective_evaluated") is not False
+                ):
                     raise ScoringAggregationError(
-                        f"Imputed or unexpected secondary_consensus_total found for unblinded baseline "
-                        f"({task_id}, {rep_id}, {gid}): must be None under Plan A."
+                        f"Unblinded baseline {ctx} violated 5-field Secondary isolation "
+                        "(all secondary/candidate fields must be None and blinded_subjective_evaluated must be False)."
                     )
 
     # Exact Cartesian product checks for BOTH tiers
@@ -1200,46 +1516,35 @@ def compute_suite_statistics(
     if not included_units:
         raise IncompleteSuiteError("All units were excluded by pre_unblind_lock; nothing left to aggregate.")
 
+    # C5-FIX-04: Collect per-task per-group lists for Task-Equal Weighting
     by_task_primary: Dict[str, Dict[str, List[float]]] = {}
     by_task_secondary: Dict[str, Dict[str, List[float]]] = {}
-    group_res_acc: Dict[str, Dict[str, List[float]]] = {
-        g: {"obj": [], "sec": [], "tokens": [], "out_tokens": [], "cost": [], "elapsed": []}
-        for g in locked_obj_groups
-    }
+    by_task_tokens: Dict[str, Dict[str, List[float]]] = {}
+    by_task_out_tokens: Dict[str, Dict[str, List[float]]] = {}
+    by_task_cost: Dict[str, Dict[str, List[float]]] = {}
+    by_task_elapsed: Dict[str, Dict[str, List[float]]] = {}
+    raw_total_cost_included: Dict[str, float] = {g: 0.0 for g in locked_obj_groups}
+
     suite_guess_correct_by_rater: Dict[str, int] = {}
     suite_guess_total_by_rater: Dict[str, int] = {}
 
     for unit in included_units:
         task_id = str(unit["task_id"])
         groups = unit["groups"]
-        if task_id not in by_task_primary:
-            by_task_primary[task_id] = {}
-            by_task_secondary[task_id] = {}
+        for store in (by_task_primary, by_task_secondary, by_task_tokens, by_task_out_tokens, by_task_cost, by_task_elapsed):
+            store.setdefault(task_id, {})
+
         for gid, gdata in groups.items():
-            obj = gdata.get("primary_objective_score")
-            if obj is None:
-                raise MissingScoreError(
-                    f"Missing primary_objective_score for ({task_id}, {gid}) (imputation forbidden)."
-                )
-            fobj = float(obj)
-            by_task_primary[task_id].setdefault(gid, []).append(fobj)
-            group_res_acc[gid]["obj"].append(fobj)
-
+            by_task_primary[task_id].setdefault(gid, []).append(float(gdata["primary_objective_score"]))
+            by_task_tokens[task_id].setdefault(gid, []).append(float(gdata["total_billed_tokens"]))
+            by_task_out_tokens[task_id].setdefault(gid, []).append(float(gdata["output_tokens"]))
+            by_task_cost[task_id].setdefault(gid, []).append(float(gdata["estimated_cost_usd"]))
+            by_task_elapsed[task_id].setdefault(gid, []).append(float(gdata["elapsed_sec"]))
+            raw_total_cost_included[gid] += float(gdata["estimated_cost_usd"])
             if gid in blind_group_set:
-                sec = float(gdata["secondary_consensus_total"])
-                by_task_secondary[task_id].setdefault(gid, []).append(sec)
-                group_res_acc[gid]["sec"].append(sec)
+                by_task_secondary[task_id].setdefault(gid, []).append(float(gdata["secondary_consensus_total"]))
 
-            if "total_billed_tokens" in gdata and gdata["total_billed_tokens"] is not None:
-                group_res_acc[gid]["tokens"].append(float(gdata["total_billed_tokens"]))
-            if "output_tokens" in gdata and gdata["output_tokens"] is not None:
-                group_res_acc[gid]["out_tokens"].append(float(gdata["output_tokens"]))
-            if "estimated_cost_usd" in gdata and gdata["estimated_cost_usd"] is not None:
-                group_res_acc[gid]["cost"].append(float(gdata["estimated_cost_usd"]))
-            if "elapsed_sec" in gdata and gdata["elapsed_sec"] is not None:
-                group_res_acc[gid]["elapsed"].append(float(gdata["elapsed_sec"]))
-
-        g_audit = (unit.get("blinding_integrity_guess_audit") or {}).get("by_rater") or {}
+        g_audit = unit["blinding_integrity_guess_audit"]["by_rater"]
         for rater_id, rstat in g_audit.items():
             suite_guess_correct_by_rater[rater_id] = (
                 suite_guess_correct_by_rater.get(rater_id, 0) + int(rstat["correct"])
@@ -1249,8 +1554,11 @@ def compute_suite_statistics(
             )
 
     sorted_tasks = sorted(by_task_primary.keys())
+    k_tasks = float(len(sorted_tasks))
     resamples = int(pre_unblind_lock["bootstrap_resamples"])
     base_seed = int(pre_unblind_lock["bootstrap_seed"])
+    perm_iters = int(pre_unblind_lock["permutation_iterations"])
+    perm_seed = int(pre_unblind_lock["permutation_seed"])
     conf = float(pre_unblind_lock["confidence_level"])
     eq_prim = float(pre_unblind_lock["equivalence_margin_primary"])
     eq_sec = float(pre_unblind_lock["equivalence_margin_secondary"])
@@ -1267,21 +1575,16 @@ def compute_suite_statistics(
         ("G3_minus_G0_cot", "G3", "G0_cot", "exploratory_roi_secondary", None, 5),
         ("G3_minus_G1", "G3", "G1", "exploratory_roi_secondary", None, 6),
     )
-
     for cname, ga, gb, role, eq_p, offset in primary_comparisons:
         if ga not in obj_group_set or gb not in obj_group_set:
             continue
-        p_diffs: List[float] = []
-        for tid in sorted_tasks:
-            mean_pa = sum(by_task_primary[tid][ga]) / len(by_task_primary[tid][ga])
-            mean_pb = sum(by_task_primary[tid][gb]) / len(by_task_primary[tid][gb])
-            p_diffs.append(mean_pa - mean_pb)
+        p_diffs = [
+            (sum(by_task_primary[tid][ga]) / len(by_task_primary[tid][ga]))
+            - (sum(by_task_primary[tid][gb]) / len(by_task_primary[tid][gb]))
+            for tid in sorted_tasks
+        ]
         p_stat = _task_cluster_bootstrap_stats(
-            p_diffs,
-            resamples=resamples,
-            seed=base_seed + offset * 10,
-            confidence_level=conf,
-            equivalence_margin=eq_p,
+            p_diffs, resamples=resamples, seed=base_seed + offset * 10, confidence_level=conf, equivalence_margin=eq_p
         )
         p_stat["comparison_role"] = role
         primary_results[cname] = p_stat
@@ -1292,72 +1595,69 @@ def compute_suite_statistics(
         ("G5_minus_G2", "G5", "G2", "checklist_effect", None, 2),
         ("G3_minus_G4", "G3", "G4", "ablation", None, 3),
     )
-
     for cname, ga, gb, role, eq_s, offset in secondary_comparisons:
         if ga not in blind_group_set or gb not in blind_group_set:
             continue
-        s_diffs: List[float] = []
-        for tid in sorted_tasks:
-            mean_sa = sum(by_task_secondary[tid][ga]) / len(by_task_secondary[tid][ga])
-            mean_sb = sum(by_task_secondary[tid][gb]) / len(by_task_secondary[tid][gb])
-            s_diffs.append(mean_sa - mean_sb)
+        s_diffs = [
+            (sum(by_task_secondary[tid][ga]) / len(by_task_secondary[tid][ga]))
+            - (sum(by_task_secondary[tid][gb]) / len(by_task_secondary[tid][gb]))
+            for tid in sorted_tasks
+        ]
         s_stat = _task_cluster_bootstrap_stats(
-            s_diffs,
-            resamples=resamples,
-            seed=base_seed + offset * 10 + 1,
-            confidence_level=conf,
-            equivalence_margin=eq_s,
+            s_diffs, resamples=resamples, seed=base_seed + offset * 10 + 1, confidence_level=conf, equivalence_margin=eq_s
         )
         s_stat["comparison_role"] = role
         secondary_results[cname] = s_stat
 
-    # ROI summary (OPT across all 7 groups, auxiliary QPT on blinded 4 groups, Pareto Frontiers)
-    roi_profiles: Dict[str, Dict[str, Any]] = {}
-    has_full_resources = True
+    # C5-FIX-04 & C5-FIX-03: Task-equal weighted ROI/OPT + UNROUNDED 2D Pareto frontiers
+    unrounded_profiles: Dict[str, Dict[str, float]] = {}
+    display_profiles: Dict[str, Dict[str, Any]] = {}
     for g in locked_obj_groups:
-        acc_g = group_res_acc[g]
-        mean_obj = sum(acc_g["obj"]) / len(acc_g["obj"])
-        prof: Dict[str, Any] = {
+        mean_obj = sum(sum(by_task_primary[tid][g]) / len(by_task_primary[tid][g]) for tid in sorted_tasks) / k_tasks
+        mean_tok = sum(sum(by_task_tokens[tid][g]) / len(by_task_tokens[tid][g]) for tid in sorted_tasks) / k_tasks
+        mean_out = sum(sum(by_task_out_tokens[tid][g]) / len(by_task_out_tokens[tid][g]) for tid in sorted_tasks) / k_tasks
+        mean_cost = sum(sum(by_task_cost[tid][g]) / len(by_task_cost[tid][g]) for tid in sorted_tasks) / k_tasks
+        mean_elap = sum(sum(by_task_elapsed[tid][g]) / len(by_task_elapsed[tid][g]) for tid in sorted_tasks) / k_tasks
+        opt_val = 1000.0 * mean_obj / mean_tok
+
+        mean_sec: Optional[float] = None
+        qpt_val: Optional[float] = None
+        if g in blind_group_set:
+            mean_sec = sum(sum(by_task_secondary[tid][g]) / len(by_task_secondary[tid][g]) for tid in sorted_tasks) / k_tasks
+            qpt_val = 1000.0 * mean_sec / mean_out
+
+        unrounded_profiles[g] = {
+            "mean_objective_accuracy": mean_obj,
+            "mean_total_tokens": mean_tok,
+            "mean_cost_usd": mean_cost,
+            "mean_elapsed_sec": mean_elap,
+        }
+        display_profiles[g] = {
+            "weighting": "task_equal_weighted",
             "mean_objective_accuracy": round(mean_obj, 6),
-            "mean_secondary_rubric": (
-                round(sum(acc_g["sec"]) / len(acc_g["sec"]), 4) if acc_g["sec"] else None
-            ),
-            "opt_primary": None,
-            "qpt_auxiliary": None,
-            "mean_total_tokens": None,
-            "mean_cost_usd": None,
-            "mean_elapsed_sec": None,
-        }
-        if acc_g["tokens"] and acc_g["cost"] and acc_g["elapsed"]:
-            mean_tok = sum(acc_g["tokens"]) / len(acc_g["tokens"])
-            mean_cost = sum(acc_g["cost"]) / len(acc_g["cost"])
-            mean_sec = sum(acc_g["elapsed"]) / len(acc_g["elapsed"])
-            prof["mean_total_tokens"] = round(mean_tok, 2)
-            prof["mean_cost_usd"] = round(mean_cost, 8)
-            prof["mean_elapsed_sec"] = round(mean_sec, 4)
-            prof["opt_primary"] = round(1000.0 * mean_obj / mean_tok, 6)
-            if acc_g["sec"] and acc_g["out_tokens"]:
-                mean_out = sum(acc_g["out_tokens"]) / len(acc_g["out_tokens"])
-                prof["qpt_auxiliary"] = round(1000.0 * prof["mean_secondary_rubric"] / mean_out, 4)
-        else:
-            has_full_resources = False
-        roi_profiles[g] = prof
-
-    pareto_frontiers: Optional[Dict[str, Any]] = None
-    if has_full_resources:
-        pareto_frontiers = {
-            "accuracy_vs_cost_usd": compute_pareto_frontier(
-                roi_profiles, "mean_objective_accuracy", "mean_cost_usd"
-            ),
-            "accuracy_vs_total_tokens": compute_pareto_frontier(
-                roi_profiles, "mean_objective_accuracy", "mean_total_tokens"
-            ),
-            "accuracy_vs_elapsed_sec": compute_pareto_frontier(
-                roi_profiles, "mean_objective_accuracy", "mean_elapsed_sec"
-            ),
+            "mean_secondary_rubric": round(mean_sec, 4) if mean_sec is not None else None,
+            "opt_primary": round(opt_val, 6),
+            "qpt_auxiliary": round(qpt_val, 4) if qpt_val is not None else None,
+            "mean_total_tokens": round(mean_tok, 2),
+            "mean_cost_usd": round(mean_cost, 8),
+            "mean_elapsed_sec": round(mean_elap, 4),
+            "raw_total_cost_usd_included": round(raw_total_cost_included[g], 8),
+            "raw_total_cost_usd_all_submitted": round(raw_total_cost_all_submitted[g], 8),
         }
 
-    # Suite-level Blinding Integrity Guess Test (4-group chance = 25%, Wilson 95% CI)
+    two_d_pareto_frontiers = {
+        "accuracy_vs_cost_usd_2d": compute_pareto_frontier(
+            unrounded_profiles, "mean_objective_accuracy", "mean_cost_usd"
+        ),
+        "accuracy_vs_total_tokens_2d": compute_pareto_frontier(
+            unrounded_profiles, "mean_objective_accuracy", "mean_total_tokens"
+        ),
+        "accuracy_vs_elapsed_sec_2d": compute_pareto_frontier(
+            unrounded_profiles, "mean_objective_accuracy", "mean_elapsed_sec"
+        ),
+    }
+
+    # Operational Wilson 95% CI + Formal within-packet permutation test (>= 10,000 iterations)
     suite_guess_by_rater: Dict[str, Any] = {}
     tot_c = 0
     tot_n = 0
@@ -1366,25 +1666,27 @@ def compute_suite_statistics(
         n = suite_guess_total_by_rater[rid]
         tot_c += c
         tot_n += n
-        suite_guess_by_rater[rid] = _evaluate_guess_accuracy(
-            c, n, num_groups=len(blind_group_set)
-        )
-    suite_guess_overall = (
-        _evaluate_guess_accuracy(tot_c, tot_n, num_groups=len(blind_group_set))
-        if tot_n > 0
-        else None
+        suite_guess_by_rater[rid] = _evaluate_guess_accuracy(c, n, num_groups=len(blind_group_set))
+    suite_guess_overall = _evaluate_guess_accuracy(tot_c, tot_n, num_groups=len(blind_group_set))
+
+    perm_test_report = run_within_packet_permutation_test(
+        included_units, n_permutations=perm_iters, seed=perm_seed
     )
 
     return {
+        "profile_id": pre_unblind_lock["profile_id"],
         "task_count": len(sorted_tasks),
         "total_units_submitted": len(unblinded_units),
         "included_unit_count": len(included_units),
-        "aggregation_unit": "task_level_mean_difference",
+        "pre_exclusion_eval_records": total_pre_exclusion_eval_records,
+        "included_eval_records": tot_n,
+        "aggregation_unit": "task_equal_weighted_mean_difference",
         "evaluation_tiers": {
             "objective_groups": locked_obj_groups,
             "blinded_subjective_groups": locked_blind_groups,
             "unblinded_baseline_groups": sorted(unblinded_only_set),
         },
+        "preregistration_lock_sha256": pre_unblind_lock["preregistration_lock_sha256"],
         "pre_unblind_lock_sha256": pre_unblind_lock["lock_sha256"],
         "exclusion_audit": {
             "excluded_task_ids": sorted(actually_excluded_tasks),
@@ -1393,8 +1695,11 @@ def compute_suite_statistics(
             "included_task_ids": sorted_tasks,
         },
         "blinding_integrity_guess_audit": {
-            "overall": suite_guess_overall,
-            "by_rater": suite_guess_by_rater,
+            "operational_wilson_95ci": {
+                "overall": suite_guess_overall,
+                "by_rater": suite_guess_by_rater,
+            },
+            "formal_within_packet_permutation_test": perm_test_report,
         },
         "primary_outcome": {
             "metric": "objective_accuracy",
@@ -1407,48 +1712,8 @@ def compute_suite_statistics(
             "comparisons": secondary_results,
         },
         "roi_and_pareto": {
-            "group_profiles": roi_profiles,
-            "pareto_frontiers": pareto_frontiers,
+            "weighting_scheme": "task_equal_weighted",
+            "group_profiles": display_profiles,
+            "two_dimensional_pareto_frontiers": two_d_pareto_frontiers,
         },
     }
-
-
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Aggregate Plan A blind raters and optionally unblind with mandatory pre_unblind_lock."
-    )
-    parser.add_argument("--raters", nargs="+", required=True, help="Paths to >=3 blind rater JSON/CSV files.")
-    parser.add_argument("--objective", default=None, help="Optional JSON mapping CAND_k -> objective score [0, 1].")
-    parser.add_argument("--blind-key", default=None, help="Optional blind key JSON for final-stage unblinding.")
-    parser.add_argument("--pre-unblind-lock", default=None, help="Required pre_unblind_lock.json when --blind-key is set.")
-    parser.add_argument("--resources", default=None, help="Optional JSON mapping group_id -> resource metrics.")
-    parser.add_argument("--baselines", default=None, help="Optional JSON mapping G0_direct/G0_cot/G1 -> objective score.")
-    args = parser.parse_args(argv)
-
-    raters = [load_panel_scores(Path(p)) for p in args.raters]
-    obj = json.loads(Path(args.objective).read_text(encoding="utf-8")) if args.objective else None
-
-    blind_agg = aggregate_blind_raters(raters, objective_scores=obj)
-    if args.blind_key:
-        if not args.pre_unblind_lock:
-            raise PreUnblindLockError("--pre-unblind-lock is required when --blind-key is supplied.")
-        key_map = json.loads(Path(args.blind_key).read_text(encoding="utf-8"))
-        lock_map = json.loads(Path(args.pre_unblind_lock).read_text(encoding="utf-8"))
-        res_map = json.loads(Path(args.resources).read_text(encoding="utf-8")) if args.resources else None
-        base_map = json.loads(Path(args.baselines).read_text(encoding="utf-8")) if args.baselines else None
-        result = unblind_results(
-            blind_agg,
-            key_map,
-            pre_unblind_lock=lock_map,
-            group_resources=res_map,
-            unmatched_baseline_objectives=base_map,
-        )
-    else:
-        result = blind_agg
-
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

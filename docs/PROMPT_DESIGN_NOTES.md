@@ -9,8 +9,8 @@
 
 | 群ID | プロンプトファイル | 手法名 | ターン数 | 客観評価（Primary） | 盲検100点（Secondary） | 予算監査区分 | 実験上の位置づけ |
 | :--- | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
-| **G0_direct** | `prompts/g0_direct.md` | Direct Baseline | 1 | 対象 | 非対象（`null`・補完禁止） | Unmatched Efficiency Baseline | 直接回答ベースライン（ROI比較） |
-| **G0_cot** | `prompts/g0_cot.md` | Chain-of-Thought Baseline | 1 | 対象 | 非対象（`null`・補完禁止） | Unmatched Efficiency Baseline | 段階的推論ベースライン（ROI比較） |
+| **G0_direct** | `prompts/g0_direct.md` | **Format-Controlled Direct Prompting** | 1 | 対象 | 非対象（`null`・補完禁止） | Unmatched Efficiency Baseline | 直接回答ベースライン（自由チャットへの過度な一般化禁止） |
+| **G0_cot** | `prompts/g0_cot.md` | **Format-Controlled CoT Prompting** | 1 | 対象 | 非対象（`null`・補完禁止） | Unmatched Efficiency Baseline | 段階的推論ベースライン（自由チャットへの過度な一般化禁止） |
 | **G1** | `prompts/g1_standard_tot.md` | Standard ToT（素朴版） | 1 | 対象 | 非対象（`null`・補完禁止） | Unmatched Efficiency Baseline | 単一ターン素朴 ToT（ROI比較） |
 | **G2** | `prompts/g2_matched_4turn_tot.md` | Matched 4-Turn ToT | 4 | 対象 | **対象（4群盲検）** | **Budget-Matched（5%・API一致）** | **主要対照群**（`G3 - G2`） |
 | **G3** | `prompts/g3_six_role_tot.md` | Six-Role ToT（6人ToT） | 4 | 対象 | **対象（4群盲検）** | **Budget-Matched（5%・API一致）** | **提案手法**（役割分化＋指示配分50/50） |

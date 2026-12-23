@@ -40,16 +40,18 @@
 1. **外部未見課題比率**: 全課題の **50%以上** を外部作問者による未見課題（`author_source == "external_unseen"`）とする。
 2. **正常問題（Clean Control）**: 4カテゴリすべてに `is_clean_control == true` の課題を混入し、誤反証率（False Skepticism Rate）を計測する。
 3. **所属群推定試験（Blinding Integrity Guess Test・4群基準）**:
-   - 各評価者（Neon・ChatGPT・独立人間評価者）は、**原得点の採点・`raw_scores_sha256` 固定が完了した後**に、各候補（`CAND_1`〜`CAND_4`）が `G2`〜`G5` のいずれであるかを強制選択で推定する（採点中の誘導を防ぐため、必ず採点固定後に実施する）。
+   - 各評価者（Neon・ChatGPT・独立人間評価者）は、**原得点の採点・`raw_scores_sha256` 固定が完了した後**に、各候補（`CAND_1`〜`CAND_4`）が `G2`〜`G5` のいずれであるかを強制選択で推定する（採点中の誘導を防ぐため、必ず採点固定後に実施する。フルパイロットで 720 評価記録）。
    - 盲検 4 群でのチャンスレベルは **25%（0.25）** である。
-   - `src/scoring_aggregator.py` で推定正答率の **Wilson 95% 信頼区間** を算出し、95% CI 下限が **25% を上回る場合** または **点推定が 40% 超** の場合、スタイル由来の盲検漏れ警告（`BLINDING_LEAK_WARNING`）を発出し、主観スコアの解釈を制限する。
+   - **運用警告指標（Wilson 95% CI）**: 95% CI 下限が **25% を上回る場合** または **点推定が 40% 超** の場合、`BLINDING_LEAK_WARNING` を発出する。
+   - **正式盲検性検証（パケット内置換検定 / Permutation Test）**: 各パケット（4候補）内で真の群割当を置換（同一パケット内の3評価者へ共通置換を適用し推定は固定）し、シード固定で **10,000 回以上** 反復して全体正答率・評価者別正答率・**G3 単独識別率（precision/recall/accuracy）**および片側 p 値を報告する。
 
 ## 3. 統計設計・SESOI・同等性マージン（事前登録枠）
 
-### 3.1 パイロット規模と集計単位（案A）
+### 3.1 パイロット規模と集計単位（案A / `PLAN_A_PILOT_V1`）
 - **パイロット構成**:
-  - **客観評価（Primary）**: 4カテゴリ × 3問 ＝ **12問** × **7群（`G0_direct`〜`G5`）** × 5独立反復 ＝ **420回答**。
-  - **盲検100点評価（Secondary）**: 12問 × **4群（`G2`〜`G5`）** × 5独立反復 ＝ **240回答 × 3評価者**。
+  - **客観評価（Primary）**: 4カテゴリ × 3問 ＝ **12問**（3層作問：`external` 6 / `chatgpt` 3 / `neon` 3）× **7群（`G0_direct`〜`G5`）** × 5独立反復 ＝ **420回答**。
+  - **盲検100点評価（Secondary）**: 12問 × **4群（`G2`〜`G5`）** × 5独立反復 ＝ **240回答 × 3評価者 ＝ 720評価記録**。
+  - **論文化時の正式名称**: `G0_direct: Format-Controlled Direct Prompting`、`G0_cot: Format-Controlled CoT Prompting`（統一出力フォーマット制御下の比較であり、自由チャットへの過度な一般化を禁止する）。
 - **集計単位**: 課題内反復平均を算出したうえで、**課題単位（$N=12$）**で以下を算出する（反復5回を独立課題として水増ししない）。
   - 課題内平均差（Task-level mean difference）
   - 勝敗同率（Win / Loss / Tie）
@@ -71,10 +73,11 @@
 - `src/token_budget_checker.py` により、G2〜G5 間の `api_calls` 完全一致および全トークン項目（`input_tokens`, `history_reinjection_tokens`, `output_tokens`, `internal_deliberation_tokens`, `final_answer_tokens`, 非 null 時の `reasoning_tokens`）の 5% 以内一致・内訳整合性を監査する。
 - 全項目 PASS かつ `reasoning_tokens` 非 null の場合のみ `Compute-Matched-Eligible`、全項目 PASS かつ `reasoning_tokens` 全群 null の場合は `Token-Budget-Matched-Only`、1項目でも違反があれば `BUDGET_AUDIT_FAILED`（`status == "FAIL"`）とする。選択的再生成は禁止し全試行を保存する。
 - **解釈境界（`Compute-Matched-Eligible`）**: `Compute-Matched-Eligible` はトークン数・API 呼出回数ベースの計算量同等性の**必要条件**として扱い、ハードウェア・モデル内部の**実 FLOPs 一致までは主張しない**。
-- **ROI 指標（OPT ＆ Pareto 前線）**:
-  - **全7群共通の客観トークン効率（OPT）**: $\text{OPT}_g = \frac{1000 \cdot O_g}{T_g}$（$O_g$: 平均客観正答率、$T_g$: 平均総課金トークン数）。
-  - **補助指標（QPT・盲検4群限定）**: $\text{QPT}_g = \frac{1000 \cdot S_g}{T_{\text{out}, g}}$（`G2`〜`G5` のみ算出）。
-  - **Pareto 前線（Pareto Frontier）**: 短答有利な比率指標（OPT）単独で優劣を決めず、全7群について **実課金費用（`estimated_cost_usd`）**・**総課金トークン数（`total_billed_tokens`）**・**処理時間（`elapsed_sec`）** の各資源軸に対する客観正答率の非支配集合（Pareto 前線）を算出し、Exploratory ROI 比較（`G3 - G0_direct`, `G3 - G0_cot`, `G3 - G1`）と併せて報告する。
+- **ROI 指標（課題均等重み OPT ＆ 3本の2D Pareto 前線）**:
+  - **課題均等重み（Task-Equal Weighting）**: 除外後に課題ごとの反復数が不均等になっても主要比較と推定対象が一致するよう、$\bar{O}_g = \frac{1}{K}\sum_{i=1}^{K}\frac{1}{n_i}\sum_{r} O_{igr}$ と同様に $\bar{T}_g, \bar{C}_g, \bar{L}_g$ を算出する（全試行合計の推定費用 `raw_total_cost_usd` は別フィールドとして併記する）。
+  - **全7群共通の客観トークン効率（OPT）**: $\text{OPT}_g = \frac{1000 \cdot \bar{O}_g}{\bar{T}_g}$。課金トークン数は `billing_token_accounting_mode` に従って二重計上を防ぎ、`total_billed_tokens` 欠損時の `output_tokens` への自動フォールバックを禁止する。
+  - **補助指標（QPT・盲検4群限定）**: $\text{QPT}_g = \frac{1000 \cdot \bar{S}_g}{\bar{T}_{\text{out}, g}}$（`G2`〜`G5` のみ算出）。
+  - **3本の2次元 Pareto 前線（2D Pareto Frontiers）**: 支配判定は必ず**丸め前の浮動小数点値**で実行し、全7群について **推定費用（`estimated_cost_usd`）**・**総課金トークン数（`total_billed_tokens`）**・**処理時間（`elapsed_sec`）** ごとの 3 本の 2D 非支配集合を算出し、Exploratory ROI 比較（`G3 - G0_direct`, `G3 - G0_cot`, `G3 - G1`）と併せて報告する。資源欠測が 1 件でも存在する場合は正式 ROI / Pareto 集計を拒否する。
 
 ## 5. 評価者間一致度・欠損規約
 
