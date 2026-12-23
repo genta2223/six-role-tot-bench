@@ -27,8 +27,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
+
+
+DEFAULT_TASKS_SCHEMA_PATH = Path(__file__).resolve().parents[1] / "benchmarks" / "tasks_schema.json"
 
 
 REQUIRED_CATEGORIES = (
@@ -54,16 +58,143 @@ class TaskSuiteValidationError(ValueError):
     """Raised when a benchmark task suite fails substantive 3-tier or cross-allocation checks."""
 
 
+def _check_json_type(value: Any, expected: Any) -> bool:
+    if isinstance(expected, list):
+        return any(_check_json_type(value, t) for t in expected)
+    if expected == "object":
+        return isinstance(value, Mapping)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "null":
+        return value is None
+    return True
+
+
+def _validate_schema_node(
+    instance: Any,
+    schema: Mapping[str, Any],
+    root_schema: Mapping[str, Any],
+    path: str,
+    errors: List[str],
+) -> None:
+    if "$ref" in schema:
+        ref = str(schema["$ref"])
+        if ref.startswith("#/$defs/"):
+            def_name = ref.split("#/$defs/", 1)[1]
+            target = (root_schema.get("$defs") or {}).get(def_name)
+            if isinstance(target, Mapping):
+                _validate_schema_node(instance, target, root_schema, path, errors)
+                return
+        errors.append(f"{path}: unresolved $ref {ref!r}.")
+        return
+
+    if "type" in schema and not _check_json_type(instance, schema["type"]):
+        errors.append(f"{path}: expected type {schema['type']!r}, got {type(instance).__name__}.")
+        return
+
+    if "const" in schema and instance != schema["const"]:
+        errors.append(f"{path}: expected const {schema['const']!r}, got {instance!r}.")
+
+    if "enum" in schema and instance not in schema["enum"]:
+        errors.append(f"{path}: value {instance!r} not in enum {schema['enum']!r}.")
+
+    if isinstance(instance, str):
+        if "minLength" in schema and len(instance) < int(schema["minLength"]):
+            errors.append(f"{path}: string length {len(instance)} < minLength {schema['minLength']}.")
+        if "pattern" in schema and re.search(str(schema["pattern"]), instance) is None:
+            errors.append(f"{path}: string {instance!r} does not match pattern {schema['pattern']!r}.")
+
+    if isinstance(instance, (int, float)) and not isinstance(instance, bool):
+        if "minimum" in schema and instance < schema["minimum"]:
+            errors.append(f"{path}: value {instance} < minimum {schema['minimum']}.")
+        if "maximum" in schema and instance > schema["maximum"]:
+            errors.append(f"{path}: value {instance} > maximum {schema['maximum']}.")
+
+    if isinstance(instance, list):
+        if "minItems" in schema and len(instance) < int(schema["minItems"]):
+            errors.append(f"{path}: array length {len(instance)} < minItems {schema['minItems']}.")
+        if "maxItems" in schema and len(instance) > int(schema["maxItems"]):
+            errors.append(f"{path}: array length {len(instance)} > maxItems {schema['maxItems']}.")
+        if schema.get("uniqueItems") is True:
+            serialized = [json.dumps(x, ensure_ascii=False, sort_keys=True) for x in instance]
+            if len(serialized) != len(set(serialized)):
+                errors.append(f"{path}: array violates uniqueItems=true.")
+        item_schema = schema.get("items")
+        if isinstance(item_schema, Mapping):
+            for idx, item in enumerate(instance):
+                _validate_schema_node(item, item_schema, root_schema, f"{path}[{idx}]", errors)
+
+    if isinstance(instance, Mapping):
+        for req_key in schema.get("required") or []:
+            if req_key not in instance:
+                errors.append(f"{path}: missing required property '{req_key}'.")
+        props = schema.get("properties") or {}
+        if schema.get("additionalProperties") is False:
+            extra = sorted(set(instance.keys()) - set(props.keys()))
+            if extra:
+                errors.append(f"{path}: unexpected additionalProperties {extra}.")
+        for prop_key, prop_val in instance.items():
+            if prop_key in props and isinstance(props[prop_key], Mapping):
+                _validate_schema_node(prop_val, props[prop_key], root_schema, f"{path}.{prop_key}", errors)
+
+
+def validate_against_tasks_schema(
+    suite_payload: Mapping[str, Any],
+    schema_path: Optional[Path] = None,
+    raise_on_error: bool = False,
+) -> Dict[str, Any]:
+    """Validate suite_payload against benchmarks/tasks_schema.json (JSON Schema Draft 2020-12)."""
+    s_path = DEFAULT_TASKS_SCHEMA_PATH if schema_path is None else Path(schema_path)
+    schema = json.loads(s_path.read_text(encoding="utf-8"))
+    errors: List[str] = []
+
+    try:
+        from jsonschema import Draft202012Validator  # type: ignore
+
+        validator = Draft202012Validator(schema)
+        for err in sorted(validator.iter_errors(suite_payload), key=lambda e: list(e.path)):
+            loc = ".".join(str(p) for p in err.path) or "$"
+            errors.append(f"{loc}: {err.message}")
+    except ImportError:
+        _validate_schema_node(suite_payload, schema, schema, "$", errors)
+
+    report = {
+        "passed": len(errors) == 0,
+        "schema_path": s_path.as_posix(),
+        "schema_draft": "2020-12",
+        "violations": errors,
+    }
+    if raise_on_error and errors:
+        raise TaskSuiteValidationError("; ".join(errors))
+    return report
+
+
 def validate_task_suite(
     suite_payload: Mapping[str, Any],
     raise_on_error: bool = False,
+    require_sampling_history: bool = False,
+    require_schema: bool = False,
+    schema_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Validate 3-tier authoring quotas, provenance fields, and cross-allocation balance."""
+    """Validate 3-tier authoring quotas, provenance, family uniqueness, sampling history, and cross-allocation."""
     violations: List[str] = []
 
     if not isinstance(suite_payload, Mapping):
         violations.append("suite_payload must be a mapping.")
         return _finalize_validation(violations, {}, {}, 0, raise_on_error)
+
+    if require_schema:
+        schema_rep = validate_against_tasks_schema(suite_payload, schema_path=schema_path, raise_on_error=False)
+        if not schema_rep["passed"]:
+            violations.extend(f"schema: {v}" for v in schema_rep["violations"])
 
     tasks = suite_payload.get("tasks")
     if not isinstance(tasks, list) or len(tasks) == 0:
@@ -71,6 +202,8 @@ def validate_task_suite(
         return _finalize_validation(violations, {}, {}, 0, raise_on_error)
 
     seen_ids: set[str] = set()
+    seen_family_ids: set[str] = set()
+    external_family_ids: List[str] = []
     category_counts: Dict[str, int] = {cat: 0 for cat in REQUIRED_CATEGORIES}
     clean_by_category: Dict[str, int] = {cat: 0 for cat in REQUIRED_CATEGORIES}
     author_counts: Dict[str, int] = {src: 0 for src in VALID_AUTHOR_SOURCES}
@@ -125,6 +258,17 @@ def validate_task_suite(
         fam_id = task.get("source_family_id")
         if not isinstance(fam_id, str) or len(fam_id.strip()) < 2:
             violations.append(f"Task '{task_id}' missing valid source_family_id.")
+        else:
+            fam_norm = fam_id.strip()
+            if fam_norm in seen_family_ids:
+                violations.append(
+                    f"Duplicate source_family_id '{fam_norm}' detected across tasks (task '{task_id}')."
+                )
+            else:
+                seen_family_ids.add(fam_norm)
+            if author_source == "external":
+                external_family_ids.append(fam_norm)
+
         sel_rank = task.get("selection_rank")
         if isinstance(sel_rank, bool) or not isinstance(sel_rank, int) or sel_rank < 1:
             violations.append(f"Task '{task_id}' selection_rank must be int >= 1.")
@@ -135,6 +279,42 @@ def validate_task_suite(
             violations.append(
                 f"Task '{task_id}' ({category}) must use primary_objective_metric='{expected_metric}', got {metric!r}."
             )
+
+    # C6-B04: Validate external_sampling_history when required or present
+    if require_sampling_history or "external_sampling_history" in suite_payload:
+        hist = suite_payload.get("external_sampling_history")
+        if not isinstance(hist, Mapping):
+            violations.append("Missing or invalid 'external_sampling_history' mapping.")
+        else:
+            pool_sha = hist.get("frozen_pool_sha256")
+            if not isinstance(pool_sha, str) or len(pool_sha) != 64 or not all(
+                c in "0123456789abcdef" for c in pool_sha.lower()
+            ):
+                violations.append("external_sampling_history.frozen_pool_sha256 must be a 64-char hex SHA-256.")
+            if hist.get("sampling_seed") is None or isinstance(hist.get("sampling_seed"), bool):
+                violations.append("external_sampling_history.sampling_seed must be an integer or string.")
+            cand_recs = hist.get("candidate_records")
+            if not isinstance(cand_recs, list) or len(cand_recs) < 6:
+                violations.append("external_sampling_history.candidate_records must contain at least 6 records.")
+            else:
+                selected_fams: List[str] = []
+                for c_idx, crec in enumerate(cand_recs):
+                    if not isinstance(crec, Mapping):
+                        violations.append(f"external_sampling_history.candidate_records[{c_idx}] must be a mapping.")
+                        continue
+                    if crec.get("status") == "selected":
+                        cfam = crec.get("source_family_id")
+                        if not isinstance(cfam, str) or len(cfam.strip()) < 2:
+                            violations.append(f"Selected candidate_records[{c_idx}] missing valid source_family_id.")
+                        else:
+                            selected_fams.append(cfam.strip())
+                if len(selected_fams) != len(set(selected_fams)):
+                    violations.append("Duplicate source_family_id among selected external_sampling_history candidates.")
+                missing_ext_fams = sorted(set(external_family_ids) - set(selected_fams))
+                if missing_ext_fams:
+                    violations.append(
+                        f"External task source_family_id(s) not recorded as selected in external_sampling_history: {missing_ext_fams}."
+                    )
 
     # 1. Exact category counts (3 per category = 12 total) & 1 clean control per category
     for cat in REQUIRED_CATEGORIES:

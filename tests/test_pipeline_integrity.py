@@ -19,7 +19,10 @@ Uses unittest.TestCase assertion methods exclusively so AST assert == 0 holds ac
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import hashlib
+import io
 import json
 import math
 import sys
@@ -398,6 +401,144 @@ class TestC1CClaudeAuditOnlyRejection(unittest.TestCase):
             scoring_aggregator.aggregate_blind_raters([r_h, r_n, r_c])
 
 
+def _make_schema_valid_12_task_suite(sealed_dir: Path) -> tuple[dict, list[Path]]:
+    """Create a complete JSON Schema (Draft 2020-12) compliant 12-task 3-tier suite with 12 distinct files."""
+    spec_rows = [
+        ("T01_emp", "empirical_anatomy", "numeric_match", "external", True, "external_6/t01.json"),
+        ("T02_emp", "empirical_anatomy", "numeric_match", "external", False, "external_6/t02.json"),
+        ("T03_emp", "empirical_anatomy", "numeric_match", "chatgpt", False, "chatgpt_3/t03.json"),
+        ("T04_log", "logic_trap", "auto_verify", "external", True, "external_6/t04.json"),
+        ("T05_log", "logic_trap", "auto_verify", "external", False, "external_6/t05.json"),
+        ("T06_log", "logic_trap", "auto_verify", "neon", False, "neon_3/t06.json"),
+        ("T07_str", "structural_discovery", "unseen_prediction", "external", False, "external_6/t07.json"),
+        ("T08_str", "structural_discovery", "unseen_prediction", "chatgpt", True, "chatgpt_3/t08.json"),
+        ("T09_str", "structural_discovery", "unseen_prediction", "neon", False, "neon_3/t09.json"),
+        ("T10_imp", "lightweight_implementation", "hidden_tests", "external", False, "external_6/t10.json"),
+        ("T11_imp", "lightweight_implementation", "hidden_tests", "chatgpt", False, "chatgpt_3/t11.json"),
+        ("T12_imp", "lightweight_implementation", "hidden_tests", "neon", True, "neon_3/t12.json"),
+    ]
+    tasks = []
+    created_files: list[Path] = []
+    candidate_records = []
+    for rank, (tid, cat, metric, src, is_clean, rel_path) in enumerate(spec_rows, start=1):
+        fpath = sealed_dir / rel_path
+        fpath.parent.mkdir(parents=True, exist_ok=True)
+        fpath.write_bytes(f'{{"task_id": "{tid}", "clean": {str(is_clean).lower()}}}\n'.encode("utf-8"))
+        created_files.append(fpath)
+        fam_id = f"fam_{tid}"
+        tasks.append(
+            {
+                "task_id": tid,
+                "category": cat,
+                "title": f"Pilot Task {tid}",
+                "difficulty": "hard",
+                "is_clean_control": is_clean,
+                "author_source": src,
+                "previously_used_in_project": False,
+                "model_training_exposure": "unknown",
+                "source_family_id": fam_id,
+                "selection_rank": rank,
+                "primary_objective_metric": metric,
+                "artifact_relative_path": rel_path,
+                "prompt": f"Solve benchmark task {tid} rigorously using primary evidence and deterministic checks.",
+                "expected_output_sections": ["結論", "根拠と分析", "限界と反証条件", "検証手順・実装"],
+                "token_budget": {
+                    "target_internal_deliberation_tokens": 1000,
+                    "target_final_answer_tokens": 400,
+                    "max_relative_diff": 0.05,
+                    "turn_targets": [250, 250, 250, 250],
+                },
+                "objective_criteria": {
+                    "evaluation_type": metric,
+                    "checks": [{"check_id": f"chk_{tid}", "description": "Primary check", "weight": 1.0}],
+                },
+                "forbidden_leak_terms_extra": [],
+            }
+        )
+        if src == "external":
+            candidate_records.append(
+                {
+                    "candidate_id": f"cand_{tid}",
+                    "source_family_id": fam_id,
+                    "selection_rank": rank,
+                    "status": "selected",
+                    "rejection_reason_code": None,
+                    "reserve_rank": None,
+                }
+            )
+    suite = {
+        "schema_version": "1.0.0",
+        "preregistration_lock": {
+            "locked": True,
+            "lock_commit_sha": "a" * 40,
+            "locked_at_utc": "2026-12-24T00:00:00Z",
+            "imputation_forbidden": True,
+            "selective_regeneration_forbidden": True,
+        },
+        "pilot_design": {
+            "profile_id": "PLAN_A_PILOT_V1",
+            "objective_groups": ["G0_direct", "G0_cot", "G1", "G2", "G3", "G4", "G5"],
+            "blinded_groups": ["G2", "G3", "G4", "G5"],
+            "unmatched_baseline_groups": ["G0_direct", "G0_cot", "G1"],
+            "tasks_per_category": 3,
+            "replications_per_task": 5,
+            "author_source_quota": {"external": 6, "chatgpt": 3, "neon": 3},
+        },
+        "external_sampling_history": {
+            "frozen_pool_sha256": "b" * 64,
+            "sampling_seed": 20261224,
+            "candidate_records": candidate_records,
+        },
+        "categories": [
+            "empirical_anatomy",
+            "logic_trap",
+            "structural_discovery",
+            "lightweight_implementation",
+        ],
+        "tasks": tasks,
+    }
+    return suite, created_files
+
+
+def _build_matching_budget_from_units(unblinded_units: list[dict]) -> list[dict]:
+    """Build 60-unit / 420-record budget units whose resource values match unblinded_units 100%."""
+    budget_units = []
+    for u in unblinded_units:
+        tid = u["task_id"]
+        rid = u["replication_id"]
+        groups = {}
+        for gid, gdata in u["groups"].items():
+            out_tok = int(gdata["output_tokens"])
+            tot_tok = int(gdata["total_billed_tokens"])
+            cost = float(gdata["estimated_cost_usd"])
+            elapsed = float(gdata["elapsed_sec"])
+            if gid == "G0_direct":
+                in_tok, hist_tok, delib, final, r_tok = 300, 0, 0, out_tok, tot_tok - 300 - out_tok
+            elif gid == "G0_cot":
+                in_tok, hist_tok, delib, final, r_tok = 320, 0, 300, out_tok - 300, tot_tok - 320 - out_tok
+            elif gid == "G1":
+                in_tok, hist_tok, delib, final, r_tok = 350, 0, 500, out_tok - 500, tot_tok - 350 - out_tok
+            else:
+                r_tok = 200
+                in_tok = tot_tok - out_tok - r_tok
+                hist_tok = 900
+                final = 400
+                delib = out_tok - final
+            groups[gid] = _make_budget_entry(
+                gid,
+                input_tokens=in_tok,
+                history_reinjection_tokens=hist_tok,
+                delib=delib,
+                final=final,
+                output_tokens=out_tok,
+                reasoning_tokens=r_tok,
+                estimated_cost_usd=cost,
+                elapsed_sec=elapsed,
+            )
+        budget_units.append({"task_id": tid, "replication_id": rid, "groups": groups})
+    return budget_units
+
+
 class TestFull60UnitPlanAScoringAndRegressions(unittest.TestCase):
     def test_60_unit_420_record_720_eval_regressions(self) -> None:
         commit_sha = "d" * 40
@@ -407,6 +548,7 @@ class TestFull60UnitPlanAScoringAndRegressions(unittest.TestCase):
             expected_task_ids=PILOT_12_TASKS,
             bootstrap_resamples=200,
             permutation_iterations=10000,
+            permutation_seed=777,
         )
         # Exclude 2 replications of T01_pilot to test unequal-replication task-equal weighting (C5-FIX-04)
         pre_lock = scoring_aggregator.create_pre_unblind_lock(
@@ -489,43 +631,10 @@ class TestC1DColabCleanRoomVerifier(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             sealed_dir = root / "sealed_mock"
-            # Build a valid 12-task 3-tier cross-allocated suite with isolated files
-            spec_rows = [
-                ("T01", "empirical_anatomy", "numeric_match", "external", True, "external_6/t01.json"),
-                ("T02", "empirical_anatomy", "numeric_match", "external", False, "external_6/t02.json"),
-                ("T03", "empirical_anatomy", "numeric_match", "chatgpt", False, "chatgpt_3/t03.json"),
-                ("T04", "logic_trap", "auto_verify", "external", True, "external_6/t04.json"),
-                ("T05", "logic_trap", "auto_verify", "external", False, "external_6/t05.json"),
-                ("T06", "logic_trap", "auto_verify", "neon", False, "neon_3/t06.json"),
-                ("T07", "structural_discovery", "unseen_prediction", "external", False, "external_6/t07.json"),
-                ("T08", "structural_discovery", "unseen_prediction", "chatgpt", True, "chatgpt_3/t08.json"),
-                ("T09", "structural_discovery", "unseen_prediction", "neon", False, "neon_3/t09.json"),
-                ("T10", "lightweight_implementation", "hidden_tests", "external", False, "external_6/t10.json"),
-                ("T11", "lightweight_implementation", "hidden_tests", "chatgpt", False, "chatgpt_3/t11.json"),
-                ("T12", "lightweight_implementation", "hidden_tests", "neon", True, "neon_3/t12.json"),
-            ]
-            tasks = []
-            for rank, (tid, cat, metric, src, is_clean, rel_path) in enumerate(spec_rows, start=1):
-                fpath = sealed_dir / rel_path
-                fpath.parent.mkdir(parents=True, exist_ok=True)
-                fpath.write_bytes(f'{{"task_id": "{tid}", "clean": {str(is_clean).lower()}}}\n'.encode("utf-8"))
-                tasks.append(
-                    {
-                        "task_id": tid,
-                        "category": cat,
-                        "primary_objective_metric": metric,
-                        "author_source": src,
-                        "is_clean_control": is_clean,
-                        "previously_used_in_project": False,
-                        "model_training_exposure": "unknown",
-                        "source_family_id": f"fam_{tid}",
-                        "selection_rank": rank,
-                        "artifact_relative_path": rel_path,
-                    }
-                )
-
+            # Build a valid JSON Schema Draft 2020-12 12-task 3-tier cross-allocated suite with isolated files
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
             suite_path = sealed_dir / "pilot_tasks_suite.json"
-            suite_path.write_bytes((json.dumps({"tasks": tasks}, indent=2) + "\n").encode("utf-8"))
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
             pub_out = root / "public" / "preregistered_sealed_hashes.json"
             priv_out = sealed_dir / "private_sealed_manifest.json"
 
@@ -546,9 +655,11 @@ class TestC1DColabCleanRoomVerifier(unittest.TestCase):
             prereg = scoring_aggregator.create_preregistration_lock(
                 target_commit_sha=commit_sha,
                 public_sealed_manifest_sha256=seal_rep["public_manifest_sha256"],
+                private_index_commitment=seal_rep["private_index_commitment"],
                 expected_task_ids=PILOT_12_TASKS,
                 bootstrap_resamples=100,
                 permutation_iterations=10000,
+                permutation_seed=123,
             )
             prereg_path = root / "preregistration_lock.json"
             prereg_path.write_bytes((json.dumps(prereg, indent=2) + "\n").encode("utf-8"))
@@ -584,24 +695,25 @@ class TestC1DColabCleanRoomVerifier(unittest.TestCase):
             pre_lock_path = root / "pre_unblind_lock.json"
             pre_lock_path.write_bytes((json.dumps(pre_lock, indent=2) + "\n").encode("utf-8"))
 
-            budget_units = [
-                _make_full_7group_budget_unit(tid, rid)
-                for tid in PILOT_12_TASKS
-                for rid in PILOT_5_REPS
-            ]
-            budget_path = root / "budget_420.json"
-            budget_path.write_bytes((json.dumps({"units": budget_units}) + "\n").encode("utf-8"))
-
             unblinded_units = _build_synthetic_60_units(commit_sha, prereg, pre_lock, perfect_guesses=False)
             units_path = root / "unblinded_60.json"
             units_path.write_bytes((json.dumps({"units": unblinded_units}) + "\n").encode("utf-8"))
+
+            budget_units = _build_matching_budget_from_units(unblinded_units)
+            budget_path = root / "budget_420.json"
+            budget_path.write_bytes((json.dumps({"units": budget_units}) + "\n").encode("utf-8"))
+
+            mock_repo = root / "mock_repo"
+            (mock_repo / "src").mkdir(parents=True)
+            (mock_repo / "src" / "clean.py").write_text("x = 1\n", encoding="utf-8")
+            manifest_audit.generate_manifest(mock_repo)
 
             audit_rep = colab_verify_pilot.run_audit_run_mode(
                 budget_path=budget_path,
                 unblinded_units_path=units_path,
                 pre_unblind_lock_path=pre_lock_path,
                 prereg_lock_path=prereg_path,
-                repo_root=None,
+                repo_root=mock_repo,
             )
             self.assertTrue(audit_rep["passed"], msg=str(audit_rep.get("errors")))
             self.assertEqual(audit_rep["budget_audit"]["total_resource_records"], 420)
@@ -1014,6 +1126,7 @@ class TestScoringAggregatorPlanAAndFixes(unittest.TestCase):
             profile_id="CUSTOM_PLAN_A_REGRESSION",
             excluded_task_ids=[],
             bootstrap_resamples=300,
+            bootstrap_seed=42,
             permutation_iterations=1000,
         )
         with self.assertRaises(scoring_aggregator.UnblindLockBindingError):
@@ -1096,6 +1209,673 @@ class TestManifestAndScientificGuards(unittest.TestCase):
             pilot_props["blinded_groups"]["items"]["enum"],
             ["G2", "G3", "G4", "G5"],
         )
+
+
+def _run_colab_cli(argv: list[str]) -> tuple[int, dict]:
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = colab_verify_pilot.main(argv)
+    return rc, json.loads(buf.getvalue())
+
+
+def _setup_valid_audit_bundle(
+    root: Path,
+    excluded_units: list[str] | None = None,
+) -> dict[str, Path]:
+    commit_sha = "a" * 40
+    prereg = scoring_aggregator.create_preregistration_lock(
+        target_commit_sha=commit_sha,
+        public_sealed_manifest_sha256="b" * 64,
+        private_index_commitment="c" * 64,
+        expected_task_ids=PILOT_12_TASKS,
+        bootstrap_resamples=100,
+        bootstrap_seed=20261219,
+        permutation_iterations=10000,
+        permutation_seed=20261224,
+    )
+    pre_lock = scoring_aggregator.create_pre_unblind_lock(
+        target_commit_sha=commit_sha,
+        expected_task_ids=PILOT_12_TASKS,
+        preregistration_lock_sha256=prereg["preregistration_lock_sha256"],
+        excluded_units=excluded_units or [],
+        bootstrap_resamples=100,
+        bootstrap_seed=20261219,
+        permutation_iterations=10000,
+        permutation_seed=20261224,
+    )
+    units = _build_synthetic_60_units(commit_sha, prereg, pre_lock, perfect_guesses=False)
+    budget_units = _build_matching_budget_from_units(units)
+
+    mock_repo = root / "mock_repo"
+    (mock_repo / "src").mkdir(parents=True, exist_ok=True)
+    (mock_repo / "src" / "clean.py").write_text("x = 1\n", encoding="utf-8")
+    manifest_audit.generate_manifest(mock_repo)
+
+    prereg_path = root / "preregistration_lock.json"
+    pre_path = root / "pre_unblind_lock.json"
+    units_path = root / "unblinded_60.json"
+    budget_path = root / "budget_420.json"
+    prereg_path.write_bytes((json.dumps(prereg, indent=2) + "\n").encode("utf-8"))
+    pre_path.write_bytes((json.dumps(pre_lock, indent=2) + "\n").encode("utf-8"))
+    units_path.write_bytes((json.dumps({"units": units}) + "\n").encode("utf-8"))
+    budget_path.write_bytes((json.dumps({"units": budget_units}) + "\n").encode("utf-8"))
+    return {
+        "prereg": prereg_path,
+        "pre": pre_path,
+        "units": units_path,
+        "budget": budget_path,
+        "repo": mock_repo,
+    }
+
+
+class TestC6B01BudgetExecutionScoringCrossVerification(unittest.TestCase):
+    def test_c6_b01_cli_420_key_resource_fixed_model_and_drift_override_rejections(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            paths = _setup_valid_audit_bundle(root)
+
+            # Baseline valid CLI audit-run passes
+            rc, rep = _run_colab_cli(
+                [
+                    "--mode", "audit-run",
+                    "--budget-json", str(paths["budget"]),
+                    "--units-json", str(paths["units"]),
+                    "--pre-unblind-lock", str(paths["pre"]),
+                    "--prereg-lock", str(paths["prereg"]),
+                    "--repo-root", str(paths["repo"]),
+                ]
+            )
+            self.assertEqual(rc, 0, msg=str(rep.get("violations")))
+            self.assertTrue(rep["passed"])
+
+            # (1) Budget side replaces rep_05 with rep_99 -> rejected
+            bad_rep_path = root / "budget_rep99.json"
+            b_data = json.loads(paths["budget"].read_text(encoding="utf-8"))
+            b_data["units"][-1]["replication_id"] = "rep_99"
+            bad_rep_path.write_bytes((json.dumps(b_data) + "\n").encode("utf-8"))
+            rc1, rep1 = _run_colab_cli(
+                [
+                    "--mode", "audit-run",
+                    "--budget-json", str(bad_rep_path),
+                    "--units-json", str(paths["units"]),
+                    "--pre-unblind-lock", str(paths["pre"]),
+                    "--prereg-lock", str(paths["prereg"]),
+                    "--repo-root", str(paths["repo"]),
+                ]
+            )
+            self.assertEqual(rc1, 1)
+            self.assertFalse(rep1["passed"])
+
+            # (2) Budget side tampers estimated_cost_usd=999.0 while scoring keeps 0.026 -> rejected
+            bad_cost_path = root / "budget_cost999.json"
+            b_cost = json.loads(paths["budget"].read_text(encoding="utf-8"))
+            b_cost["units"][0]["groups"]["G3"]["estimated_cost_usd"] = 999.0
+            bad_cost_path.write_bytes((json.dumps(b_cost) + "\n").encode("utf-8"))
+            rc2, rep2 = _run_colab_cli(
+                [
+                    "--mode", "audit-run",
+                    "--budget-json", str(bad_cost_path),
+                    "--units-json", str(paths["units"]),
+                    "--pre-unblind-lock", str(paths["pre"]),
+                    "--prereg-lock", str(paths["prereg"]),
+                    "--repo-root", str(paths["repo"]),
+                ]
+            )
+            self.assertEqual(rc2, 1)
+            self.assertFalse(rep2["passed"])
+
+            # (3) Whole 1 unit (all 7 groups) changes model_id -> rejected across 60 units
+            bad_model_path = root / "budget_model_drift.json"
+            b_mod = json.loads(paths["budget"].read_text(encoding="utf-8"))
+            for gdata in b_mod["units"][1]["groups"].values():
+                gdata["model_id"] = "gemini-2.5-flash-rogue"
+            bad_model_path.write_bytes((json.dumps(b_mod) + "\n").encode("utf-8"))
+            rc3, rep3 = _run_colab_cli(
+                [
+                    "--mode", "audit-run",
+                    "--budget-json", str(bad_model_path),
+                    "--units-json", str(paths["units"]),
+                    "--pre-unblind-lock", str(paths["pre"]),
+                    "--prereg-lock", str(paths["prereg"]),
+                    "--repo-root", str(paths["repo"]),
+                ]
+            )
+            self.assertEqual(rc3, 1)
+            self.assertFalse(rep3["passed"])
+
+            # (4) Production profile PLAN_A_PILOT_V1 forbids overriding --drift-threshold 0.20
+            rc4, rep4 = _run_colab_cli(
+                [
+                    "--mode", "audit-run",
+                    "--budget-json", str(paths["budget"]),
+                    "--units-json", str(paths["units"]),
+                    "--pre-unblind-lock", str(paths["pre"]),
+                    "--prereg-lock", str(paths["prereg"]),
+                    "--repo-root", str(paths["repo"]),
+                    "--drift-threshold", "0.20",
+                ]
+            )
+            self.assertEqual(rc4, 1)
+            self.assertFalse(rep4["passed"])
+
+
+class TestC6B02Stage1InheritanceAndMandatoryVerification(unittest.TestCase):
+    def test_c6_b02_stage1_mandatory_and_stage2_override_rejections(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            paths = _setup_valid_audit_bundle(root)
+            units = json.loads(paths["units"].read_text(encoding="utf-8"))["units"]
+            pre_lock = json.loads(paths["pre"].read_text(encoding="utf-8"))
+            prereg_lock = json.loads(paths["prereg"].read_text(encoding="utf-8"))
+
+            # (1) Missing Stage 1 lock entity rejected in compute_suite_statistics and run_audit_run_mode
+            with self.assertRaises(scoring_aggregator.PreUnblindLockError):
+                scoring_aggregator.compute_suite_statistics(units, pre_lock, preregistration_lock=None)
+
+            audit_no_s1 = colab_verify_pilot.run_audit_run_mode(
+                budget_path=paths["budget"],
+                unblinded_units_path=paths["units"],
+                pre_unblind_lock_path=paths["pre"],
+                prereg_lock_path=None,
+                repo_root=paths["repo"],
+            )
+            self.assertFalse(audit_no_s1["passed"])
+
+            # (2) reveal-verify with locked=false in Stage 1 lock rejected
+            sealed_dir = root / "sealed_b02"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload) + "\n").encode("utf-8"))
+            pub_out = root / "pub.json"
+            priv_out = sealed_dir / "priv.json"
+            seal_rep = colab_verify_pilot.run_seal_mode(sealed_dir, suite_path, pub_out, priv_out)
+            self.assertTrue(seal_rep["passed"], msg=str(seal_rep))
+
+            unlocked_s1 = scoring_aggregator.create_preregistration_lock(
+                target_commit_sha="a" * 40,
+                public_sealed_manifest_sha256=seal_rep["public_manifest_sha256"],
+                private_index_commitment=seal_rep["private_index_commitment"],
+                expected_task_ids=PILOT_12_TASKS,
+            )
+            unlocked_s1["locked"] = False
+            unlocked_path = root / "unlocked_prereg.json"
+            unlocked_path.write_bytes((json.dumps(unlocked_s1) + "\n").encode("utf-8"))
+            rc_rev, rep_rev = _run_colab_cli(
+                [
+                    "--mode", "reveal-verify",
+                    "--sealed-dir", str(sealed_dir),
+                    "--public-manifest", str(pub_out),
+                    "--private-manifest", str(priv_out),
+                    "--prereg-lock", str(unlocked_path),
+                ]
+            )
+            self.assertEqual(rc_rev, 1)
+            self.assertFalse(rep_rev["passed"])
+
+            # (3) Stage 2 attempting to change statistical/design constants -> all rejected
+            tamper_cases = [
+                ("permutation_iterations", 1000),
+                ("bootstrap_seed", 999999),
+                ("confidence_level", 0.60),
+                ("equivalence_margin_primary", 0.99),
+                ("expected_task_ids", ["T99_rogue"] + PILOT_12_TASKS[1:]),
+            ]
+            for field, bad_val in tamper_cases:
+                with self.subTest(stage2_override=field):
+                    tampered_s2 = copy.deepcopy(pre_lock)
+                    tampered_s2[field] = bad_val
+                    core = {k: v for k, v in tampered_s2.items() if k != "lock_sha256"}
+                    tampered_s2["lock_sha256"] = hashlib.sha256(
+                        json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")
+                    ).hexdigest()
+                    with self.assertRaises(scoring_aggregator.PreUnblindLockError):
+                        scoring_aggregator.verify_pre_unblind_lock(
+                            tampered_s2, preregistration_lock=prereg_lock
+                        )
+
+            # (4) Unknown production profile rejected
+            unknown_s1 = copy.deepcopy(prereg_lock)
+            unknown_s1["profile_id"] = "UNKNOWN_ROGUE_PROFILE_V9"
+            unknown_path = root / "unknown_prereg.json"
+            unknown_path.write_bytes((json.dumps(unknown_s1) + "\n").encode("utf-8"))
+            rc_unk, rep_unk = _run_colab_cli(
+                [
+                    "--mode", "audit-run",
+                    "--budget-json", str(paths["budget"]),
+                    "--units-json", str(paths["units"]),
+                    "--pre-unblind-lock", str(paths["pre"]),
+                    "--prereg-lock", str(unknown_path),
+                    "--repo-root", str(paths["repo"]),
+                ]
+            )
+            self.assertEqual(rc_unk, 1)
+            self.assertFalse(rep_unk["passed"])
+
+
+class TestC6B03RawEvalRaterRegistryClaudeAndBijection(unittest.TestCase):
+    def test_c6_b03_raw_guesses_claude_bounds_consensus_bijection_and_audit_logs(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            paths = _setup_valid_audit_bundle(root)
+            base_units = json.loads(paths["units"].read_text(encoding="utf-8"))["units"]
+            pre_lock = json.loads(paths["pre"].read_text(encoding="utf-8"))
+            prereg_lock = json.loads(paths["prereg"].read_text(encoding="utf-8"))
+
+            # (1) by_rater 720 vs raw_packet_guesses 480 (human 240 missing) -> rejected
+            missing_human_raw = copy.deepcopy(base_units)
+            for u in missing_human_raw:
+                del u["blinding_integrity_guess_audit"]["raw_packet_guesses"]["independent_human_rater"]
+            with self.assertRaises(scoring_aggregator.MissingGroupGuessError):
+                scoring_aggregator.compute_suite_statistics(
+                    missing_human_raw, pre_lock, preregistration_lock=prereg_lock
+                )
+
+            # (2) Missing raw rater in secondary_by_rater -> rejected
+            missing_rater = copy.deepcopy(base_units)
+            del missing_rater[0]["groups"]["G3"]["secondary_by_rater"]["independent_human_rater"]
+            with self.assertRaises(scoring_aggregator.MissingRequiredRaterError):
+                scoring_aggregator.compute_suite_statistics(
+                    missing_rater, pre_lock, preregistration_lock=prereg_lock
+                )
+
+            # (3) Injecting 'claude' key into secondary_by_rater (replacing human) -> AuditOnlyContaminationError
+            claude_injected = copy.deepcopy(base_units)
+            sec_map = claude_injected[0]["groups"]["G3"]["secondary_by_rater"]
+            sec_map["claude_spot_auditor"] = sec_map.pop("independent_human_rater")
+            with self.assertRaises(scoring_aggregator.AuditOnlyContaminationError):
+                scoring_aggregator.compute_suite_statistics(
+                    claude_injected, pre_lock, preregistration_lock=prereg_lock
+                )
+
+            # (4) Axis score 88.0 (> 20) -> rejected
+            bad_axis = copy.deepcopy(base_units)
+            bad_axis[0]["groups"]["G3"]["axis_consensus"]["A1"] = 88.0
+            with self.assertRaises(scoring_aggregator.ScoringAggregationError):
+                scoring_aggregator.compute_suite_statistics(
+                    bad_axis, pre_lock, preregistration_lock=prereg_lock
+                )
+
+            # (5) Consensus total mismatch vs secondary_by_rater mean -> ScoreIntegrityError
+            bad_cons = copy.deepcopy(base_units)
+            bad_cons[0]["groups"]["G3"]["secondary_consensus_total"] = 12.0
+            with self.assertRaises(scoring_aggregator.ScoreIntegrityError):
+                scoring_aggregator.compute_suite_statistics(
+                    bad_cons, pre_lock, preregistration_lock=prereg_lock
+                )
+
+            # (6) Non-bijective true_candidate_to_group -> BlindKeyIntegrityError
+            non_bij = copy.deepcopy(base_units)
+            tmap = non_bij[0]["blinding_integrity_guess_audit"]["true_candidate_to_group"]
+            keys = sorted(tmap.keys())
+            tmap[keys[1]] = tmap[keys[0]]  # Duplicate group -> non-bijection
+            with self.assertRaises(scoring_aggregator.BlindKeyIntegrityError):
+                scoring_aggregator.compute_suite_statistics(
+                    non_bij, pre_lock, preregistration_lock=prereg_lock
+                )
+
+            # (7) Claude spot-check audit logs: duplicate round, >5 rounds, post-exec modifications_allowed=True
+            def mk_log(rnd: int, stage: str, mod_allowed: bool) -> dict:
+                return {
+                    "schema_version": "1.0.0",
+                    "record_mode": "audit_only",
+                    "auditor_id": "claude_spot_auditor",
+                    "audit_round": rnd,
+                    "max_allowed_rounds": 5,
+                    "audit_stage": stage,
+                    "target_commit_sha": "a" * 40,
+                    "findings": [
+                        {
+                            "finding_id": f"F{rnd}",
+                            "severity": "WARNING",
+                            "description": "Audit note",
+                            "modifications_allowed": mod_allowed,
+                        }
+                    ],
+                    "intervention_boundary_respected": True,
+                    "winner_override_forbidden": True,
+                }
+
+            ok_logs = [
+                mk_log(1, "prereg_grader_audit", True),
+                mk_log(2, "post_generation_leak_spot_check", False),
+            ]
+            self.assertTrue(scoring_aggregator.validate_claude_spot_audit_logs(ok_logs)["passed"])
+
+            # Duplicate audit_round -> fail
+            dup_logs = [mk_log(1, "prereg_grader_audit", True), mk_log(1, "post_generation_leak_spot_check", False)]
+            self.assertFalse(scoring_aggregator.validate_claude_spot_audit_logs(dup_logs)["passed"])
+
+            # > 5 rounds -> fail
+            six_logs = [mk_log(i, "post_score_lock_discrepancy_audit", False) for i in range(1, 6)] + [
+                mk_log(5, "post_score_lock_discrepancy_audit", False)
+            ]
+            self.assertFalse(scoring_aggregator.validate_claude_spot_audit_logs(six_logs)["passed"])
+
+            # Post-execution modifications_allowed=True -> fail
+            bad_post = [mk_log(2, "post_generation_leak_spot_check", True)]
+            self.assertFalse(scoring_aggregator.validate_claude_spot_audit_logs(bad_post)["passed"])
+
+
+class TestC6B04UnifiedSealingPrivateIndexAndSchema(unittest.TestCase):
+    def test_c6_b04_unified_12_task_sealing_private_index_tamper_and_schema_rejections(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed_b04"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            suite_path = sealed_dir / "valid_suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload) + "\n").encode("utf-8"))
+
+            # (1) --specs-json is completely removed from CLI (prevents sealing 1 file for 12 tasks)
+            parser = colab_verify_pilot._build_parser()
+            option_strings = {opt for act in parser._actions for opt in act.option_strings}
+            self.assertNotIn("--specs-json", option_strings)
+
+            # (2) 12 tasks all referencing the same file -> rejected via CLI --mode seal
+            same_file_suite = copy.deepcopy(suite_payload)
+            for t in same_file_suite["tasks"]:
+                t["artifact_relative_path"] = "external_6/t01.json"
+            same_file_path = sealed_dir / "same_file_suite.json"
+            same_file_path.write_bytes((json.dumps(same_file_suite) + "\n").encode("utf-8"))
+            pub_same = root / "pub_same.json"
+            priv_same = sealed_dir / "priv_same.json"
+            rc_same, rep_same = _run_colab_cli(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(same_file_path),
+                    "--public-out", str(pub_same),
+                    "--private-out", str(priv_same),
+                ]
+            )
+            self.assertEqual(rc_same, 1)
+            self.assertFalse(rep_same["passed"])
+            self.assertFalse(pub_same.exists())
+            self.assertFalse(priv_same.exists())
+
+            # (3) Missing external_sampling_history -> rejected before sealing with zero files written
+            no_hist_suite = copy.deepcopy(suite_payload)
+            del no_hist_suite["external_sampling_history"]
+            no_hist_path = sealed_dir / "no_hist_suite.json"
+            no_hist_path.write_bytes((json.dumps(no_hist_suite) + "\n").encode("utf-8"))
+            pub_nh = root / "pub_nh.json"
+            priv_nh = sealed_dir / "priv_nh.json"
+            rc_nh, rep_nh = _run_colab_cli(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(no_hist_path),
+                    "--public-out", str(pub_nh),
+                    "--private-out", str(priv_nh),
+                ]
+            )
+            self.assertEqual(rc_nh, 1)
+            self.assertFalse(pub_nh.exists())
+
+            # (4) Duplicate external source_family_id -> rejected
+            dup_fam_suite = copy.deepcopy(suite_payload)
+            dup_fam_suite["tasks"][1]["source_family_id"] = dup_fam_suite["tasks"][0]["source_family_id"]
+            dup_fam_path = sealed_dir / "dup_fam_suite.json"
+            dup_fam_path.write_bytes((json.dumps(dup_fam_suite) + "\n").encode("utf-8"))
+            rc_df, rep_df = _run_colab_cli(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(dup_fam_path),
+                    "--public-out", str(root / "pub_df.json"),
+                    "--private-out", str(sealed_dir / "priv_df.json"),
+                ]
+            )
+            self.assertEqual(rc_df, 1)
+            self.assertFalse(rep_df["passed"])
+
+            # (5) Schema-noncompliant suite (unknown additional property) -> rejected with zero files generated
+            bad_schema = copy.deepcopy(suite_payload)
+            bad_schema["rogue_extra_field"] = True
+            bad_schema_path = sealed_dir / "bad_schema_suite.json"
+            bad_schema_path.write_bytes((json.dumps(bad_schema) + "\n").encode("utf-8"))
+            pub_bs = root / "pub_bs.json"
+            priv_bs = sealed_dir / "priv_bs.json"
+            rc_bs, rep_bs = _run_colab_cli(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(bad_schema_path),
+                    "--public-out", str(pub_bs),
+                    "--private-out", str(priv_bs),
+                ]
+            )
+            self.assertEqual(rc_bs, 1)
+            self.assertFalse(pub_bs.exists())
+            self.assertFalse(priv_bs.exists())
+
+            # (6) Valid seal -> post-seal tampering of private_manifest author_source & is_clean_control detected by reveal-verify
+            pub_ok = root / "pub_ok.json"
+            priv_ok = sealed_dir / "priv_ok.json"
+            rc_ok, rep_ok = _run_colab_cli(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(pub_ok),
+                    "--private-out", str(priv_ok),
+                ]
+            )
+            self.assertEqual(rc_ok, 0, msg=str(rep_ok))
+            prereg = scoring_aggregator.create_preregistration_lock(
+                target_commit_sha="a" * 40,
+                public_sealed_manifest_sha256=rep_ok["public_manifest_sha256"],
+                private_index_commitment=rep_ok["private_index_commitment"],
+                expected_task_ids=PILOT_12_TASKS,
+            )
+            prereg_path = root / "prereg_ok.json"
+            prereg_path.write_bytes((json.dumps(prereg) + "\n").encode("utf-8"))
+
+            # Tamper author_source in private manifest
+            priv_data = json.loads(priv_ok.read_text(encoding="utf-8"))
+            tampered_priv_1 = sealed_dir / "priv_tamper_author.json"
+            p1 = copy.deepcopy(priv_data)
+            p1["artifacts"][0]["author_source"] = "neon"
+            tampered_priv_1.write_bytes((json.dumps(p1) + "\n").encode("utf-8"))
+            rc_t1, rep_t1 = _run_colab_cli(
+                [
+                    "--mode", "reveal-verify",
+                    "--sealed-dir", str(sealed_dir),
+                    "--public-manifest", str(pub_ok),
+                    "--private-manifest", str(tampered_priv_1),
+                    "--prereg-lock", str(prereg_path),
+                ]
+            )
+            self.assertEqual(rc_t1, 1)
+            self.assertFalse(rep_t1["passed"])
+
+            # Tamper is_clean_control in both artifacts and private_index
+            tampered_priv_2 = sealed_dir / "priv_tamper_clean.json"
+            p2 = copy.deepcopy(priv_data)
+            p2["artifacts"][0]["is_clean_control"] = not p2["artifacts"][0]["is_clean_control"]
+            p2["private_index"][0]["is_clean_control"] = p2["artifacts"][0]["is_clean_control"]
+            tampered_priv_2.write_bytes((json.dumps(p2) + "\n").encode("utf-8"))
+            rc_t2, rep_t2 = _run_colab_cli(
+                [
+                    "--mode", "reveal-verify",
+                    "--sealed-dir", str(sealed_dir),
+                    "--public-manifest", str(pub_ok),
+                    "--private-manifest", str(tampered_priv_2),
+                    "--prereg-lock", str(prereg_path),
+                ]
+            )
+            self.assertEqual(rc_t2, 1)
+            self.assertFalse(rep_t2["passed"])
+
+
+class TestC6B05SeparateReasoningAndUnroundedAccounting(unittest.TestCase):
+    def test_c6_b05_separate_reasoning_null_provider_total_and_unrounded_values(self) -> None:
+        # (1) reasoning_billed_separately + reasoning_tokens=None WITHOUT provider_reported_total -> total_billed=None & formal OPT unavailable
+        rec_no_prov = _make_budget_entry(
+            "G3",
+            input_tokens=1200,
+            delib=1000,
+            final=400,
+            reasoning_tokens=None,
+            billing_mode="reasoning_billed_separately",
+            estimated_cost_usd=0.010000001,
+            elapsed_sec=12.00001,
+        )
+        val_no_prov = token_budget_checker.validate_group_budget_record(rec_no_prov, "T01.rep_01.G3", group_id="G3")
+        self.assertIsNone(val_no_prov["total_billed_tokens"])
+        self.assertFalse(val_no_prov["formal_opt_available"])
+        self.assertFalse(val_no_prov["formal_token_pareto_available"])
+        # Unrounded resource values preserved
+        self.assertEqual(val_no_prov["estimated_cost_usd"], 0.010000001)
+        self.assertEqual(val_no_prov["elapsed_sec"], 12.00001)
+
+        # Asserting total_billed_tokens without provider total must be rejected
+        rec_fake_tot = dict(rec_no_prov)
+        rec_fake_tot["total_billed_tokens"] = 2600
+        with self.assertRaises(token_budget_checker.TokenAccountingInconsistencyError):
+            token_budget_checker.validate_group_budget_record(rec_fake_tot, "T01.rep_01.G3", group_id="G3")
+
+        # (2) reasoning_billed_separately + reasoning_tokens=None WITH provider_reported_total_billed_tokens -> accepted
+        rec_with_prov = dict(rec_no_prov)
+        rec_with_prov["provider_reported_total_billed_tokens"] = 2950
+        val_with_prov = token_budget_checker.validate_group_budget_record(rec_with_prov, "T01.rep_01.G3", group_id="G3")
+        self.assertEqual(val_with_prov["total_billed_tokens"], 2950)
+        self.assertTrue(val_with_prov["formal_opt_available"])
+        self.assertTrue(val_with_prov["formal_token_pareto_available"])
+
+        # (3) Post-exclusion task-equal weighted OPT preserved accurately
+        with tempfile.TemporaryDirectory() as td:
+            paths = _setup_valid_audit_bundle(Path(td), excluded_units=["T01_pilot::rep_01", "T01_pilot::rep_02"])
+            units = json.loads(paths["units"].read_text(encoding="utf-8"))["units"]
+            pre_lock = json.loads(paths["pre"].read_text(encoding="utf-8"))
+            prereg_lock = json.loads(paths["prereg"].read_text(encoding="utf-8"))
+            stats = scoring_aggregator.compute_suite_statistics(units, pre_lock, preregistration_lock=prereg_lock)
+            g3_prof = stats["roi_and_pareto"]["group_profiles"]["G3"]
+            expected_opt = round(1000.0 * 0.88 / 2840.0, 6)
+            self.assertAlmostEqual(g3_prof["opt_primary"], expected_opt, places=6)
+
+
+class TestC6B06ColabGuardsNonDestructiveDualSeries(unittest.TestCase):
+    def test_c6_b06_isolation_collision_overwrite_nondestructive_dual_series_and_repo_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed_b06"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload) + "\n").encode("utf-8"))
+
+            # (1) Private manifest output outside sealed_dir -> rejected
+            rc_out, rep_out = _run_colab_cli(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(root / "pub.json"),
+                    "--private-out", str(root / "leaked_priv_outside.json"),
+                ]
+            )
+            self.assertEqual(rc_out, 1)
+            self.assertFalse(rep_out["passed"])
+            self.assertFalse((root / "leaked_priv_outside.json").exists())
+
+            # (2) Public and private output path collision -> rejected
+            colliding = sealed_dir / "same_out.json"
+            rc_col, rep_col = _run_colab_cli(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(colliding),
+                    "--private-out", str(colliding),
+                ]
+            )
+            self.assertEqual(rc_col, 1)
+            self.assertFalse(rep_col["passed"])
+
+            # (3) Overwrite prevention on existing production artifacts (seal + report-out)
+            pub_ok = root / "pub_prod.json"
+            priv_ok = sealed_dir / "priv_prod.json"
+            rc_s1, _ = _run_colab_cli(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(pub_ok),
+                    "--private-out", str(priv_ok),
+                ]
+            )
+            self.assertEqual(rc_s1, 0)
+            rc_s2, rep_s2 = _run_colab_cli(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(pub_ok),
+                    "--private-out", str(priv_ok),
+                ]
+            )
+            self.assertEqual(rc_s2, 1)
+            self.assertFalse(rep_s2["passed"])
+
+            # (4) Dual-series output (primary_all_attempts + sensitivity_preregistered) & non-destructive failure
+            paths = _setup_valid_audit_bundle(root / "audit_case", excluded_units=["T01_pilot::rep_01", "T01_pilot::rep_02"])
+            report_out = root / "audit_report.json"
+            rc_a, rep_a = _run_colab_cli(
+                [
+                    "--mode", "audit-run",
+                    "--budget-json", str(paths["budget"]),
+                    "--units-json", str(paths["units"]),
+                    "--pre-unblind-lock", str(paths["pre"]),
+                    "--prereg-lock", str(paths["prereg"]),
+                    "--repo-root", str(paths["repo"]),
+                    "--report-out", str(report_out),
+                ]
+            )
+            self.assertEqual(rc_a, 0, msg=str(rep_a.get("violations")))
+            self.assertEqual(rep_a["integrity_status"], "PASS")
+            self.assertEqual(rep_a["budget_matching_status"], "PASS")
+            self.assertTrue(rep_a["all_attempts_preserved"])
+            self.assertEqual(rep_a["submitted_units"], 60)
+            self.assertEqual(rep_a["submitted_records"], 420)
+            self.assertTrue(rep_a["formal_release_allowed"])
+            self.assertEqual(rep_a["primary_all_attempts"]["included_unit_count"], 60)
+            self.assertEqual(rep_a["sensitivity_preregistered"]["included_unit_count"], 58)
+
+            # Report overwrite refused
+            rc_ow, rep_ow = _run_colab_cli(
+                [
+                    "--mode", "audit-run",
+                    "--budget-json", str(paths["budget"]),
+                    "--units-json", str(paths["units"]),
+                    "--pre-unblind-lock", str(paths["pre"]),
+                    "--prereg-lock", str(paths["prereg"]),
+                    "--repo-root", str(paths["repo"]),
+                    "--report-out", str(report_out),
+                ]
+            )
+            self.assertEqual(rc_ow, 1)
+            self.assertFalse(rep_ow["passed"])
+
+            # (5) Non-destructive on budget failure (input bytes unchanged) & mandatory repo audit
+            before_budget_bytes = paths["budget"].read_bytes()
+            before_units_bytes = paths["units"].read_bytes()
+            # Tamper repo manifest -> mandatory repo audit must fail
+            (paths["repo"] / "src" / "clean.py").write_text("assert True\n", encoding="utf-8")
+            rc_repo_fail, rep_repo_fail = _run_colab_cli(
+                [
+                    "--mode", "audit-run",
+                    "--budget-json", str(paths["budget"]),
+                    "--units-json", str(paths["units"]),
+                    "--pre-unblind-lock", str(paths["pre"]),
+                    "--prereg-lock", str(paths["prereg"]),
+                    "--repo-root", str(paths["repo"]),
+                ]
+            )
+            self.assertEqual(rc_repo_fail, 1)
+            self.assertFalse(rep_repo_fail["passed"])
+            self.assertFalse(rep_repo_fail["formal_release_allowed"])
+            self.assertTrue(rep_repo_fail["all_attempts_preserved"])
+            self.assertEqual(paths["budget"].read_bytes(), before_budget_bytes)
+            self.assertEqual(paths["units"].read_bytes(), before_units_bytes)
 
 
 if __name__ == "__main__":

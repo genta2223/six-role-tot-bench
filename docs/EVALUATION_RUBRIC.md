@@ -37,7 +37,7 @@
 
 ## 2. 外部未見課題・正常問題・盲検性検証（Blinding Integrity Guess Test）
 
-1. **外部未見課題比率**: 全課題の **50%以上** を外部作問者による未見課題（`author_source == "external_unseen"`）とする。
+1. **外部未見課題比率**: 全課題の **50%以上** を外部作問者による未見課題（`author_source == "external"`）とする。
 2. **正常問題（Clean Control）**: 4カテゴリすべてに `is_clean_control == true` の課題を混入し、誤反証率（False Skepticism Rate）を計測する。
 3. **所属群推定試験（Blinding Integrity Guess Test・4群基準）**:
    - 各評価者（Neon・ChatGPT・独立人間評価者）は、**原得点の採点・`raw_scores_sha256` 固定が完了した後**に、各候補（`CAND_1`〜`CAND_4`）が `G2`〜`G5` のいずれであるかを強制選択で推定する（採点中の誘導を防ぐため、必ず採点固定後に実施する。フルパイロットで 720 評価記録）。

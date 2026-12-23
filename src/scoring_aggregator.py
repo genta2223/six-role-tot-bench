@@ -73,6 +73,86 @@ VALID_BLINDED_GROUP_IDS: FrozenSet[str] = frozenset(DEFAULT_BLINDED_GROUPS)
 WILSON_Z_95 = 1.959963984540054
 BLINDING_ACCURACY_WARNING_THRESHOLD = 0.40
 DEFAULT_PERMUTATION_ITERATIONS = 10000
+DEFAULT_BOOTSTRAP_RESAMPLES = 10000
+DEFAULT_BOOTSTRAP_SEED = 20261219
+DEFAULT_PERMUTATION_SEED = 20261224
+DEFAULT_CONFIDENCE_LEVEL = 0.95
+DEFAULT_SESOI_PRIMARY_OBJECTIVE = 0.08
+DEFAULT_EQUIVALENCE_MARGIN_PRIMARY = 0.05
+DEFAULT_SESOI_SECONDARY_RUBRIC = 5.0
+DEFAULT_EQUIVALENCE_MARGIN_SECONDARY = 3.0
+DEFAULT_BUDGET_DRIFT_THRESHOLD = 0.05
+
+DEFAULT_RATER_REGISTRY: Dict[str, str] = {
+    "human": "independent_human_rater",
+    "neon": "neon_six_role_panel",
+    "chatgpt": "chatgpt_independent_panel",
+}
+
+KNOWN_PRODUCTION_PROFILES: FrozenSet[str] = frozenset({"PLAN_A_PILOT_V1"})
+KNOWN_TEST_PROFILES: FrozenSet[str] = frozenset({"CUSTOM_PLAN_A_REGRESSION"})
+KNOWN_PROFILES: FrozenSet[str] = KNOWN_PRODUCTION_PROFILES | KNOWN_TEST_PROFILES
+
+STAGE1_INHERITED_FIELDS: Tuple[str, ...] = (
+    "profile_id",
+    "target_commit_sha",
+    "code_commit_sha",
+    "expected_task_ids",
+    "expected_replication_ids",
+    "expected_objective_groups",
+    "expected_blinded_groups",
+    "bootstrap_resamples",
+    "bootstrap_seed",
+    "permutation_iterations",
+    "permutation_seed",
+    "confidence_level",
+    "sesoi_primary_objective",
+    "equivalence_margin_primary",
+    "sesoi_secondary_rubric",
+    "equivalence_margin_secondary",
+    "budget_drift_threshold",
+    "rater_registry",
+)
+
+CLAUDE_POST_EXECUTION_STAGES: FrozenSet[str] = frozenset(
+    {"post_generation_leak_spot_check", "post_score_lock_discrepancy_audit"}
+)
+CLAUDE_VALID_STAGES: FrozenSet[str] = frozenset({"prereg_grader_audit"}) | CLAUDE_POST_EXECUTION_STAGES
+CLAUDE_MAX_ALLOWED_ROUNDS = 5
+
+
+def _default_policy_hash(tag: str) -> str:
+    return hashlib.sha256(f"six-role-tot-bench:policy:{tag}:v1".encode("utf-8")).hexdigest()
+
+
+def _is_valid_hex(value: Any, length: int) -> bool:
+    if not isinstance(value, str) or len(value) != length:
+        return False
+    return all(ch in "0123456789abcdef" for ch in value.lower())
+
+
+def _validate_rater_registry(registry: Any) -> Dict[str, str]:
+    if not isinstance(registry, Mapping):
+        raise PreUnblindLockError("rater_registry must be a mapping of {human, neon, chatgpt} -> panel_id.")
+    if set(registry.keys()) != REQUIRED_RATER_ROLES:
+        raise PreUnblindLockError(
+            f"rater_registry keys must be exactly {sorted(REQUIRED_RATER_ROLES)}, got {sorted(registry.keys())}."
+        )
+    normalized: Dict[str, str] = {}
+    seen_ids: set[str] = set()
+    for role in sorted(REQUIRED_RATER_ROLES):
+        pid = registry[role]
+        if not isinstance(pid, str) or not pid.strip():
+            raise PreUnblindLockError(f"rater_registry['{role}'] must be a non-empty string.")
+        if "claude" in pid.lower():
+            raise AuditOnlyContaminationError(
+                f"rater_registry['{role}'] cannot register Claude auditor '{pid}'."
+            )
+        if pid in seen_ids:
+            raise PreUnblindLockError(f"Duplicate panel_id '{pid}' in rater_registry.")
+        seen_ids.add(pid)
+        normalized[role] = pid
+    return normalized
 
 
 class ScoringAggregationError(ValueError):
@@ -628,18 +708,71 @@ def create_preregistration_lock(
     expected_replication_ids: Sequence[str] = DEFAULT_EXPECTED_REPLICATIONS,
     expected_objective_groups: Sequence[str] = DEFAULT_OBJECTIVE_GROUPS,
     expected_blinded_groups: Sequence[str] = DEFAULT_BLINDED_GROUPS,
-    bootstrap_resamples: int = 10000,
-    bootstrap_seed: int = 20261219,
+    bootstrap_resamples: int = DEFAULT_BOOTSTRAP_RESAMPLES,
+    bootstrap_seed: int = DEFAULT_BOOTSTRAP_SEED,
     permutation_iterations: int = DEFAULT_PERMUTATION_ITERATIONS,
-    permutation_seed: int = 20261224,
+    permutation_seed: int = DEFAULT_PERMUTATION_SEED,
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+    sesoi_primary_objective: float = DEFAULT_SESOI_PRIMARY_OBJECTIVE,
+    equivalence_margin_primary: float = DEFAULT_EQUIVALENCE_MARGIN_PRIMARY,
+    sesoi_secondary_rubric: float = DEFAULT_SESOI_SECONDARY_RUBRIC,
+    equivalence_margin_secondary: float = DEFAULT_EQUIVALENCE_MARGIN_SECONDARY,
+    budget_drift_threshold: float = DEFAULT_BUDGET_DRIFT_THRESHOLD,
+    rater_registry: Optional[Mapping[str, str]] = None,
+    code_commit_sha: Optional[str] = None,
+    private_index_commitment: Optional[str] = None,
+    analysis_plan_sha256: Optional[str] = None,
+    sampling_protocol_sha256: Optional[str] = None,
+    exclusion_policy_sha256: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Stage 1 lock (pre-execution): freezes statistical policy, profile, and public sealed manifest hash."""
-    if not isinstance(target_commit_sha, str) or len(target_commit_sha) != 40:
-        raise PreUnblindLockError("target_commit_sha must be a 40-char hex string.")
-    if not isinstance(public_sealed_manifest_sha256, str) or len(public_sealed_manifest_sha256) != 64:
+    """Stage 1 lock (pre-execution): immutably freezes ALL statistical, design, rater, and commitment constants."""
+    resolved_code_sha = target_commit_sha if code_commit_sha is None else code_commit_sha
+    if not _is_valid_hex(target_commit_sha, 40) or not _is_valid_hex(resolved_code_sha, 40):
+        raise PreUnblindLockError("target_commit_sha / code_commit_sha must be a 40-char hex string.")
+    if target_commit_sha != resolved_code_sha:
+        raise PreUnblindLockError("target_commit_sha and code_commit_sha must match.")
+    if not _is_valid_hex(public_sealed_manifest_sha256, 64):
         raise PreUnblindLockError("public_sealed_manifest_sha256 must be a 64-char hex string.")
+
+    resolved_private_idx = (
+        _default_policy_hash("private_index_commitment")
+        if private_index_commitment is None
+        else private_index_commitment
+    )
+    resolved_analysis_sha = (
+        _default_policy_hash("analysis_plan") if analysis_plan_sha256 is None else analysis_plan_sha256
+    )
+    resolved_sampling_sha = (
+        _default_policy_hash("sampling_protocol")
+        if sampling_protocol_sha256 is None
+        else sampling_protocol_sha256
+    )
+    resolved_exclusion_sha = (
+        _default_policy_hash("exclusion_policy")
+        if exclusion_policy_sha256 is None
+        else exclusion_policy_sha256
+    )
+    for fname, fval in (
+        ("private_index_commitment", resolved_private_idx),
+        ("analysis_plan_sha256", resolved_analysis_sha),
+        ("sampling_protocol_sha256", resolved_sampling_sha),
+        ("exclusion_policy_sha256", resolved_exclusion_sha),
+    ):
+        if not _is_valid_hex(fval, 64):
+            raise PreUnblindLockError(f"{fname} must be a 64-char hex string.")
+
+    if bootstrap_resamples < 100:
+        raise PreUnblindLockError("bootstrap_resamples must be >= 100.")
     if permutation_iterations < 1000:
         raise PreUnblindLockError("permutation_iterations must be >= 1000.")
+    if not (0.0 < confidence_level < 1.0):
+        raise PreUnblindLockError("confidence_level must be in (0, 1).")
+    if not math.isfinite(budget_drift_threshold) or budget_drift_threshold <= 0.0:
+        raise PreUnblindLockError("budget_drift_threshold must be finite and > 0.")
+
+    validated_registry = _validate_rater_registry(
+        DEFAULT_RATER_REGISTRY if rater_registry is None else rater_registry
+    )
 
     _validate_profile_constraints(
         profile_id=profile_id,
@@ -649,13 +782,36 @@ def create_preregistration_lock(
         expected_blinded_groups=expected_blinded_groups,
     )
 
+    if profile_id == "PLAN_A_PILOT_V1":
+        if permutation_iterations < DEFAULT_PERMUTATION_ITERATIONS:
+            raise PreUnblindLockError(
+                f"PLAN_A_PILOT_V1 requires permutation_iterations >= {DEFAULT_PERMUTATION_ITERATIONS}."
+            )
+        if not math.isclose(confidence_level, DEFAULT_CONFIDENCE_LEVEL, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires confidence_level == 0.95.")
+        if not math.isclose(budget_drift_threshold, DEFAULT_BUDGET_DRIFT_THRESHOLD, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires budget_drift_threshold == 0.05.")
+        if not math.isclose(sesoi_primary_objective, DEFAULT_SESOI_PRIMARY_OBJECTIVE, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires sesoi_primary_objective == 0.08.")
+        if not math.isclose(equivalence_margin_primary, DEFAULT_EQUIVALENCE_MARGIN_PRIMARY, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires equivalence_margin_primary == 0.05.")
+        if not math.isclose(sesoi_secondary_rubric, DEFAULT_SESOI_SECONDARY_RUBRIC, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires sesoi_secondary_rubric == 5.0.")
+        if not math.isclose(equivalence_margin_secondary, DEFAULT_EQUIVALENCE_MARGIN_SECONDARY, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires equivalence_margin_secondary == 3.0.")
+
     core = {
-        "schema_version": "1.0.0",
+        "schema_version": "2.0.0",
         "lock_stage": "preregistration_lock",
         "locked": True,
         "profile_id": profile_id,
+        "code_commit_sha": resolved_code_sha,
         "target_commit_sha": target_commit_sha,
         "public_sealed_manifest_sha256": public_sealed_manifest_sha256,
+        "private_index_commitment": resolved_private_idx,
+        "analysis_plan_sha256": resolved_analysis_sha,
+        "sampling_protocol_sha256": resolved_sampling_sha,
+        "exclusion_policy_sha256": resolved_exclusion_sha,
         "expected_task_ids": sorted({str(t) for t in expected_task_ids}),
         "expected_replication_ids": sorted({str(r) for r in expected_replication_ids}),
         "expected_objective_groups": sorted({str(g) for g in expected_objective_groups}),
@@ -664,6 +820,13 @@ def create_preregistration_lock(
         "bootstrap_seed": int(bootstrap_seed),
         "permutation_iterations": int(permutation_iterations),
         "permutation_seed": int(permutation_seed),
+        "confidence_level": float(confidence_level),
+        "sesoi_primary_objective": float(sesoi_primary_objective),
+        "equivalence_margin_primary": float(equivalence_margin_primary),
+        "sesoi_secondary_rubric": float(sesoi_secondary_rubric),
+        "equivalence_margin_secondary": float(equivalence_margin_secondary),
+        "budget_drift_threshold": float(budget_drift_threshold),
+        "rater_registry": validated_registry,
     }
     encoded = json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")
     out = dict(core)
@@ -671,7 +834,10 @@ def create_preregistration_lock(
     return out
 
 
-def verify_preregistration_lock(lock_payload: Optional[Mapping[str, Any]]) -> None:
+def verify_preregistration_lock(
+    lock_payload: Optional[Mapping[str, Any]],
+    require_production_profile: bool = False,
+) -> None:
     if not isinstance(lock_payload, Mapping):
         raise PreUnblindLockError("preregistration_lock is missing or invalid.")
     required = (
@@ -679,8 +845,13 @@ def verify_preregistration_lock(lock_payload: Optional[Mapping[str, Any]]) -> No
         "lock_stage",
         "locked",
         "profile_id",
+        "code_commit_sha",
         "target_commit_sha",
         "public_sealed_manifest_sha256",
+        "private_index_commitment",
+        "analysis_plan_sha256",
+        "sampling_protocol_sha256",
+        "exclusion_policy_sha256",
         "expected_task_ids",
         "expected_replication_ids",
         "expected_objective_groups",
@@ -689,6 +860,13 @@ def verify_preregistration_lock(lock_payload: Optional[Mapping[str, Any]]) -> No
         "bootstrap_seed",
         "permutation_iterations",
         "permutation_seed",
+        "confidence_level",
+        "sesoi_primary_objective",
+        "equivalence_margin_primary",
+        "sesoi_secondary_rubric",
+        "equivalence_margin_secondary",
+        "budget_drift_threshold",
+        "rater_registry",
         "preregistration_lock_sha256",
     )
     for field in required:
@@ -696,6 +874,51 @@ def verify_preregistration_lock(lock_payload: Optional[Mapping[str, Any]]) -> No
             raise PreUnblindLockError(f"preregistration_lock missing required field '{field}'.")
     if lock_payload["locked"] is not True or lock_payload["lock_stage"] != "preregistration_lock":
         raise PreUnblindLockError("preregistration_lock is not properly locked.")
+
+    profile_id = str(lock_payload["profile_id"])
+    allowed_profiles = KNOWN_PRODUCTION_PROFILES if require_production_profile else KNOWN_PROFILES
+    if profile_id not in allowed_profiles:
+        raise PreUnblindLockError(
+            f"Unknown or non-permitted profile_id in preregistration_lock: {profile_id!r}."
+        )
+
+    if not _is_valid_hex(lock_payload["code_commit_sha"], 40) or lock_payload["code_commit_sha"] != lock_payload["target_commit_sha"]:
+        raise PreUnblindLockError("preregistration_lock code_commit_sha / target_commit_sha invalid or mismatched.")
+    for hfield in (
+        "public_sealed_manifest_sha256",
+        "private_index_commitment",
+        "analysis_plan_sha256",
+        "sampling_protocol_sha256",
+        "exclusion_policy_sha256",
+    ):
+        if not _is_valid_hex(lock_payload[hfield], 64):
+            raise PreUnblindLockError(f"preregistration_lock '{hfield}' must be a 64-char hex string.")
+
+    _validate_rater_registry(lock_payload["rater_registry"])
+    _validate_profile_constraints(
+        profile_id=profile_id,
+        expected_task_ids=lock_payload["expected_task_ids"],
+        expected_replication_ids=lock_payload["expected_replication_ids"],
+        expected_objective_groups=lock_payload["expected_objective_groups"],
+        expected_blinded_groups=lock_payload["expected_blinded_groups"],
+    )
+
+    if profile_id == "PLAN_A_PILOT_V1":
+        if int(lock_payload["permutation_iterations"]) < DEFAULT_PERMUTATION_ITERATIONS:
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires permutation_iterations >= 10000.")
+        if not math.isclose(float(lock_payload["confidence_level"]), DEFAULT_CONFIDENCE_LEVEL, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires confidence_level == 0.95.")
+        if not math.isclose(float(lock_payload["budget_drift_threshold"]), DEFAULT_BUDGET_DRIFT_THRESHOLD, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires budget_drift_threshold == 0.05.")
+        if not math.isclose(float(lock_payload["sesoi_primary_objective"]), DEFAULT_SESOI_PRIMARY_OBJECTIVE, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires sesoi_primary_objective == 0.08.")
+        if not math.isclose(float(lock_payload["equivalence_margin_primary"]), DEFAULT_EQUIVALENCE_MARGIN_PRIMARY, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires equivalence_margin_primary == 0.05.")
+        if not math.isclose(float(lock_payload["sesoi_secondary_rubric"]), DEFAULT_SESOI_SECONDARY_RUBRIC, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires sesoi_secondary_rubric == 5.0.")
+        if not math.isclose(float(lock_payload["equivalence_margin_secondary"]), DEFAULT_EQUIVALENCE_MARGIN_SECONDARY, rel_tol=0.0, abs_tol=1e-12):
+            raise PreUnblindLockError("PLAN_A_PILOT_V1 requires equivalence_margin_secondary == 3.0.")
+
     core = {k: lock_payload[k] for k in required if k != "preregistration_lock_sha256"}
     computed = hashlib.sha256(
         json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -711,6 +934,8 @@ def _validate_profile_constraints(
     expected_objective_groups: Sequence[str],
     expected_blinded_groups: Sequence[str],
 ) -> None:
+    if profile_id not in KNOWN_PROFILES:
+        raise PreUnblindLockError(f"Unknown profile_id: {profile_id!r}.")
     if not expected_task_ids or not expected_replication_ids:
         raise PreUnblindLockError("expected_task_ids and expected_replication_ids must be non-empty.")
     if not expected_objective_groups or not expected_blinded_groups:
@@ -813,74 +1038,91 @@ def verify_pre_unblind_lock(
     lock_payload: Optional[Mapping[str, Any]],
     expected_commit_sha: Optional[str] = None,
     preregistration_lock: Optional[Mapping[str, Any]] = None,
+    require_preregistration_lock: bool = False,
+    require_production_profile: bool = False,
 ) -> None:
     if not isinstance(lock_payload, Mapping):
         raise PreUnblindLockError("Pre-unblind lock is required before unblinding.")
-    required = (
+    if require_preregistration_lock and preregistration_lock is None:
+        raise PreUnblindLockError("Stage 1 preregistration_lock entity is mandatory.")
+
+    base_required = (
         "schema_version",
         "lock_stage",
         "locked",
-        "profile_id",
         "preregistration_lock_sha256",
-        "target_commit_sha",
-        "expected_task_ids",
-        "expected_replication_ids",
-        "expected_objective_groups",
-        "expected_blinded_groups",
-        "bootstrap_resamples",
-        "bootstrap_seed",
-        "permutation_iterations",
-        "permutation_seed",
-        "confidence_level",
-        "sesoi_primary_objective",
-        "equivalence_margin_primary",
-        "sesoi_secondary_rubric",
-        "equivalence_margin_secondary",
         "excluded_task_ids",
         "excluded_units",
         "exclusion_flags",
         "lock_sha256",
     )
-    for field_name in required:
+    for field_name in base_required:
         if field_name not in lock_payload or lock_payload[field_name] is None:
             raise PreUnblindLockError(f"Pre-unblind lock missing required field '{field_name}'.")
     if lock_payload["locked"] is not True or lock_payload["lock_stage"] != "pre_unblind_lock":
         raise PreUnblindLockError("Pre-unblind lock is not properly locked.")
 
-    _validate_profile_constraints(
-        profile_id=str(lock_payload["profile_id"]),
-        expected_task_ids=lock_payload["expected_task_ids"],
-        expected_replication_ids=lock_payload["expected_replication_ids"],
-        expected_objective_groups=lock_payload["expected_objective_groups"],
-        expected_blinded_groups=lock_payload["expected_blinded_groups"],
-    )
+    if "profile_id" in lock_payload and lock_payload["profile_id"] is not None:
+        if str(lock_payload["profile_id"]) not in KNOWN_PROFILES:
+            raise PreUnblindLockError(f"Unknown profile_id in pre_unblind_lock: {lock_payload['profile_id']!r}.")
+        if (
+            "expected_task_ids" in lock_payload
+            and "expected_replication_ids" in lock_payload
+            and "expected_objective_groups" in lock_payload
+            and "expected_blinded_groups" in lock_payload
+        ):
+            _validate_profile_constraints(
+                profile_id=str(lock_payload["profile_id"]),
+                expected_task_ids=lock_payload["expected_task_ids"],
+                expected_replication_ids=lock_payload["expected_replication_ids"],
+                expected_objective_groups=lock_payload["expected_objective_groups"],
+                expected_blinded_groups=lock_payload["expected_blinded_groups"],
+            )
 
-    if expected_commit_sha is not None and lock_payload["target_commit_sha"] != expected_commit_sha:
-        raise PreUnblindLockError(
-            f"Pre-unblind lock commit SHA mismatch: {lock_payload['target_commit_sha']} vs {expected_commit_sha}."
-        )
-    core = {k: lock_payload[k] for k in required if k != "lock_sha256"}
+    if expected_commit_sha is not None and "target_commit_sha" in lock_payload:
+        if lock_payload["target_commit_sha"] != expected_commit_sha:
+            raise PreUnblindLockError(
+                f"Pre-unblind lock commit SHA mismatch: {lock_payload['target_commit_sha']} vs {expected_commit_sha}."
+            )
+
+    core = {k: v for k, v in lock_payload.items() if k != "lock_sha256"}
     computed = hashlib.sha256(
         json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()
     if computed != lock_payload["lock_sha256"]:
         raise PreUnblindLockError("Pre-unblind lock SHA-256 integrity verification failed.")
 
-    # C1-A: Two-stage lock consistency verification
+    # C1-A & C6-B02: Two-stage lock consistency verification (Stage 2 CANNOT override ANY Stage 1 constant)
     if preregistration_lock is not None:
-        verify_preregistration_lock(preregistration_lock)
+        verify_preregistration_lock(
+            preregistration_lock,
+            require_production_profile=require_production_profile,
+        )
         if lock_payload["preregistration_lock_sha256"] != preregistration_lock["preregistration_lock_sha256"]:
             raise PreUnblindLockError(
                 "Two-stage lock mismatch: pre_unblind_lock.preregistration_lock_sha256 does not match preregistration_lock."
             )
-        if lock_payload["profile_id"] != preregistration_lock["profile_id"]:
+        if expected_commit_sha is not None and preregistration_lock["target_commit_sha"] != expected_commit_sha:
             raise PreUnblindLockError(
-                f"Two-stage lock profile mismatch: {lock_payload['profile_id']} vs {preregistration_lock['profile_id']}."
+                f"Stage 1 lock commit SHA mismatch: {preregistration_lock['target_commit_sha']} vs {expected_commit_sha}."
             )
-        if lock_payload["expected_objective_groups"] != preregistration_lock["expected_objective_groups"]:
-            raise PreUnblindLockError("Two-stage lock expected_objective_groups mismatch.")
-        if lock_payload["expected_blinded_groups"] != preregistration_lock["expected_blinded_groups"]:
-            raise PreUnblindLockError("Two-stage lock expected_blinded_groups mismatch.")
+        for field in STAGE1_INHERITED_FIELDS:
+            if field in lock_payload and lock_payload[field] is not None:
+                s2_val = lock_payload[field]
+                s1_val = preregistration_lock[field]
+                if isinstance(s1_val, float):
+                    if not isinstance(s2_val, (int, float)) or isinstance(s2_val, bool) or not math.isclose(
+                        float(s2_val), s1_val, rel_tol=0.0, abs_tol=1e-12
+                    ):
+                        raise PreUnblindLockError(
+                            f"Stage 2 cannot override Stage 1 statistical constant '{field}': "
+                            f"stage2={s2_val!r} != stage1={s1_val!r}."
+                        )
+                elif s2_val != s1_val:
+                    raise PreUnblindLockError(
+                        f"Stage 2 cannot override Stage 1 constant '{field}': "
+                        f"stage2={s2_val!r} != stage1={s1_val!r}."
+                    )
 
 
 def verify_blind_key_seal(blind_key_map: Mapping[str, Any]) -> None:
@@ -1010,10 +1252,12 @@ def unblind_results(
     if set(mapping.keys()) != set(blind_candidates.keys()):
         raise BlindKeyIntegrityError("Candidate keys in blind map do not match blind aggregate.")
 
-    locked_blinded = set(pre_unblind_lock["expected_blinded_groups"])
-    if set(mapping.values()) != locked_blinded:
+    locked_blinded = set(
+        (preregistration_lock or pre_unblind_lock)["expected_blinded_groups"]
+    )
+    if len(mapping) != len(locked_blinded) or set(mapping.values()) != locked_blinded:
         raise PreregisteredUnitSetMismatchError(
-            f"Blinded key map groups {sorted(mapping.values())} do not match locked expected_blinded_groups {sorted(locked_blinded)}."
+            f"Blinded key map groups {sorted(mapping.values())} must be a bijection onto locked expected_blinded_groups {sorted(locked_blinded)}."
         )
 
     guesses_by_rater = blind_aggregate.get("group_guesses_by_rater")
@@ -1358,6 +1602,193 @@ def _task_cluster_bootstrap_stats(
     return out
 
 
+def cross_verify_budget_and_scoring(
+    budget_audit_report: Mapping[str, Any],
+    unblinded_units: Sequence[Mapping[str, Any]],
+    preregistration_lock: Mapping[str, Any],
+    execution_records: Optional[Sequence[Mapping[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """C6-B01: Enforce 100% 420-key and exact resource value match across Stage 1 lock, budget, execution, and scoring."""
+    verify_preregistration_lock(preregistration_lock)
+    exp_tasks = list(preregistration_lock["expected_task_ids"])
+    exp_reps = list(preregistration_lock["expected_replication_ids"])
+    exp_groups = list(preregistration_lock["expected_objective_groups"])
+    expected_keys = {
+        (str(t), str(r), str(g))
+        for t in exp_tasks
+        for r in exp_reps
+        for g in exp_groups
+    }
+
+    budget_units = budget_audit_report.get("units")
+    if not isinstance(budget_units, Sequence):
+        raise ScoringAggregationError("budget_audit_report missing 'units' sequence.")
+
+    budget_map: Dict[Tuple[str, str, str], Mapping[str, Any]] = {}
+    for b_unit in budget_units:
+        tid = str(b_unit.get("task_id", ""))
+        rid = str(b_unit.get("replication_id", ""))
+        acc = b_unit.get("accounting")
+        if not isinstance(acc, Mapping):
+            raise ScoringAggregationError(f"Budget unit ({tid}, {rid}) missing 'accounting' mapping.")
+        for gid, gacc in acc.items():
+            key = (tid, rid, str(gid))
+            if key in budget_map:
+                raise DuplicateUnitError(f"Duplicate key in budget_audit_report: {key}.")
+            budget_map[key] = gacc
+
+    scoring_map: Dict[Tuple[str, str, str], Mapping[str, Any]] = {}
+    for s_unit in unblinded_units:
+        tid = str(s_unit.get("task_id", ""))
+        rid = str(s_unit.get("replication_id", ""))
+        groups = s_unit.get("groups")
+        if not isinstance(groups, Mapping):
+            raise ScoringAggregationError(f"Scoring unit ({tid}, {rid}) missing 'groups' mapping.")
+        for gid, gdata in groups.items():
+            key = (tid, rid, str(gid))
+            if key in scoring_map:
+                raise DuplicateUnitError(f"Duplicate key in unblinded_units: {key}.")
+            scoring_map[key] = gdata
+
+    if set(budget_map.keys()) != expected_keys:
+        raise PreregisteredUnitSetMismatchError(
+            f"Budget log 420-key set mismatch against Stage 1 lock: "
+            f"missing={len(expected_keys - set(budget_map.keys()))}, "
+            f"unexpected={len(set(budget_map.keys()) - expected_keys)}."
+        )
+    if set(scoring_map.keys()) != expected_keys:
+        raise PreregisteredUnitSetMismatchError(
+            f"Scoring log 420-key set mismatch against Stage 1 lock: "
+            f"missing={len(expected_keys - set(scoring_map.keys()))}, "
+            f"unexpected={len(set(scoring_map.keys()) - expected_keys)}."
+        )
+
+    if execution_records is not None:
+        exec_keys: set[Tuple[str, str, str]] = set()
+        for e_rec in execution_records:
+            if "groups" in e_rec and isinstance(e_rec["groups"], Mapping):
+                tid = str(e_rec.get("task_id", ""))
+                rid = str(e_rec.get("replication_id", ""))
+                for gid in e_rec["groups"].keys():
+                    exec_keys.add((tid, rid, str(gid)))
+            else:
+                exec_keys.add(
+                    (str(e_rec.get("task_id", "")), str(e_rec.get("replication_id", "")), str(e_rec.get("group_id", "")))
+                )
+        if exec_keys != expected_keys:
+            raise PreregisteredUnitSetMismatchError(
+                f"Execution log 420-key set mismatch against Stage 1 lock: "
+                f"missing={len(expected_keys - exec_keys)}, unexpected={len(exec_keys - expected_keys)}."
+            )
+
+    for key in sorted(expected_keys):
+        b_rec = budget_map[key]
+        s_rec = scoring_map[key]
+        ctx = f"{key[0]}.{key[1]}.{key[2]}"
+        if b_rec.get("total_billed_tokens") is None:
+            raise MissingScoreError(
+                f"Budget record {ctx} has total_billed_tokens=None; formal OPT/token Pareto rejected."
+            )
+        for int_field in ("output_tokens", "total_billed_tokens"):
+            if b_rec.get(int_field) != s_rec.get(int_field):
+                raise ScoreIntegrityError(
+                    f"Resource mismatch between budget and scoring at {ctx} for '{int_field}': "
+                    f"budget={b_rec.get(int_field)!r} vs scoring={s_rec.get(int_field)!r}."
+                )
+        for flt_field in ("estimated_cost_usd", "elapsed_sec"):
+            b_val = _require_finite_range(b_rec.get(flt_field), f"budget.{ctx}.{flt_field}", min_val=0.0)
+            s_val = _require_finite_range(s_rec.get(flt_field), f"scoring.{ctx}.{flt_field}", min_val=0.0)
+            if not math.isclose(b_val, s_val, rel_tol=0.0, abs_tol=1e-12):
+                raise ScoreIntegrityError(
+                    f"Resource mismatch between budget and scoring at {ctx} for '{flt_field}': "
+                    f"budget={b_val!r} vs scoring={s_val!r}."
+                )
+
+    return {
+        "passed": True,
+        "verified_keys": len(expected_keys),
+        "execution_log_checked": execution_records is not None,
+    }
+
+
+def validate_claude_spot_audit_logs(
+    audit_logs: Sequence[Mapping[str, Any]],
+    raise_on_error: bool = False,
+) -> Dict[str, Any]:
+    """C6-B03: Validate Claude spot-check audit logs (unique rounds, max 5 rounds, post-exec modifications_allowed=False)."""
+    violations: List[str] = []
+    if not isinstance(audit_logs, Sequence):
+        violations.append("audit_logs must be a sequence.")
+        if raise_on_error:
+            raise AuditOnlyContaminationError("; ".join(violations))
+        return {"passed": False, "log_count": 0, "violations": violations}
+
+    if len(audit_logs) > CLAUDE_MAX_ALLOWED_ROUNDS:
+        violations.append(
+            f"Claude spot-check total rounds ({len(audit_logs)}) exceeds max_allowed_rounds ({CLAUDE_MAX_ALLOWED_ROUNDS})."
+        )
+
+    seen_rounds: set[int] = set()
+    for idx, log in enumerate(audit_logs):
+        ctx = f"claude_audit_log[{idx}]"
+        if not isinstance(log, Mapping):
+            violations.append(f"{ctx} must be a mapping.")
+            continue
+        if log.get("schema_version") != "1.0.0":
+            violations.append(f"{ctx}: schema_version must be '1.0.0'.")
+        if log.get("record_mode") != "audit_only":
+            violations.append(f"{ctx}: record_mode must be 'audit_only'.")
+        auditor_id = log.get("auditor_id")
+        if not isinstance(auditor_id, str) or not auditor_id.startswith("claude"):
+            violations.append(f"{ctx}: auditor_id must start with 'claude', got {auditor_id!r}.")
+        max_rounds = log.get("max_allowed_rounds")
+        if max_rounds != CLAUDE_MAX_ALLOWED_ROUNDS:
+            violations.append(f"{ctx}: max_allowed_rounds must be {CLAUDE_MAX_ALLOWED_ROUNDS}, got {max_rounds!r}.")
+        audit_round = log.get("audit_round")
+        if isinstance(audit_round, bool) or not isinstance(audit_round, int) or not (1 <= audit_round <= CLAUDE_MAX_ALLOWED_ROUNDS):
+            violations.append(f"{ctx}: audit_round must be integer in [1, {CLAUDE_MAX_ALLOWED_ROUNDS}], got {audit_round!r}.")
+        elif audit_round in seen_rounds:
+            violations.append(f"{ctx}: duplicate audit_round={audit_round} across Claude audit logs.")
+        else:
+            seen_rounds.add(audit_round)
+
+        stage = log.get("audit_stage")
+        if stage not in CLAUDE_VALID_STAGES:
+            violations.append(f"{ctx}: invalid audit_stage={stage!r}.")
+        if not _is_valid_hex(log.get("target_commit_sha"), 40):
+            violations.append(f"{ctx}: invalid 40-char target_commit_sha.")
+        if log.get("intervention_boundary_respected") is not True:
+            violations.append(f"{ctx}: intervention_boundary_respected must be True.")
+        if log.get("winner_override_forbidden") is not True:
+            violations.append(f"{ctx}: winner_override_forbidden must be True.")
+
+        findings = log.get("findings")
+        if not isinstance(findings, list):
+            violations.append(f"{ctx}: findings must be a list.")
+            continue
+        for f_idx, finding in enumerate(findings):
+            if not isinstance(finding, Mapping):
+                violations.append(f"{ctx}.findings[{f_idx}] must be a mapping.")
+                continue
+            mod_allowed = finding.get("modifications_allowed")
+            if not isinstance(mod_allowed, bool):
+                violations.append(f"{ctx}.findings[{f_idx}]: modifications_allowed must be bool.")
+            elif stage in CLAUDE_POST_EXECUTION_STAGES and mod_allowed is True:
+                violations.append(
+                    f"{ctx}.findings[{f_idx}]: modifications_allowed=True is forbidden during post-execution stage '{stage}'."
+                )
+
+    report = {
+        "passed": len(violations) == 0,
+        "log_count": len(audit_logs),
+        "seen_rounds": sorted(seen_rounds),
+        "violations": violations,
+    }
+    if raise_on_error and violations:
+        raise AuditOnlyContaminationError("; ".join(violations))
+    return report
+
+
 def compute_suite_statistics(
     unblinded_units: Sequence[Mapping[str, Any]],
     pre_unblind_lock: Mapping[str, Any],
@@ -1365,18 +1796,41 @@ def compute_suite_statistics(
     expected_objective_groups: Optional[Sequence[str]] = None,
     expected_blinded_groups: Optional[Sequence[str]] = None,
     expected_groups: Optional[Sequence[str]] = None,
+    budget_audit_report: Optional[Mapping[str, Any]] = None,
+    execution_records: Optional[Sequence[Mapping[str, Any]]] = None,
+    require_production_profile: bool = False,
+    ignore_exclusions: bool = False,
 ) -> Dict[str, Any]:
     """Compute Plan A 2-tier statistics, task-equal ROI/OPT, 2D unrounded Pareto frontiers, and permutation test."""
-    verify_pre_unblind_lock(pre_unblind_lock, preregistration_lock=preregistration_lock)
+    verify_pre_unblind_lock(
+        pre_unblind_lock,
+        preregistration_lock=preregistration_lock,
+        require_preregistration_lock=True,
+        require_production_profile=require_production_profile,
+    )
+    if preregistration_lock is None:
+        raise PreUnblindLockError("Stage 1 preregistration_lock entity is mandatory.")
     if not unblinded_units:
         raise MissingScoreError("No unblinded units provided for suite statistics.")
 
+    # C6-B01: Cross-verify budget & execution logs against Stage 1 lock and scoring units if provided
+    if budget_audit_report is not None:
+        cross_verify_budget_and_scoring(
+            budget_audit_report=budget_audit_report,
+            unblinded_units=unblinded_units,
+            preregistration_lock=preregistration_lock,
+            execution_records=execution_records,
+        )
+
+    # C6-B02: Inherit ALL design, rater, and statistical constants strictly from Stage 1 preregistration_lock
     lock_sha = str(pre_unblind_lock["lock_sha256"])
-    lock_commit = str(pre_unblind_lock["target_commit_sha"])
-    exp_tasks = list(pre_unblind_lock["expected_task_ids"])
-    exp_reps = list(pre_unblind_lock["expected_replication_ids"])
-    locked_obj_groups = list(pre_unblind_lock["expected_objective_groups"])
-    locked_blind_groups = list(pre_unblind_lock["expected_blinded_groups"])
+    lock_commit = str(preregistration_lock["target_commit_sha"])
+    exp_tasks = list(preregistration_lock["expected_task_ids"])
+    exp_reps = list(preregistration_lock["expected_replication_ids"])
+    locked_obj_groups = list(preregistration_lock["expected_objective_groups"])
+    locked_blind_groups = list(preregistration_lock["expected_blinded_groups"])
+    rater_registry = _validate_rater_registry(preregistration_lock["rater_registry"])
+    expected_rater_ids = set(rater_registry.values())
 
     # FIX-01: Forbid caller override of locked group sets
     if expected_groups is not None and set(expected_groups) != set(locked_obj_groups):
@@ -1396,7 +1850,7 @@ def compute_suite_statistics(
     raw_total_cost_all_submitted: Dict[str, float] = {g: 0.0 for g in locked_obj_groups}
     total_pre_exclusion_eval_records = 0
 
-    # C5-FIX-02 & C5-FIX-03: Strict pre-exclusion validation across ALL submitted records (420 objective, 720 eval)
+    # C5-FIX-02, C5-FIX-03 & C6-B03: Strict pre-exclusion validation across ALL submitted records (420 objective, 720 eval)
     for idx, unit in enumerate(unblinded_units):
         unit_lock_sha = unit.get("pre_unblind_lock_sha256")
         unit_commit_sha = unit.get("target_commit_sha")
@@ -1414,23 +1868,73 @@ def compute_suite_statistics(
             raise DuplicateUnitError(f"Duplicate unit detected in suite: ({task_id}, {rep_id}).")
         seen_units.add(unit_key)
 
-        # C5-FIX-02: Verify blinding_integrity_guess_audit exists on EVERY unit (720 total for pilot)
+        # C5-FIX-02 & C6-B03: Verify blinding_integrity_guess_audit, raw_packet_guesses (720), rater IDs, and bijection
         g_audit_unit = unit.get("blinding_integrity_guess_audit")
         if not isinstance(g_audit_unit, Mapping) or not isinstance(g_audit_unit.get("by_rater"), Mapping):
             raise MissingGroupGuessError(
                 f"Unit ({task_id}, {rep_id}) missing blinding_integrity_guess_audit."
             )
         by_rater_g = g_audit_unit["by_rater"]
-        if len(by_rater_g) != 3:
+        raw_guesses = g_audit_unit.get("raw_packet_guesses")
+        true_map = g_audit_unit.get("true_candidate_to_group")
+
+        if not isinstance(raw_guesses, Mapping):
             raise MissingGroupGuessError(
-                f"Unit ({task_id}, {rep_id}) must have 3 raters in blinding_integrity_guess_audit, got {len(by_rater_g)}."
+                f"Unit ({task_id}, {rep_id}) missing raw_packet_guesses."
             )
-        for rid, rstat in by_rater_g.items():
+        if not isinstance(true_map, Mapping):
+            raise BlindKeyIntegrityError(
+                f"Unit ({task_id}, {rep_id}) missing true_candidate_to_group."
+            )
+        # Bijection check: 4 distinct candidates <-> 4 distinct blinded groups (G2..G5)
+        if len(true_map) != len(blind_group_set) or set(true_map.values()) != blind_group_set:
+            raise BlindKeyIntegrityError(
+                f"Unit ({task_id}, {rep_id}) true_candidate_to_group is not a bijection onto {sorted(blind_group_set)}: {dict(true_map)!r}."
+            )
+
+        for rid_check in list(by_rater_g.keys()) + list(raw_guesses.keys()):
+            if "claude" in str(rid_check).lower():
+                raise AuditOnlyContaminationError(
+                    f"Claude auditor '{rid_check}' contaminated blinding_integrity_guess_audit in ({task_id}, {rep_id})."
+                )
+        if set(by_rater_g.keys()) != expected_rater_ids:
+            raise MissingRequiredRaterError(
+                f"Unit ({task_id}, {rep_id}) by_rater IDs {sorted(by_rater_g.keys())} != "
+                f"Stage 1 rater_registry {sorted(expected_rater_ids)}."
+            )
+        if set(raw_guesses.keys()) != expected_rater_ids:
+            raise MissingGroupGuessError(
+                f"Unit ({task_id}, {rep_id}) raw_packet_guesses rater IDs {sorted(raw_guesses.keys())} != "
+                f"Stage 1 rater_registry {sorted(expected_rater_ids)}."
+            )
+
+        expected_cands = set(true_map.keys())
+        for rid in sorted(expected_rater_ids):
+            rstat = by_rater_g[rid]
+            r_raw = raw_guesses[rid]
+            if not isinstance(r_raw, Mapping) or set(r_raw.keys()) != expected_cands:
+                raise MissingGroupGuessError(
+                    f"Unit ({task_id}, {rep_id}) raw_packet_guesses['{rid}'] missing candidates."
+                )
+            recomputed_correct = 0
+            for cand_id in expected_cands:
+                g_val = r_raw[cand_id]
+                if g_val not in blind_group_set:
+                    raise MissingGroupGuessError(
+                        f"Unit ({task_id}, {rep_id}) invalid raw guess '{g_val}' from '{rid}' for '{cand_id}'."
+                    )
+                if g_val == true_map[cand_id]:
+                    recomputed_correct += 1
             if int(rstat.get("total", 0)) != len(blind_group_set):
                 raise MissingGroupGuessError(
                     f"Unit ({task_id}, {rep_id}) rater '{rid}' guess count {rstat.get('total')} != {len(blind_group_set)}."
                 )
-            total_pre_exclusion_eval_records += int(rstat["total"])
+            if int(rstat.get("correct", -1)) != recomputed_correct:
+                raise ScoreIntegrityError(
+                    f"Unit ({task_id}, {rep_id}) rater '{rid}' guess correct count mismatch: "
+                    f"reported={rstat.get('correct')} vs recomputed={recomputed_correct}."
+                )
+            total_pre_exclusion_eval_records += len(expected_cands)
 
         groups = unit.get("groups")
         if not isinstance(groups, Mapping) or set(groups.keys()) != obj_group_set:
@@ -1446,13 +1950,54 @@ def compute_suite_statistics(
             raw_total_cost_all_submitted[gid] += res["estimated_cost_usd"]
 
             if gid in blind_group_set:
-                _require_finite_range(gdata.get("secondary_consensus_total"), f"{ctx}.secondary_consensus_total", 0.0, 100.0)
-                if not isinstance(gdata.get("secondary_by_rater"), Mapping) or len(gdata["secondary_by_rater"]) != 3:
-                    raise MissingScoreError(f"Blinded group {ctx} must have 3-rater secondary_by_rater.")
-                if not isinstance(gdata.get("axis_consensus"), Mapping) or set(gdata["axis_consensus"].keys()) != set(RUBRIC_AXES):
+                sec_total = _require_finite_range(
+                    gdata.get("secondary_consensus_total"), f"{ctx}.secondary_consensus_total", 0.0, 100.0
+                )
+                sec_by_rater = gdata.get("secondary_by_rater")
+                if not isinstance(sec_by_rater, Mapping):
+                    raise MissingScoreError(f"Blinded group {ctx} missing secondary_by_rater.")
+                for rid_k in sec_by_rater.keys():
+                    if "claude" in str(rid_k).lower():
+                        raise AuditOnlyContaminationError(
+                            f"Claude auditor '{rid_k}' contaminated secondary_by_rater in {ctx}."
+                        )
+                if set(sec_by_rater.keys()) != expected_rater_ids:
+                    raise MissingRequiredRaterError(
+                        f"Blinded group {ctx} secondary_by_rater IDs {sorted(sec_by_rater.keys())} != "
+                        f"Stage 1 rater_registry {sorted(expected_rater_ids)}."
+                    )
+                rater_vals = [
+                    _require_finite_range(sec_by_rater[rid], f"{ctx}.secondary_by_rater.{rid}", 0.0, 100.0)
+                    for rid in sorted(expected_rater_ids)
+                ]
+                recomputed_mean_total = sum(rater_vals) / float(len(rater_vals))
+                if not math.isclose(recomputed_mean_total, sec_total, rel_tol=0.0, abs_tol=1e-2):
+                    raise ScoreIntegrityError(
+                        f"Blinded group {ctx} secondary_consensus_total ({sec_total}) != "
+                        f"recomputed mean of secondary_by_rater ({recomputed_mean_total})."
+                    )
+
+                axis_cons = gdata.get("axis_consensus")
+                if not isinstance(axis_cons, Mapping) or set(axis_cons.keys()) != set(RUBRIC_AXES):
                     raise MissingScoreError(f"Blinded group {ctx} must have all 5 axes in axis_consensus.")
-                if not gdata.get("source_candidate_id") or gdata.get("blinded_subjective_evaluated") is not True:
+                axis_sum = 0.0
+                for ax in RUBRIC_AXES:
+                    axis_sum += _require_finite_range(
+                        axis_cons[ax], f"{ctx}.axis_consensus.{ax}", AXIS_MIN, AXIS_MAX
+                    )
+                if not math.isclose(axis_sum, sec_total, rel_tol=0.0, abs_tol=1e-2):
+                    raise ScoreIntegrityError(
+                        f"Blinded group {ctx} sum(axis_consensus) ({axis_sum}) != "
+                        f"secondary_consensus_total ({sec_total})."
+                    )
+
+                src_cand = gdata.get("source_candidate_id")
+                if not src_cand or gdata.get("blinded_subjective_evaluated") is not True:
                     raise ScoringAggregationError(f"Blinded group {ctx} missing blinding metadata.")
+                if true_map.get(src_cand) != gid:
+                    raise BlindKeyIntegrityError(
+                        f"Blinded group {ctx} source_candidate_id '{src_cand}' maps to '{true_map.get(src_cand)}' != '{gid}'."
+                    )
                 actual_blind_triples.add((task_id, rep_id, str(gid)))
             elif gid in unblinded_only_set:
                 # C5-FIX-02: Strict 5-field check for unblinded baselines (G0_direct, G0_cot, G1)
@@ -1482,19 +2027,22 @@ def compute_suite_statistics(
             f"unexpected={len(actual_blind_triples - expected_blind_triples)}."
         )
 
-    # Apply pre_unblind_lock exclusions
-    excluded_task_set = set(pre_unblind_lock.get("excluded_task_ids") or [])
-    excluded_unit_set = set(pre_unblind_lock.get("excluded_units") or [])
-    for flag_key, flag_val in (pre_unblind_lock.get("exclusion_flags") or {}).items():
-        is_excluded = (
-            flag_val is True
-            or (isinstance(flag_val, Mapping) and flag_val.get("exclude") is True)
-        )
-        if is_excluded:
-            if "::" in str(flag_key):
-                excluded_unit_set.add(str(flag_key))
-            else:
-                excluded_task_set.add(str(flag_key))
+    # Apply pre_unblind_lock exclusions (unless computing all-attempts primary series)
+    excluded_task_set: set[str] = set()
+    excluded_unit_set: set[str] = set()
+    if not ignore_exclusions:
+        excluded_task_set = set(pre_unblind_lock.get("excluded_task_ids") or [])
+        excluded_unit_set = set(pre_unblind_lock.get("excluded_units") or [])
+        for flag_key, flag_val in (pre_unblind_lock.get("exclusion_flags") or {}).items():
+            is_excluded = (
+                flag_val is True
+                or (isinstance(flag_val, Mapping) and flag_val.get("exclude") is True)
+            )
+            if is_excluded:
+                if "::" in str(flag_key):
+                    excluded_unit_set.add(str(flag_key))
+                else:
+                    excluded_task_set.add(str(flag_key))
 
     included_units: List[Mapping[str, Any]] = []
     actually_excluded_units: List[str] = []
@@ -1555,13 +2103,13 @@ def compute_suite_statistics(
 
     sorted_tasks = sorted(by_task_primary.keys())
     k_tasks = float(len(sorted_tasks))
-    resamples = int(pre_unblind_lock["bootstrap_resamples"])
-    base_seed = int(pre_unblind_lock["bootstrap_seed"])
-    perm_iters = int(pre_unblind_lock["permutation_iterations"])
-    perm_seed = int(pre_unblind_lock["permutation_seed"])
-    conf = float(pre_unblind_lock["confidence_level"])
-    eq_prim = float(pre_unblind_lock["equivalence_margin_primary"])
-    eq_sec = float(pre_unblind_lock["equivalence_margin_secondary"])
+    resamples = int(preregistration_lock["bootstrap_resamples"])
+    base_seed = int(preregistration_lock["bootstrap_seed"])
+    perm_iters = int(preregistration_lock["permutation_iterations"])
+    perm_seed = int(preregistration_lock["permutation_seed"])
+    conf = float(preregistration_lock["confidence_level"])
+    eq_prim = float(preregistration_lock["equivalence_margin_primary"])
+    eq_sec = float(preregistration_lock["equivalence_margin_secondary"])
 
     primary_results: Dict[str, Any] = {}
     secondary_results: Dict[str, Any] = {}
@@ -1674,7 +2222,7 @@ def compute_suite_statistics(
     )
 
     return {
-        "profile_id": pre_unblind_lock["profile_id"],
+        "profile_id": preregistration_lock["profile_id"],
         "task_count": len(sorted_tasks),
         "total_units_submitted": len(unblinded_units),
         "included_unit_count": len(included_units),
@@ -1686,7 +2234,7 @@ def compute_suite_statistics(
             "blinded_subjective_groups": locked_blind_groups,
             "unblinded_baseline_groups": sorted(unblinded_only_set),
         },
-        "preregistration_lock_sha256": pre_unblind_lock["preregistration_lock_sha256"],
+        "preregistration_lock_sha256": preregistration_lock["preregistration_lock_sha256"],
         "pre_unblind_lock_sha256": pre_unblind_lock["lock_sha256"],
         "exclusion_audit": {
             "excluded_task_ids": sorted(actually_excluded_tasks),
@@ -1703,17 +2251,18 @@ def compute_suite_statistics(
         },
         "primary_outcome": {
             "metric": "objective_accuracy",
-            "sesoi": float(pre_unblind_lock["sesoi_primary_objective"]),
+            "sesoi": float(preregistration_lock["sesoi_primary_objective"]),
             "comparisons": primary_results,
         },
         "secondary_outcome": {
             "metric": "five_axis_100pt_rubric_blinded_4groups",
-            "sesoi": float(pre_unblind_lock["sesoi_secondary_rubric"]),
+            "sesoi": float(preregistration_lock["sesoi_secondary_rubric"]),
             "comparisons": secondary_results,
         },
         "roi_and_pareto": {
             "weighting_scheme": "task_equal_weighted",
             "group_profiles": display_profiles,
+            "unrounded_group_profiles": unrounded_profiles,
             "two_dimensional_pareto_frontiers": two_d_pareto_frontiers,
         },
     }

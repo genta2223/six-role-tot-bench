@@ -181,6 +181,7 @@
         "source_family_id",
         "selection_rank",
         "primary_objective_metric",
+        "artifact_relative_path",
         "prompt",
         "expected_output_sections",
         "token_budget",
@@ -227,6 +228,11 @@
             "unseen_prediction",
             "hidden_tests"
           ]
+        },
+        "artifact_relative_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "隔離フォルダ（six-role-tot-bench-sealed）を基準とする当該課題実体ファイルの相対パス。"
         },
         "prompt": { "type": "string", "minLength": 20 },
         "primary_data_refs": {

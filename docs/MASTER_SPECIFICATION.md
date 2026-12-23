@@ -16,7 +16,7 @@
 |---|---|---:|:---:|:---:|:---:|
 | `G0_direct` | Format-Controlled Direct Prompting | 1 | ○ | — | — |
 | `G0_cot` | Format-Controlled CoT Prompting | 1 | ○ | — | — |
-| `G1` | Standard ToT（素朴版） | 可変 | ○ | — | — |
+| `G1` | Standard ToT（素朴版） | 1 | ○ | — | — |
 | `G2` | Matched 4-Turn Standard ToT（最重要対照） | 4 | ○ | ○ | ○ |
 | `G3` | 6-Role ToT（守り50%・攻め50% 指示配分） | 4 | ○ | ○ | ○ |
 | `G4` | 6-Role ToT Ablation（助手C抜き・5人版） | 4 | ○ | ○ | ○ |
@@ -57,6 +57,7 @@
 | 軽量実装 (`lightweight_implementation`) | 1 (0) | 1 (0) | 1 (1) | 3 |
 | **合計** | **6 (2)** | **3 (1)** | **3 (1)** | **12 (4)** |
 
+- **交差配置表の位置づけ（実装整合注記）**：上表は `src/task_validator.py` が強制する整数制約（4カテゴリ各3問・各カテゴリ正常問題1問、`external=6`［全4カテゴリ網羅・正常2問］、`chatgpt=3`［異なる3カテゴリ・正常1問］、`neon=3`［異なる3カテゴリ・正常1問］、全12課題で `source_family_id` 一意）を満たす**許容配置例（代表配置）**であり、実装ではこれら整数制約を満たす任意の交差配置を受理する。
 - `external` の位置づけ：`previously_used_in_project: false`、`model_training_exposure: "unknown"`（モデル学習履歴上の未見性とは分離）。候補プール凍結ハッシュ確定後の決定的無作為抽出（補欠順位全件保存）。
 - `chatgpt` / `neon` の独立作問：共通作問仕様書に基づき、正解・許容規則・自動採点器・正常例/境界例/誤答例を一括納品。G3優位を狙った設問や役割名要求は禁止。
 

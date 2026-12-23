@@ -28,10 +28,24 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 SCHEME_ID = "SHA256_DOMAIN_NONCE_RAW_BYTES"
 DOMAIN_SEPARATOR = b"six-role-tot-bench:sealed-commitment:v1\x00"
 NONCE_BYTES = 32
+PRIVATE_INDEX_ARTIFACT_ID = "PRIVATE_INDEX"
 
 
 class SealedCommitmentError(ValueError):
     """Raised when sealed commitment creation or post-experiment reveal verification fails."""
+
+
+def _is_within_root(target: Path, root: Path) -> bool:
+    try:
+        target.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _canonical_private_index_bytes(private_index: Sequence[Mapping[str, Any]]) -> bytes:
+    ordered = sorted(private_index, key=lambda item: str(item.get("artifact_id", "")))
+    return json.dumps(ordered, ensure_ascii=False, sort_keys=True).encode("utf-8")
 
 
 def compute_commitment(
@@ -75,6 +89,8 @@ def create_sealed_manifests(
     root = base_dir.resolve()
     public_entries: List[Dict[str, str]] = []
     private_entries: List[Dict[str, Any]] = []
+    private_index: List[Dict[str, Any]] = []
+    seen_resolved_paths: set[Path] = set()
 
     for idx, spec in enumerate(artifact_specs, start=1):
         artifact_id = f"A{idx:04d}"
@@ -82,8 +98,17 @@ def create_sealed_manifests(
         if not rel_path:
             raise SealedCommitmentError(f"Artifact index {idx} missing relative_path.")
         full_path = (root / rel_path).resolve()
+        if not _is_within_root(full_path, root):
+            raise SealedCommitmentError(
+                f"Artifact path escapes sealed root directory: {rel_path}"
+            )
         if not full_path.is_file():
             raise SealedCommitmentError(f"Artifact file not found: {rel_path}")
+        if full_path in seen_resolved_paths:
+            raise SealedCommitmentError(
+                f"Duplicate artifact file reference detected: '{rel_path}' is already referenced by another task."
+            )
+        seen_resolved_paths.add(full_path)
 
         author_source = spec.get("author_source")
         is_clean = spec.get("is_clean_control")
@@ -107,22 +132,44 @@ def create_sealed_manifests(
                 "commitment_sha256": commitment,
             }
         )
-        private_entries.append(
-            {
-                "artifact_id": artifact_id,
-                "relative_path": Path(rel_path).as_posix(),
-                "raw_sha256": raw_sha256,
-                "nonce_hex": nonce.hex(),
-                "author_source": author_source,
-                "is_clean_control": is_clean,
-                "commitment_sha256": commitment,
-            }
-        )
+        priv_entry: Dict[str, Any] = {
+            "artifact_id": artifact_id,
+            "relative_path": Path(rel_path).as_posix(),
+            "raw_sha256": raw_sha256,
+            "nonce_hex": nonce.hex(),
+            "author_source": author_source,
+            "is_clean_control": is_clean,
+            "commitment_sha256": commitment,
+        }
+        idx_entry: Dict[str, Any] = {
+            "artifact_id": artifact_id,
+            "author_source": author_source,
+            "is_clean_control": is_clean,
+        }
+        for opt_key in ("task_id", "category", "source_family_id", "selection_rank"):
+            if opt_key in spec and spec[opt_key] is not None:
+                priv_entry[opt_key] = spec[opt_key]
+                idx_entry[opt_key] = spec[opt_key]
+        private_entries.append(priv_entry)
+        private_index.append(idx_entry)
+
+    # C6-B04: Commit normalized private index via SHA256_DOMAIN_NONCE_RAW_BYTES
+    if deterministic_nonces is not None and PRIVATE_INDEX_ARTIFACT_ID in deterministic_nonces:
+        index_nonce = deterministic_nonces[PRIVATE_INDEX_ARTIFACT_ID]
+    else:
+        index_nonce = secrets.token_bytes(NONCE_BYTES)
+    index_bytes = _canonical_private_index_bytes(private_index)
+    private_index_commitment = compute_commitment(
+        artifact_id=PRIVATE_INDEX_ARTIFACT_ID,
+        nonce_bytes=index_nonce,
+        raw_bytes=index_bytes,
+    )
 
     pub_core = {
-        "schema_version": "1.0.0",
+        "schema_version": "2.0.0",
         "scheme": SCHEME_ID,
         "artifact_count": len(public_entries),
+        "private_index_commitment": private_index_commitment,
         "artifacts": public_entries,
     }
     pub_sha = hashlib.sha256(
@@ -132,9 +179,12 @@ def create_sealed_manifests(
     public_manifest["public_manifest_sha256"] = pub_sha
 
     private_manifest = {
-        "schema_version": "1.0.0",
+        "schema_version": "2.0.0",
         "scheme": SCHEME_ID,
         "public_manifest_sha256": pub_sha,
+        "private_index_commitment": private_index_commitment,
+        "private_index_nonce_hex": index_nonce.hex(),
+        "private_index": private_index,
         "artifact_count": len(private_entries),
         "artifacts": private_entries,
     }
@@ -154,12 +204,14 @@ def verify_reveal(
     if public_manifest.get("scheme") != SCHEME_ID or private_manifest.get("scheme") != SCHEME_ID:
         violations.append(f"Unsupported or mismatched scheme (expected {SCHEME_ID}).")
 
-    pub_core = {
+    pub_core: Dict[str, Any] = {
         "schema_version": public_manifest.get("schema_version"),
         "scheme": public_manifest.get("scheme"),
         "artifact_count": public_manifest.get("artifact_count"),
         "artifacts": public_manifest.get("artifacts"),
     }
+    if "private_index_commitment" in public_manifest:
+        pub_core["private_index_commitment"] = public_manifest.get("private_index_commitment")
     recomputed_pub_sha = hashlib.sha256(
         json.dumps(pub_core, ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()
@@ -167,6 +219,37 @@ def verify_reveal(
         violations.append("public_manifest_sha256 integrity check failed.")
     if private_manifest.get("public_manifest_sha256") != public_manifest.get("public_manifest_sha256"):
         violations.append("private_manifest.public_manifest_sha256 does not match public_manifest.")
+
+    # C6-B04: Verify private_index_commitment and metadata consistency (catches author_source / is_clean_control tampering)
+    pub_idx_commit = public_manifest.get("private_index_commitment")
+    priv_idx_commit = private_manifest.get("private_index_commitment")
+    priv_index = private_manifest.get("private_index")
+    priv_idx_nonce_hex = private_manifest.get("private_index_nonce_hex")
+    if not pub_idx_commit or not priv_idx_commit or pub_idx_commit != priv_idx_commit:
+        violations.append("private_index_commitment missing or mismatched between public and private manifests.")
+    elif not isinstance(priv_index, list) or not isinstance(priv_idx_nonce_hex, str):
+        violations.append("private_manifest missing private_index or private_index_nonce_hex.")
+    else:
+        try:
+            idx_nonce_bytes = bytes.fromhex(priv_idx_nonce_hex)
+        except ValueError:
+            idx_nonce_bytes = b""
+        if len(idx_nonce_bytes) != NONCE_BYTES:
+            violations.append(f"private_index_nonce_hex length invalid (expected {NONCE_BYTES} bytes).")
+        else:
+            recomputed_idx_commit = compute_commitment(
+                artifact_id=PRIVATE_INDEX_ARTIFACT_ID,
+                nonce_bytes=idx_nonce_bytes,
+                raw_bytes=_canonical_private_index_bytes(priv_index),
+            )
+            if recomputed_idx_commit != pub_idx_commit:
+                violations.append("private_index_commitment verification failed (private_index tampered).")
+
+    priv_index_map: Dict[str, Mapping[str, Any]] = {}
+    if isinstance(priv_index, list):
+        for item in priv_index:
+            if isinstance(item, Mapping) and "artifact_id" in item:
+                priv_index_map[str(item["artifact_id"])] = item
 
     pub_map = {
         str(item["artifact_id"]): str(item["commitment_sha256"])
@@ -182,15 +265,38 @@ def verify_reveal(
             f"Artifact ID set mismatch: missing={sorted(set(pub_map) - set(priv_map))}, "
             f"unexpected={sorted(set(priv_map) - set(pub_map))}."
         )
+    if priv_index_map and set(priv_index_map.keys()) != set(pub_map.keys()):
+        violations.append("private_index artifact_id set does not match public_manifest artifacts.")
 
     verified_count = 0
+    seen_revealed_paths: set[Path] = set()
     for artifact_id in sorted(set(pub_map.keys()) & set(priv_map.keys())):
         priv = priv_map[artifact_id]
         rel_path = str(priv.get("relative_path", ""))
         full_path = (root / rel_path).resolve()
+        if not _is_within_root(full_path, root):
+            violations.append(f"{artifact_id}: revealed file path escapes sealed root ({rel_path}).")
+            continue
+        if full_path in seen_revealed_paths:
+            violations.append(f"{artifact_id}: duplicate revealed file path ({rel_path}).")
+            continue
+        seen_revealed_paths.add(full_path)
         if not full_path.is_file():
             violations.append(f"{artifact_id}: revealed file missing ({rel_path}).")
             continue
+        if artifact_id in priv_index_map:
+            idx_item = priv_index_map[artifact_id]
+            for meta_key in ("author_source", "is_clean_control", "task_id", "category", "source_family_id", "selection_rank"):
+                if meta_key in idx_item and priv.get(meta_key) != idx_item.get(meta_key):
+                    violations.append(
+                        f"{artifact_id}: private manifest '{meta_key}' ({priv.get(meta_key)!r}) "
+                        f"tampered vs committed private_index ({idx_item.get(meta_key)!r})."
+                    )
+                    break
+            else:
+                pass
+            if any(v.startswith(f"{artifact_id}: private manifest") for v in violations):
+                continue
         try:
             nonce_bytes = bytes.fromhex(str(priv.get("nonce_hex", "")))
         except ValueError:

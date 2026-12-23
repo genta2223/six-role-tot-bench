@@ -244,6 +244,17 @@ def validate_group_budget_record(
         )
 
     # Billing token accounting mode (prevents double counting input + output + reasoning)
+    provider_total_raw = record.get("provider_reported_total_billed_tokens")
+    provider_reported_total: Optional[int] = None
+    if provider_total_raw is not None:
+        provider_reported_total = _require_int(
+            record, "provider_reported_total_billed_tokens", context, allow_zero=False
+        )
+
+    formal_opt_available = True
+    formal_token_pareto_available = True
+    computed_total_billed: Optional[int]
+
     if billing_mode == "reasoning_included_in_output":
         if reasoning_tokens is not None and reasoning_tokens > output_tokens:
             raise TokenAccountingInconsistencyError(
@@ -251,11 +262,40 @@ def validate_group_budget_record(
                 f"output_tokens ({output_tokens}) under mode 'reasoning_included_in_output'."
             )
         computed_total_billed = input_tokens + output_tokens
+        if provider_reported_total is not None and provider_reported_total != computed_total_billed:
+            raise TokenAccountingInconsistencyError(
+                f"provider_reported_total_billed_tokens contradiction in {context}: "
+                f"provider={provider_reported_total}, expected={computed_total_billed}."
+            )
     else:
-        computed_total_billed = input_tokens + output_tokens + (reasoning_tokens or 0)
+        if reasoning_tokens is not None:
+            computed_total_billed = input_tokens + output_tokens + reasoning_tokens
+            if provider_reported_total is not None and provider_reported_total != computed_total_billed:
+                raise TokenAccountingInconsistencyError(
+                    f"provider_reported_total_billed_tokens contradiction in {context}: "
+                    f"provider={provider_reported_total}, expected={computed_total_billed}."
+                )
+        elif provider_reported_total is not None:
+            if provider_reported_total < input_tokens + output_tokens:
+                raise TokenAccountingInconsistencyError(
+                    f"provider_reported_total_billed_tokens ({provider_reported_total}) < "
+                    f"input_tokens + output_tokens ({input_tokens + output_tokens}) in {context}."
+                )
+            computed_total_billed = provider_reported_total
+        else:
+            # C6-B05: No fallback to input + output + 0 when reasoning is billed separately and unobservable
+            computed_total_billed = None
+            formal_opt_available = False
+            formal_token_pareto_available = False
 
     if "total_billed_tokens" in record and record["total_billed_tokens"] is not None:
         supplied_total = _require_int(record, "total_billed_tokens", context, allow_zero=False)
+        if computed_total_billed is None:
+            raise TokenAccountingInconsistencyError(
+                f"total_billed_tokens ({supplied_total}) cannot be asserted in {context} when "
+                "billing_token_accounting_mode='reasoning_billed_separately' and "
+                "reasoning_tokens is None without provider_reported_total_billed_tokens."
+            )
         if supplied_total < output_tokens or supplied_total != computed_total_billed:
             raise TokenAccountingInconsistencyError(
                 f"total_billed_tokens contradiction in {context}: supplied={supplied_total}, "
@@ -270,12 +310,17 @@ def validate_group_budget_record(
         "internal_deliberation_tokens": internal_deliberation_tokens,
         "final_answer_tokens": final_answer_tokens,
         "total_billed_tokens": computed_total_billed,
+        "provider_reported_total_billed_tokens": provider_reported_total,
+        "formal_opt_available": formal_opt_available,
+        "formal_token_pareto_available": formal_token_pareto_available,
         "logical_turns": logical_turns,
         "network_retry_count": network_retry_count,
         "api_calls": api_calls,
-        "estimated_cost_usd": round(estimated_cost_usd, 8),
+        "estimated_cost_usd": estimated_cost_usd,
+        "display_estimated_cost_usd": round(estimated_cost_usd, 8),
         "invoice_reconciled": invoice_reconciled,
-        "elapsed_sec": round(elapsed_sec, 4),
+        "elapsed_sec": elapsed_sec,
+        "display_elapsed_sec": round(elapsed_sec, 4),
         "billing_token_accounting_mode": billing_mode,
         "reasoning_billing_caveat": (
             "reasoning_tokens is unobservable (null); do NOT assume zero reasoning billing."
@@ -423,7 +468,13 @@ def audit_task_budget(
         claim_scope = "Token-Budget-Matched-Only"
 
     all_accounting: Dict[str, Dict[str, Any]] = {}
+    unit_formal_opt_available = True
+    unit_formal_token_pareto_available = True
     for g, rec in {**validated_baselines, **validated_matched}.items():
+        if not rec["formal_opt_available"]:
+            unit_formal_opt_available = False
+        if not rec["formal_token_pareto_available"]:
+            unit_formal_token_pareto_available = False
         all_accounting[g] = {
             "group_role": "unmatched_efficiency_baseline" if g in validated_baselines else "budget_matched",
             "input_tokens": rec["input_tokens"],
@@ -433,12 +484,17 @@ def audit_task_budget(
             "internal_deliberation_tokens": rec["internal_deliberation_tokens"],
             "final_answer_tokens": rec["final_answer_tokens"],
             "total_billed_tokens": rec["total_billed_tokens"],
+            "provider_reported_total_billed_tokens": rec["provider_reported_total_billed_tokens"],
+            "formal_opt_available": rec["formal_opt_available"],
+            "formal_token_pareto_available": rec["formal_token_pareto_available"],
             "logical_turns": rec["logical_turns"],
             "network_retry_count": rec["network_retry_count"],
             "api_calls": rec["api_calls"],
             "estimated_cost_usd": rec["estimated_cost_usd"],
+            "display_estimated_cost_usd": rec["display_estimated_cost_usd"],
             "invoice_reconciled": rec["invoice_reconciled"],
             "elapsed_sec": rec["elapsed_sec"],
+            "display_elapsed_sec": rec["display_elapsed_sec"],
             "billing_token_accounting_mode": rec["billing_token_accounting_mode"],
             "reasoning_billing_caveat": rec["reasoning_billing_caveat"],
         }
@@ -451,6 +507,8 @@ def audit_task_budget(
         "violation_flags": violation_flags,
         "drift_threshold": drift_threshold,
         "claim_scope": claim_scope,
+        "formal_opt_available": unit_formal_opt_available,
+        "formal_token_pareto_available": unit_formal_token_pareto_available,
         "audited_matched_groups": list(matched_groups),
         "unmatched_efficiency_baselines": {
             "groups": sorted(validated_baselines.keys()),
@@ -476,20 +534,37 @@ def audit_suite_budget(
     require_unmatched_baselines: bool = True,
     drift_threshold: float = DEFAULT_DRIFT_THRESHOLD,
     profile_id: Optional[str] = "PLAN_A_PILOT_V1",
+    preregistration_lock: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Audit budget balance and production completeness across a full suite of units."""
+    """Audit budget balance, suite-wide fixed metadata, and production completeness across a full suite."""
     if not records:
         raise TokenBudgetError("No task records provided for token budget audit.")
+
+    if not math.isfinite(drift_threshold) or drift_threshold <= 0.0:
+        raise TokenBudgetError(f"drift_threshold must be finite and > 0, got {drift_threshold!r}.")
 
     if profile_id == "PLAN_A_PILOT_V1":
         require_unmatched_baselines = True
         matched_groups = PLAN_A_PILOT_V1["blinded_groups"]
+        locked_threshold = DEFAULT_DRIFT_THRESHOLD
+        if preregistration_lock is not None and "budget_drift_threshold" in preregistration_lock:
+            locked_threshold = float(preregistration_lock["budget_drift_threshold"])
+        if not math.isclose(drift_threshold, locked_threshold, rel_tol=0.0, abs_tol=1e-12):
+            raise TokenBudgetError(
+                f"PLAN_A_PILOT_V1 forbids overriding budget_drift_threshold ({locked_threshold}); "
+                f"got {drift_threshold}."
+            )
+    elif profile_id is not None and profile_id not in ("CUSTOM_PLAN_A_REGRESSION",):
+        raise TokenBudgetError(f"Unknown production profile_id: {profile_id!r}.")
 
     per_unit: List[Dict[str, Any]] = []
     seen_unit_keys: set[Tuple[str, str]] = set()
     seen_record_keys: set[Tuple[str, str, str]] = set()
     failed_units = 0
     all_units_reasoning_observable = True
+    suite_formal_opt_available = True
+    suite_formal_token_pareto_available = True
+    suite_ref_meta: Optional[Dict[str, Any]] = None
 
     totals_by_field: Dict[str, Dict[str, int]] = {
         fname: {g: 0 for g in matched_groups}
@@ -530,15 +605,29 @@ def audit_suite_budget(
             drift_threshold=drift_threshold,
             replication_id=rep_id,
         )
+        # C6-B01: Enforce suite-wide single fixed experimental condition across ALL 60 units
+        if suite_ref_meta is None:
+            suite_ref_meta = dict(unit_res["fixed_metadata"])
+        elif unit_res["fixed_metadata"] != suite_ref_meta:
+            raise BudgetConditionMismatchError(
+                f"Suite-wide fixed condition mismatch in ({task_id}, {rep_id}): "
+                f"expected {suite_ref_meta}, got {unit_res['fixed_metadata']}."
+            )
+
         per_unit.append(unit_res)
         total_resource_records += len(unit_res["accounting"])
         if unit_res["status"] != "PASS":
             failed_units += 1
         if not unit_res["reasoning_tokens_observable"]:
             all_units_reasoning_observable = False
+        if not unit_res["formal_opt_available"]:
+            suite_formal_opt_available = False
+        if not unit_res["formal_token_pareto_available"]:
+            suite_formal_token_pareto_available = False
         for g, acc in unit_res["accounting"].items():
-            totals_cost_usd[g] = round(totals_cost_usd.get(g, 0.0) + acc["estimated_cost_usd"], 8)
-            totals_elapsed_sec[g] = round(totals_elapsed_sec.get(g, 0.0) + acc["elapsed_sec"], 4)
+            # C6-B05: Preserve unrounded floating-point totals
+            totals_cost_usd[g] = totals_cost_usd.get(g, 0.0) + acc["estimated_cost_usd"]
+            totals_elapsed_sec[g] = totals_elapsed_sec.get(g, 0.0) + acc["elapsed_sec"]
         for g in matched_groups:
             acc = unit_res["accounting"][g]
             for fname, _ in AUDITED_ALWAYS_TOKEN_FIELDS:
@@ -546,6 +635,25 @@ def audit_suite_budget(
             totals_api_calls[g] += acc["api_calls"]
             if acc["reasoning_tokens"] is not None:
                 totals_reasoning[g] += acc["reasoning_tokens"]
+
+    # C6-B01: Exact Cartesian product check against Stage 1 preregistration lock
+    if preregistration_lock is not None:
+        exp_tasks = preregistration_lock.get("expected_task_ids") or []
+        exp_reps = preregistration_lock.get("expected_replication_ids") or []
+        exp_groups = preregistration_lock.get("expected_objective_groups") or []
+        expected_keys = {
+            (str(t), str(r), str(g))
+            for t in exp_tasks
+            for r in exp_reps
+            for g in exp_groups
+        }
+        if seen_record_keys != expected_keys:
+            missing = len(expected_keys - seen_record_keys)
+            unexpected = len(seen_record_keys - expected_keys)
+            raise TokenBudgetError(
+                f"Budget log 420-key Cartesian mismatch against Stage 1 lock: "
+                f"missing={missing}, unexpected={unexpected}."
+            )
 
     # Production profile completeness enforcement (PLAN_A_PILOT_V1: 60 units, 7 groups/unit, 420 records)
     if profile_id == "PLAN_A_PILOT_V1":
@@ -600,8 +708,11 @@ def audit_suite_budget(
         "profile_id": profile_id,
         "overall_status": "PASS" if overall_pass else "FAIL",
         "claim_scope": claim_scope,
+        "formal_opt_available": suite_formal_opt_available,
+        "formal_token_pareto_available": suite_formal_token_pareto_available,
         "drift_threshold": drift_threshold,
         "selective_regeneration_allowed": False,
+        "fixed_metadata": suite_ref_meta,
         "unit_count": len(per_unit),
         "total_resource_records": total_resource_records,
         "failed_units": failed_units,
@@ -609,7 +720,13 @@ def audit_suite_budget(
             "violation_flags": agg_flags,
             "api_calls": totals_api_calls,
             "raw_total_estimated_cost_usd_by_group": dict(sorted(totals_cost_usd.items())),
+            "display_total_estimated_cost_usd_by_group": {
+                g: round(v, 8) for g, v in sorted(totals_cost_usd.items())
+            },
             "raw_total_elapsed_sec_by_group": dict(sorted(totals_elapsed_sec.items())),
+            "display_total_elapsed_sec_by_group": {
+                g: round(v, 4) for g, v in sorted(totals_elapsed_sec.items())
+            },
             **agg_fields,
         },
         "units": per_unit,
@@ -623,15 +740,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--input", required=True, help="JSON file containing budget unit records.")
     parser.add_argument("--drift-threshold", type=float, default=DEFAULT_DRIFT_THRESHOLD)
     parser.add_argument("--profile-id", default="PLAN_A_PILOT_V1", help="Profile ID (default: PLAN_A_PILOT_V1).")
+    parser.add_argument("--prereg-lock", help="Optional Stage 1 preregistration_lock.json for 420-key verification.")
     args = parser.parse_args(argv)
 
     payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
     records = payload["units"] if isinstance(payload, dict) and "units" in payload else payload
+    prereg_lock = json.loads(Path(args.prereg_lock).read_text(encoding="utf-8")) if args.prereg_lock else None
     report = audit_suite_budget(
         records=records,
         require_unmatched_baselines=True,
         drift_threshold=args.drift_threshold,
         profile_id=args.profile_id,
+        preregistration_lock=prereg_lock,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["overall_status"] == "PASS" else 1

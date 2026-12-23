@@ -29,7 +29,7 @@
 2. **SHA-256 マニフェスト検証**: 全データ・設定・スクリプト・結果ファイルに対して `manifests/sha256_manifest.json` による 100% 双方向整合性検証を通す。
 3. **欠損値の推測補完禁止**: 欠損した採点・トークン計測値・客観スコアの推測補完を禁止する（`reasoning_tokens` が観測不可な場合のみ `null` 許容とし、主張を `Token-Budget-Matched` に限定）。
 4. **事前登録ロック & アンブラインド前ロック**: 実験前の課題・ルーブリック・SESOI・同等性マージン固定に加え、群解除前に `pre_unblind_lock.json` の検証を強制する。
-5. **完全匿名化（Blinding）**: `(task_id, replication_id)` ごとの独立秘密シードで `CAND_1`〜`CAND_5` へ置換し、Leakage Detector で手法・役割識別語 0 語を強制する。
+5. **完全匿名化（Blinding）**: `(task_id, replication_id)` ごとの独立秘密シードで `CAND_1`〜`CAND_4` へ置換し、Leakage Detector で手法・役割識別語 0 語を強制する。
 
 ## 3. ディレクトリ構成
 
