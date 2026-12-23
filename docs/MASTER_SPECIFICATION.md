@@ -57,7 +57,7 @@
 | 軽量実装 (`lightweight_implementation`) | 1 (0) | 1 (0) | 1 (1) | 3 |
 | **合計** | **6 (2)** | **3 (1)** | **3 (1)** | **12 (4)** |
 
-- **交差配置表の位置づけ（実装整合注記）**：上表は `src/task_validator.py` が強制する整数制約（4カテゴリ各3問・各カテゴリ正常問題1問、`external=6`［全4カテゴリ網羅・正常2問］、`chatgpt=3`［異なる3カテゴリ・正常1問］、`neon=3`［異なる3カテゴリ・正常1問］、全12課題で `source_family_id` 一意）を満たす**許容配置例（代表配置）**であり、実装ではこれら整数制約を満たす任意の交差配置を受理する。
+- **交差配置表の位置づけ（実装整合注記）**：一般規則として外部課題比率は `external >= 50%` とし、`PLAN_A_PILOT_V1` 固定規則として `external == 6`（50.0%・12問中6問）を強制する。上表は `src/task_validator.py` が強制する整数制約（4カテゴリ各3問・各カテゴリ正常問題1問、`external == 6`［全4カテゴリ網羅・正常2問］、`chatgpt == 3`［異なる3カテゴリ・正常1問］、`neon == 3`［異なる3カテゴリ・正常1問］、全12課題で `source_family_id` 一意、`external_sampling_history` の `selected == 6`・`candidate_id` 一意・`selection_rank` 完全一致）を満たす**許容配置例（代表配置）**であり、実装ではこれら整数制約を満たす任意の交差配置を受理する。
 - `external` の位置づけ：`previously_used_in_project: false`、`model_training_exposure: "unknown"`（モデル学習履歴上の未見性とは分離）。候補プール凍結ハッシュ確定後の決定的無作為抽出（補欠順位全件保存）。
 - `chatgpt` / `neon` の独立作問：共通作問仕様書に基づき、正解・許容規則・自動採点器・正常例/境界例/誤答例を一括納品。G3優位を狙った設問や役割名要求は禁止。
 
@@ -72,8 +72,9 @@
   - 方式：`SHA256_DOMAIN_NONCE_RAW_BYTES`（32バイト独立 nonce 付き）
   - 公開 GitHub には不透明 ID（`A0001` 等）とコミットメントハッシュのみを `preregistered_sealed_hashes.json` として登録し、全試行完了・原得点ロック後に実体と nonce を開示照合。
 - **二段階ロック**:
-  - 実験前：`preregistration_lock.json`（統計方針・抽出規則・プロファイル・公開コミットメント固定）
-  - 実験後：`pre_unblind_lock.json`（除外判定・実行ログハッシュ固定、`preregistration_lock_sha256` を必須参照・各 unit へ刻印して差替え防止）
+  - 実験前：`preregistration_lock.json`（本番 `PLAN_A_PILOT_V1` では固定タグ既定値禁止。`code_commit_sha`, `code_manifest_sha256`, `public_sealed_manifest_sha256`, `private_index_commitment`, `task_suite_commitment`, `analysis_plan_sha256`, `sampling_protocol_sha256`, `exclusion_policy_sha256`, `claude_audit_policy`, 任意の `preregistration_commit_sha`, `locked: true` を固定）
+  - 実験後：`pre_unblind_lock.json`（`preregistration_lock_sha256` を必須参照し、循環参照を避けた順序で全段階の一次証拠ハッシュ `execution_manifest_sha256`, `budget_manifest_sha256`, `objective_scores_manifest_sha256`, `packet_manifest_sha256`, `raw_scores_manifest_sha256`, `guess_manifest_sha256`, `blind_mapping_commitment`, `exclusion_decisions_sha256`, `locked: true` を固定・署名）
+  - **`formal_release_allowed: true` が保証する証拠範囲**：(1) Stage 1・Stage 2 ロックの実体ハッシュ整合、(2) 一次証拠（実行・予算・客観得点・匿名パケット・3評価者原得点・所属群推定・開示済み対応表）から再構築した 60 ユニットと提出ユニットの 100% 一致、(3) 実行・予算・評価の 420 件三者完全一致および `response_sha256 == objective_score_source_sha256`、(4) 予算 5% 監査・正式 OPT/Pareto の成立、(5) Claude 監査ログ（`audit_only`・上限5回・実行後修正禁止）の適合、(6) ランタイム自身のコード同一性（`manifests/sha256_manifest.json` 照合・科学ガード PASS）、および (7) 全入力ファイルの実行前後バイト列非破壊保持（`all_attempts_preserved: true`）。
 - **異常試行の扱い**: 事前登録前の試運転では修正・破棄可。本番 420 回答実行後は**削除・上書き禁止**（自動フラグ付けし、全試行解析＋事前登録済み感度分析を併記）。
 
 ---
@@ -94,4 +95,4 @@
 ## 6. 不変の科学ガード ＆ 進捗ゲート
 
 - **科学ガード**: `AST assert == 0` / `.tex,.pdf == 0`（PURE DISCOVERY） / LF 改行統一・SHA-256 マニフェスト 100% 一致 / 欠損補完禁止 / G3-G5 テンプレートスロット外差分 0。
-- **ゲート**: Commit 6 完了 → `CYCLE_1_SEALED_PREREGISTRATION_AUDIT` → Cycle 1 作問・Colab 封印 → 本番実行。
+- **ゲート**: Commit 8 完了 → `CYCLE_1_FINAL_EVIDENCE_BINDING_AUDIT` → Cycle 1 作問・Colab 封印 → 本番実行。

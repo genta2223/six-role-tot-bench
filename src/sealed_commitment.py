@@ -29,6 +29,7 @@ SCHEME_ID = "SHA256_DOMAIN_NONCE_RAW_BYTES"
 DOMAIN_SEPARATOR = b"six-role-tot-bench:sealed-commitment:v1\x00"
 NONCE_BYTES = 32
 PRIVATE_INDEX_ARTIFACT_ID = "PRIVATE_INDEX"
+TASK_SUITE_ARTIFACT_ID = "TASK_SUITE"
 
 
 class SealedCommitmentError(ValueError):
@@ -46,6 +47,45 @@ def _is_within_root(target: Path, root: Path) -> bool:
 def _canonical_private_index_bytes(private_index: Sequence[Mapping[str, Any]]) -> bytes:
     ordered = sorted(private_index, key=lambda item: str(item.get("artifact_id", "")))
     return json.dumps(ordered, ensure_ascii=False, sort_keys=True).encode("utf-8")
+
+
+def normalize_private_suite(suite_payload: Mapping[str, Any]) -> Dict[str, Any]:
+    """C7-B03: Extract deterministic normalized private_suite covering prompts, criteria, budgets, hashes, and sampling history."""
+    tasks = suite_payload.get("tasks") or []
+    norm_tasks: List[Dict[str, Any]] = []
+    for task in sorted(tasks, key=lambda t: str(t.get("task_id", ""))):
+        entry: Dict[str, Any] = {
+            "task_id": task.get("task_id"),
+            "category": task.get("category"),
+            "is_clean_control": task.get("is_clean_control"),
+            "author_source": task.get("author_source"),
+            "source_family_id": task.get("source_family_id"),
+            "selection_rank": task.get("selection_rank"),
+            "primary_objective_metric": task.get("primary_objective_metric"),
+            "artifact_relative_path": task.get("artifact_relative_path"),
+            "prompt": task.get("prompt"),
+            "objective_criteria": task.get("objective_criteria"),
+            "expected_output_sections": task.get("expected_output_sections"),
+            "token_budget": task.get("token_budget"),
+        }
+        if "primary_data_refs" in task:
+            entry["primary_data_refs"] = task.get("primary_data_refs")
+        for k, v in sorted(task.items()):
+            if isinstance(k, str) and k.endswith("_sha256"):
+                entry[k] = v
+        norm_tasks.append(entry)
+
+    return {
+        "schema_version": suite_payload.get("schema_version"),
+        "pilot_design": suite_payload.get("pilot_design"),
+        "categories": suite_payload.get("categories"),
+        "external_sampling_history": suite_payload.get("external_sampling_history"),
+        "tasks": norm_tasks,
+    }
+
+
+def _canonical_private_suite_bytes(private_suite: Mapping[str, Any]) -> bytes:
+    return json.dumps(private_suite, ensure_ascii=False, sort_keys=True).encode("utf-8")
 
 
 def compute_commitment(
@@ -75,6 +115,8 @@ def create_sealed_manifests(
     artifact_specs: Sequence[Mapping[str, Any]],
     base_dir: Path,
     deterministic_nonces: Optional[Mapping[str, bytes]] = None,
+    suite_payload: Optional[Mapping[str, Any]] = None,
+    suite_relative_path: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """Create paired public (opaque) and private (isolated) sealed commitment manifests.
 
@@ -165,21 +207,41 @@ def create_sealed_manifests(
         raw_bytes=index_bytes,
     )
 
-    pub_core = {
+    pub_core: Dict[str, Any] = {
         "schema_version": "2.0.0",
         "scheme": SCHEME_ID,
         "artifact_count": len(public_entries),
         "private_index_commitment": private_index_commitment,
         "artifacts": public_entries,
     }
+
+    # C7-B03: Seal normalized private_suite (prompts, objective_criteria, sampling history, seeds, reserve ranks)
+    task_suite_commitment: Optional[str] = None
+    task_suite_nonce_hex: Optional[str] = None
+    private_suite: Optional[Dict[str, Any]] = None
+    if suite_payload is not None:
+        private_suite = normalize_private_suite(suite_payload)
+        if deterministic_nonces is not None and TASK_SUITE_ARTIFACT_ID in deterministic_nonces:
+            suite_nonce = deterministic_nonces[TASK_SUITE_ARTIFACT_ID]
+        else:
+            suite_nonce = secrets.token_bytes(NONCE_BYTES)
+        task_suite_commitment = compute_commitment(
+            artifact_id=TASK_SUITE_ARTIFACT_ID,
+            nonce_bytes=suite_nonce,
+            raw_bytes=_canonical_private_suite_bytes(private_suite),
+        )
+        task_suite_nonce_hex = suite_nonce.hex()
+        pub_core["schema_version"] = "3.0.0"
+        pub_core["task_suite_commitment"] = task_suite_commitment
+
     pub_sha = hashlib.sha256(
         json.dumps(pub_core, ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()
     public_manifest = dict(pub_core)
     public_manifest["public_manifest_sha256"] = pub_sha
 
-    private_manifest = {
-        "schema_version": "2.0.0",
+    private_manifest: Dict[str, Any] = {
+        "schema_version": pub_core["schema_version"],
         "scheme": SCHEME_ID,
         "public_manifest_sha256": pub_sha,
         "private_index_commitment": private_index_commitment,
@@ -188,6 +250,12 @@ def create_sealed_manifests(
         "artifact_count": len(private_entries),
         "artifacts": private_entries,
     }
+    if task_suite_commitment is not None and private_suite is not None and task_suite_nonce_hex is not None:
+        private_manifest["task_suite_commitment"] = task_suite_commitment
+        private_manifest["task_suite_nonce_hex"] = task_suite_nonce_hex
+        private_manifest["private_suite"] = private_suite
+        if suite_relative_path is not None:
+            private_manifest["suite_relative_path"] = Path(suite_relative_path).as_posix()
     return public_manifest, private_manifest
 
 
@@ -196,13 +264,17 @@ def verify_reveal(
     private_manifest: Mapping[str, Any],
     base_dir: Path,
     raise_on_error: bool = False,
+    require_task_suite_commitment: bool = False,
+    suite_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Verify post-experiment reveal against pre-registered public commitments."""
     violations: List[str] = []
+    error_codes: List[str] = []
     root = base_dir.resolve()
 
     if public_manifest.get("scheme") != SCHEME_ID or private_manifest.get("scheme") != SCHEME_ID:
         violations.append(f"Unsupported or mismatched scheme (expected {SCHEME_ID}).")
+        error_codes.append("SEALED_SCHEME_MISMATCH")
 
     pub_core: Dict[str, Any] = {
         "schema_version": public_manifest.get("schema_version"),
@@ -212,13 +284,17 @@ def verify_reveal(
     }
     if "private_index_commitment" in public_manifest:
         pub_core["private_index_commitment"] = public_manifest.get("private_index_commitment")
+    if "task_suite_commitment" in public_manifest:
+        pub_core["task_suite_commitment"] = public_manifest.get("task_suite_commitment")
     recomputed_pub_sha = hashlib.sha256(
         json.dumps(pub_core, ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()
     if recomputed_pub_sha != public_manifest.get("public_manifest_sha256"):
         violations.append("public_manifest_sha256 integrity check failed.")
+        error_codes.append("PUBLIC_MANIFEST_SHA256_MISMATCH")
     if private_manifest.get("public_manifest_sha256") != public_manifest.get("public_manifest_sha256"):
         violations.append("private_manifest.public_manifest_sha256 does not match public_manifest.")
+        error_codes.append("PUBLIC_MANIFEST_SHA256_MISMATCH")
 
     # C6-B04: Verify private_index_commitment and metadata consistency (catches author_source / is_clean_control tampering)
     pub_idx_commit = public_manifest.get("private_index_commitment")
@@ -227,8 +303,10 @@ def verify_reveal(
     priv_idx_nonce_hex = private_manifest.get("private_index_nonce_hex")
     if not pub_idx_commit or not priv_idx_commit or pub_idx_commit != priv_idx_commit:
         violations.append("private_index_commitment missing or mismatched between public and private manifests.")
+        error_codes.append("PRIVATE_INDEX_COMMITMENT_MISMATCH")
     elif not isinstance(priv_index, list) or not isinstance(priv_idx_nonce_hex, str):
         violations.append("private_manifest missing private_index or private_index_nonce_hex.")
+        error_codes.append("PRIVATE_INDEX_COMMITMENT_MISMATCH")
     else:
         try:
             idx_nonce_bytes = bytes.fromhex(priv_idx_nonce_hex)
@@ -236,6 +314,7 @@ def verify_reveal(
             idx_nonce_bytes = b""
         if len(idx_nonce_bytes) != NONCE_BYTES:
             violations.append(f"private_index_nonce_hex length invalid (expected {NONCE_BYTES} bytes).")
+            error_codes.append("PRIVATE_INDEX_COMMITMENT_MISMATCH")
         else:
             recomputed_idx_commit = compute_commitment(
                 artifact_id=PRIVATE_INDEX_ARTIFACT_ID,
@@ -244,6 +323,73 @@ def verify_reveal(
             )
             if recomputed_idx_commit != pub_idx_commit:
                 violations.append("private_index_commitment verification failed (private_index tampered).")
+                error_codes.append("PRIVATE_INDEX_COMMITMENT_MISMATCH")
+
+    # C7-B03: Verify task_suite_commitment against both private_manifest and live suite.json on disk
+    suite_task_ids: Optional[set[str]] = None
+    has_suite_commit = "task_suite_commitment" in public_manifest or require_task_suite_commitment
+    if has_suite_commit:
+        pub_suite_commit = public_manifest.get("task_suite_commitment")
+        priv_suite_commit = private_manifest.get("task_suite_commitment")
+        priv_suite_obj = private_manifest.get("private_suite")
+        priv_suite_nonce_hex = private_manifest.get("task_suite_nonce_hex")
+        if not pub_suite_commit or not priv_suite_commit or pub_suite_commit != priv_suite_commit:
+            violations.append("task_suite_commitment missing or mismatched between public and private manifests.")
+            error_codes.append("TASK_SUITE_COMMITMENT_MISMATCH")
+        elif not isinstance(priv_suite_obj, Mapping) or not isinstance(priv_suite_nonce_hex, str):
+            violations.append("private_manifest missing private_suite or task_suite_nonce_hex.")
+            error_codes.append("TASK_SUITE_COMMITMENT_MISMATCH")
+        else:
+            try:
+                suite_nonce_bytes = bytes.fromhex(priv_suite_nonce_hex)
+            except ValueError:
+                suite_nonce_bytes = b""
+            if len(suite_nonce_bytes) != NONCE_BYTES:
+                violations.append(f"task_suite_nonce_hex length invalid (expected {NONCE_BYTES} bytes).")
+                error_codes.append("TASK_SUITE_COMMITMENT_MISMATCH")
+            else:
+                recomputed_suite_commit = compute_commitment(
+                    artifact_id=TASK_SUITE_ARTIFACT_ID,
+                    nonce_bytes=suite_nonce_bytes,
+                    raw_bytes=_canonical_private_suite_bytes(priv_suite_obj),
+                )
+                if recomputed_suite_commit != pub_suite_commit:
+                    violations.append("task_suite_commitment verification failed (private_suite tampered).")
+                    error_codes.append("TASK_SUITE_COMMITMENT_MISMATCH")
+
+                # Verify against live suite.json file on disk
+                live_suite_path: Optional[Path] = suite_path
+                if live_suite_path is None and private_manifest.get("suite_relative_path"):
+                    live_suite_path = (root / str(private_manifest["suite_relative_path"])).resolve()
+                if live_suite_path is not None:
+                    if not _is_within_root(live_suite_path, root) or not live_suite_path.is_file():
+                        violations.append("Revealed suite.json missing or outside sealed root.")
+                        error_codes.append("TASK_SUITE_COMMITMENT_MISMATCH")
+                    else:
+                        try:
+                            live_suite_raw = json.loads(live_suite_path.read_text(encoding="utf-8"))
+                            live_norm = normalize_private_suite(live_suite_raw)
+                            live_commit = compute_commitment(
+                                artifact_id=TASK_SUITE_ARTIFACT_ID,
+                                nonce_bytes=suite_nonce_bytes,
+                                raw_bytes=_canonical_private_suite_bytes(live_norm),
+                            )
+                            if live_commit != pub_suite_commit or live_norm != priv_suite_obj:
+                                violations.append(
+                                    "Live suite.json does not match sealed task_suite_commitment (prompt/criteria/sampling_seed tampered)."
+                                )
+                                error_codes.append("TASK_SUITE_COMMITMENT_MISMATCH")
+                            suite_task_ids = {
+                                str(t.get("task_id"))
+                                for t in (live_norm.get("tasks") or [])
+                                if isinstance(t, Mapping) and t.get("task_id")
+                            }
+                        except (OSError, ValueError):
+                            violations.append("Failed to parse revealed suite.json.")
+                            error_codes.append("TASK_SUITE_COMMITMENT_MISMATCH")
+                elif require_task_suite_commitment:
+                    violations.append("suite_relative_path or suite_path required to verify live suite.json.")
+                    error_codes.append("TASK_SUITE_COMMITMENT_MISMATCH")
 
     priv_index_map: Dict[str, Mapping[str, Any]] = {}
     if isinstance(priv_index, list):
@@ -270,19 +416,28 @@ def verify_reveal(
 
     verified_count = 0
     seen_revealed_paths: set[Path] = set()
+    artifact_task_ids: set[str] = set()
+    private_index_task_ids: set[str] = {
+        str(item["task_id"])
+        for item in priv_index_map.values()
+        if isinstance(item, Mapping) and item.get("task_id")
+    }
     for artifact_id in sorted(set(pub_map.keys()) & set(priv_map.keys())):
         priv = priv_map[artifact_id]
         rel_path = str(priv.get("relative_path", ""))
         full_path = (root / rel_path).resolve()
         if not _is_within_root(full_path, root):
             violations.append(f"{artifact_id}: revealed file path escapes sealed root ({rel_path}).")
+            error_codes.append("SEALED_PATH_ESCAPE")
             continue
         if full_path in seen_revealed_paths:
             violations.append(f"{artifact_id}: duplicate revealed file path ({rel_path}).")
+            error_codes.append("DUPLICATE_SEALED_ARTIFACT")
             continue
         seen_revealed_paths.add(full_path)
         if not full_path.is_file():
             violations.append(f"{artifact_id}: revealed file missing ({rel_path}).")
+            error_codes.append("REVEALED_ARTIFACT_MISSING")
             continue
         if artifact_id in priv_index_map:
             idx_item = priv_index_map[artifact_id]
@@ -292,6 +447,7 @@ def verify_reveal(
                         f"{artifact_id}: private manifest '{meta_key}' ({priv.get(meta_key)!r}) "
                         f"tampered vs committed private_index ({idx_item.get(meta_key)!r})."
                     )
+                    error_codes.append("PRIVATE_INDEX_COMMITMENT_MISMATCH")
                     break
             else:
                 pass
@@ -301,9 +457,11 @@ def verify_reveal(
             nonce_bytes = bytes.fromhex(str(priv.get("nonce_hex", "")))
         except ValueError:
             violations.append(f"{artifact_id}: invalid nonce_hex.")
+            error_codes.append("REVEAL_COMMITMENT_MISMATCH")
             continue
         if len(nonce_bytes) != NONCE_BYTES:
             violations.append(f"{artifact_id}: nonce length {len(nonce_bytes)} != {NONCE_BYTES}.")
+            error_codes.append("REVEAL_COMMITMENT_MISMATCH")
             continue
 
         raw_bytes = full_path.read_bytes()
@@ -312,6 +470,7 @@ def verify_reveal(
             violations.append(
                 f"{artifact_id}: raw_sha256 mismatch (file tampered after sealing)."
             )
+            error_codes.append("REVEAL_COMMITMENT_MISMATCH")
             continue
 
         recomputed_commit = compute_commitment(artifact_id, nonce_bytes, raw_bytes)
@@ -319,8 +478,24 @@ def verify_reveal(
             violations.append(
                 f"{artifact_id}: commitment_sha256 mismatch against public manifest."
             )
+            error_codes.append("REVEAL_COMMITMENT_MISMATCH")
             continue
+
+        try:
+            parsed_art = json.loads(raw_bytes.decode("utf-8"))
+            if isinstance(parsed_art, Mapping) and isinstance(parsed_art.get("task_id"), str):
+                artifact_task_ids.add(parsed_art["task_id"])
+        except ValueError:
+            pass
         verified_count += 1
+
+    # C7-B03: Enforce task_id set consistency across suite, artifacts, and private_index
+    if suite_task_ids is not None:
+        if artifact_task_ids != suite_task_ids or private_index_task_ids != suite_task_ids:
+            violations.append(
+                "Revealed task_id set mismatch across suite.json, artifact files, and private_index."
+            )
+            error_codes.append("REVEAL_TASK_SET_MISMATCH")
 
     passed = len(violations) == 0 and verified_count == len(pub_map)
     report = {
@@ -329,7 +504,10 @@ def verify_reveal(
         "expected_count": len(pub_map),
         "verified_count": verified_count,
         "public_manifest_sha256": public_manifest.get("public_manifest_sha256"),
+        "task_suite_commitment": public_manifest.get("task_suite_commitment"),
+        "revealed_task_ids": sorted(suite_task_ids) if suite_task_ids is not None else sorted(private_index_task_ids),
         "violations": violations,
+        "error_codes": sorted(set(error_codes)),
     }
     if raise_on_error and not passed:
         raise SealedCommitmentError("; ".join(violations))

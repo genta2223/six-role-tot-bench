@@ -214,6 +214,11 @@ def validate_group_budget_record(
     invoice_reconciled = _require_bool(record, "invoice_reconciled", context)
     elapsed_sec = _require_float(record, "elapsed_sec", context, allow_zero=False)
     fixed_meta = _require_fixed_metadata(record, context)
+    model_revision = record.get("model_revision")
+    if model_revision is not None:
+        if not isinstance(model_revision, str) or not model_revision.strip():
+            raise TokenBudgetError(f"'model_revision' in {context} must be a non-empty string.")
+        fixed_meta["model_revision"] = model_revision
     billing_mode = fixed_meta["billing_token_accounting_mode"]
 
     # Enforce fixed logical_turns per group and exact api_calls == logical_turns + network_retry_count
@@ -322,6 +327,11 @@ def validate_group_budget_record(
         "elapsed_sec": elapsed_sec,
         "display_elapsed_sec": round(elapsed_sec, 4),
         "billing_token_accounting_mode": billing_mode,
+        "model_id": fixed_meta["model_id"],
+        "model_revision": model_revision,
+        "reasoning_config": fixed_meta["reasoning_config"],
+        "temperature": fixed_meta["temperature"],
+        "tool_config": fixed_meta["tool_config"],
         "reasoning_billing_caveat": (
             "reasoning_tokens is unobservable (null); do NOT assume zero reasoning billing."
             if reasoning_tokens is None
@@ -496,6 +506,11 @@ def audit_task_budget(
             "elapsed_sec": rec["elapsed_sec"],
             "display_elapsed_sec": rec["display_elapsed_sec"],
             "billing_token_accounting_mode": rec["billing_token_accounting_mode"],
+            "model_id": rec["model_id"],
+            "model_revision": rec["model_revision"],
+            "reasoning_config": rec["reasoning_config"],
+            "temperature": rec["temperature"],
+            "tool_config": rec["tool_config"],
             "reasoning_billing_caveat": rec["reasoning_billing_caveat"],
         }
 

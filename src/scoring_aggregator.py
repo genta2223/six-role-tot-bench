@@ -120,9 +120,120 @@ CLAUDE_POST_EXECUTION_STAGES: FrozenSet[str] = frozenset(
 CLAUDE_VALID_STAGES: FrozenSet[str] = frozenset({"prereg_grader_audit"}) | CLAUDE_POST_EXECUTION_STAGES
 CLAUDE_MAX_ALLOWED_ROUNDS = 5
 
+DEFAULT_CLAUDE_AUDIT_POLICY: Dict[str, Any] = {
+    "enabled": True,
+    "mode": "audit_only",
+    "maximum_rounds": 5,
+    "planned_rounds": 4,
+    "post_execution_modification": False,
+    "winner_override": False,
+}
+
+STAGE2_EVIDENCE_HASH_FIELDS: Tuple[str, ...] = (
+    "execution_manifest_sha256",
+    "budget_manifest_sha256",
+    "objective_scores_manifest_sha256",
+    "packet_manifest_sha256",
+    "raw_scores_manifest_sha256",
+    "guess_manifest_sha256",
+    "blind_mapping_commitment",
+    "exclusion_decisions_sha256",
+)
+
 
 def _default_policy_hash(tag: str) -> str:
     return hashlib.sha256(f"six-role-tot-bench:policy:{tag}:v1".encode("utf-8")).hexdigest()
+
+
+FORBIDDEN_DEFAULT_POLICY_HASHES: FrozenSet[str] = frozenset(
+    {
+        _default_policy_hash("private_index_commitment"),
+        _default_policy_hash("task_suite_commitment"),
+        _default_policy_hash("analysis_plan"),
+        _default_policy_hash("sampling_protocol"),
+        _default_policy_hash("exclusion_policy"),
+        _default_policy_hash("code_manifest"),
+    }
+)
+
+
+def compute_canonical_sha256(payload: Any) -> str:
+    """Compute deterministic UTF-8 SHA-256 of any JSON-serializable payload."""
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+
+
+def compute_exclusion_decisions_sha256(
+    excluded_task_ids: Sequence[str],
+    excluded_units: Sequence[str],
+    exclusion_flags: Optional[Mapping[str, Any]],
+) -> str:
+    """Compute deterministic SHA-256 over Stage 2 exclusion decisions."""
+    payload = {
+        "excluded_task_ids": sorted({str(t) for t in excluded_task_ids}),
+        "excluded_units": sorted({str(u) for u in excluded_units}),
+        "exclusion_flags": dict(sorted((exclusion_flags or {}).items())),
+    }
+    return compute_canonical_sha256(payload)
+
+
+def _validate_claude_audit_policy(policy: Any, profile_id: str) -> Dict[str, Any]:
+    if not isinstance(policy, Mapping):
+        raise PreUnblindLockError(
+            "claude_audit_policy must be a mapping.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
+    enabled = policy.get("enabled")
+    mode = policy.get("mode")
+    max_rounds = policy.get("maximum_rounds")
+    planned_rounds = policy.get("planned_rounds")
+    post_exec_mod = policy.get("post_execution_modification")
+    winner_override = policy.get("winner_override")
+
+    if not isinstance(enabled, bool):
+        raise PreUnblindLockError(
+            "claude_audit_policy.enabled must be a boolean.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
+    if mode != "audit_only":
+        raise PreUnblindLockError(
+            f"claude_audit_policy.mode must be 'audit_only', got {mode!r}.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
+    if isinstance(max_rounds, bool) or not isinstance(max_rounds, int) or max_rounds != CLAUDE_MAX_ALLOWED_ROUNDS:
+        raise PreUnblindLockError(
+            f"claude_audit_policy.maximum_rounds must be {CLAUDE_MAX_ALLOWED_ROUNDS}, got {max_rounds!r}.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
+    if isinstance(planned_rounds, bool) or not isinstance(planned_rounds, int) or not (0 <= planned_rounds <= max_rounds):
+        raise PreUnblindLockError(
+            f"claude_audit_policy.planned_rounds must be int in [0, {max_rounds}], got {planned_rounds!r}.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
+    if profile_id == "PLAN_A_PILOT_V1" and planned_rounds != 4:
+        raise PreUnblindLockError(
+            f"PLAN_A_PILOT_V1 requires claude_audit_policy.planned_rounds == 4, got {planned_rounds!r}.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
+    if post_exec_mod is not False:
+        raise PreUnblindLockError(
+            "claude_audit_policy.post_execution_modification must be False.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
+    if winner_override is not False:
+        raise PreUnblindLockError(
+            "claude_audit_policy.winner_override must be False.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
+    return {
+        "enabled": enabled,
+        "mode": "audit_only",
+        "maximum_rounds": max_rounds,
+        "planned_rounds": planned_rounds,
+        "post_execution_modification": False,
+        "winner_override": False,
+    }
 
 
 def _is_valid_hex(value: Any, length: int) -> bool:
@@ -157,6 +268,10 @@ def _validate_rater_registry(registry: Any) -> Dict[str, str]:
 
 class ScoringAggregationError(ValueError):
     """Base error for scoring aggregation and unblinding."""
+
+    def __init__(self, message: str, error_code: Optional[str] = None) -> None:
+        super().__init__(message)
+        self.error_code = error_code
 
 
 class MissingScoreError(ScoringAggregationError):
@@ -720,46 +835,105 @@ def create_preregistration_lock(
     budget_drift_threshold: float = DEFAULT_BUDGET_DRIFT_THRESHOLD,
     rater_registry: Optional[Mapping[str, str]] = None,
     code_commit_sha: Optional[str] = None,
+    code_manifest_sha256: Optional[str] = None,
+    preregistration_commit_sha: Optional[str] = None,
     private_index_commitment: Optional[str] = None,
+    task_suite_commitment: Optional[str] = None,
     analysis_plan_sha256: Optional[str] = None,
     sampling_protocol_sha256: Optional[str] = None,
     exclusion_policy_sha256: Optional[str] = None,
+    claude_audit_policy: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Stage 1 lock (pre-execution): immutably freezes ALL statistical, design, rater, and commitment constants."""
+    """Stage 1 lock (pre-execution): immutably freezes ALL statistical, design, rater, and commitment constants.
+
+    C7-B01: In production profile PLAN_A_PILOT_V1, fixed-tag default policy hashes are strictly
+    forbidden; all real file/entity hashes must be explicitly provided.
+    """
     resolved_code_sha = target_commit_sha if code_commit_sha is None else code_commit_sha
     if not _is_valid_hex(target_commit_sha, 40) or not _is_valid_hex(resolved_code_sha, 40):
         raise PreUnblindLockError("target_commit_sha / code_commit_sha must be a 40-char hex string.")
     if target_commit_sha != resolved_code_sha:
         raise PreUnblindLockError("target_commit_sha and code_commit_sha must match.")
+    if preregistration_commit_sha is not None and not _is_valid_hex(preregistration_commit_sha, 40):
+        raise PreUnblindLockError("preregistration_commit_sha must be a 40-char hex string when provided.")
     if not _is_valid_hex(public_sealed_manifest_sha256, 64):
         raise PreUnblindLockError("public_sealed_manifest_sha256 must be a 64-char hex string.")
 
-    resolved_private_idx = (
-        _default_policy_hash("private_index_commitment")
-        if private_index_commitment is None
-        else private_index_commitment
+    is_production = profile_id in KNOWN_PRODUCTION_PROFILES
+
+    if is_production:
+        explicit_required = (
+            ("code_manifest_sha256", code_manifest_sha256),
+            ("private_index_commitment", private_index_commitment),
+            ("task_suite_commitment", task_suite_commitment),
+            ("analysis_plan_sha256", analysis_plan_sha256),
+            ("sampling_protocol_sha256", sampling_protocol_sha256),
+            ("exclusion_policy_sha256", exclusion_policy_sha256),
+        )
+        for fname, fval in explicit_required:
+            if fval is None:
+                raise PreUnblindLockError(
+                    f"PLAN_A_PILOT_V1 forbids default tag hash; explicit '{fname}' is mandatory.",
+                    error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
+                )
+            if not _is_valid_hex(fval, 64):
+                raise PreUnblindLockError(
+                    f"{fname} must be a 64-char hex string.",
+                    error_code="STAGE1_LOCK_INVALID",
+                )
+            if fval in FORBIDDEN_DEFAULT_POLICY_HASHES:
+                raise PreUnblindLockError(
+                    f"PLAN_A_PILOT_V1 forbids default tag hash for '{fname}'.",
+                    error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
+                )
+        resolved_code_manifest = str(code_manifest_sha256)
+        resolved_private_idx = str(private_index_commitment)
+        resolved_task_suite = str(task_suite_commitment)
+        resolved_analysis_sha = str(analysis_plan_sha256)
+        resolved_sampling_sha = str(sampling_protocol_sha256)
+        resolved_exclusion_sha = str(exclusion_policy_sha256)
+    else:
+        resolved_code_manifest = (
+            _default_policy_hash("code_manifest") if code_manifest_sha256 is None else code_manifest_sha256
+        )
+        resolved_private_idx = (
+            _default_policy_hash("private_index_commitment")
+            if private_index_commitment is None
+            else private_index_commitment
+        )
+        resolved_task_suite = (
+            _default_policy_hash("task_suite_commitment")
+            if task_suite_commitment is None
+            else task_suite_commitment
+        )
+        resolved_analysis_sha = (
+            _default_policy_hash("analysis_plan") if analysis_plan_sha256 is None else analysis_plan_sha256
+        )
+        resolved_sampling_sha = (
+            _default_policy_hash("sampling_protocol")
+            if sampling_protocol_sha256 is None
+            else sampling_protocol_sha256
+        )
+        resolved_exclusion_sha = (
+            _default_policy_hash("exclusion_policy")
+            if exclusion_policy_sha256 is None
+            else exclusion_policy_sha256
+        )
+        for fname, fval in (
+            ("code_manifest_sha256", resolved_code_manifest),
+            ("private_index_commitment", resolved_private_idx),
+            ("task_suite_commitment", resolved_task_suite),
+            ("analysis_plan_sha256", resolved_analysis_sha),
+            ("sampling_protocol_sha256", resolved_sampling_sha),
+            ("exclusion_policy_sha256", resolved_exclusion_sha),
+        ):
+            if not _is_valid_hex(fval, 64):
+                raise PreUnblindLockError(f"{fname} must be a 64-char hex string.")
+
+    validated_claude_policy = _validate_claude_audit_policy(
+        DEFAULT_CLAUDE_AUDIT_POLICY if claude_audit_policy is None else claude_audit_policy,
+        profile_id=profile_id,
     )
-    resolved_analysis_sha = (
-        _default_policy_hash("analysis_plan") if analysis_plan_sha256 is None else analysis_plan_sha256
-    )
-    resolved_sampling_sha = (
-        _default_policy_hash("sampling_protocol")
-        if sampling_protocol_sha256 is None
-        else sampling_protocol_sha256
-    )
-    resolved_exclusion_sha = (
-        _default_policy_hash("exclusion_policy")
-        if exclusion_policy_sha256 is None
-        else exclusion_policy_sha256
-    )
-    for fname, fval in (
-        ("private_index_commitment", resolved_private_idx),
-        ("analysis_plan_sha256", resolved_analysis_sha),
-        ("sampling_protocol_sha256", resolved_sampling_sha),
-        ("exclusion_policy_sha256", resolved_exclusion_sha),
-    ):
-        if not _is_valid_hex(fval, 64):
-            raise PreUnblindLockError(f"{fname} must be a 64-char hex string.")
 
     if bootstrap_resamples < 100:
         raise PreUnblindLockError("bootstrap_resamples must be >= 100.")
@@ -801,17 +975,21 @@ def create_preregistration_lock(
             raise PreUnblindLockError("PLAN_A_PILOT_V1 requires equivalence_margin_secondary == 3.0.")
 
     core = {
-        "schema_version": "2.0.0",
+        "schema_version": "3.0.0",
         "lock_stage": "preregistration_lock",
         "locked": True,
         "profile_id": profile_id,
         "code_commit_sha": resolved_code_sha,
+        "code_manifest_sha256": resolved_code_manifest,
+        "preregistration_commit_sha": preregistration_commit_sha,
         "target_commit_sha": target_commit_sha,
         "public_sealed_manifest_sha256": public_sealed_manifest_sha256,
         "private_index_commitment": resolved_private_idx,
+        "task_suite_commitment": resolved_task_suite,
         "analysis_plan_sha256": resolved_analysis_sha,
         "sampling_protocol_sha256": resolved_sampling_sha,
         "exclusion_policy_sha256": resolved_exclusion_sha,
+        "claude_audit_policy": validated_claude_policy,
         "expected_task_ids": sorted({str(t) for t in expected_task_ids}),
         "expected_replication_ids": sorted({str(r) for r in expected_replication_ids}),
         "expected_objective_groups": sorted({str(g) for g in expected_objective_groups}),
@@ -839,19 +1017,22 @@ def verify_preregistration_lock(
     require_production_profile: bool = False,
 ) -> None:
     if not isinstance(lock_payload, Mapping):
-        raise PreUnblindLockError("preregistration_lock is missing or invalid.")
+        raise PreUnblindLockError("preregistration_lock is missing or invalid.", error_code="STAGE1_LOCK_INVALID")
     required = (
         "schema_version",
         "lock_stage",
         "locked",
         "profile_id",
         "code_commit_sha",
+        "code_manifest_sha256",
         "target_commit_sha",
         "public_sealed_manifest_sha256",
         "private_index_commitment",
+        "task_suite_commitment",
         "analysis_plan_sha256",
         "sampling_protocol_sha256",
         "exclusion_policy_sha256",
+        "claude_audit_policy",
         "expected_task_ids",
         "expected_replication_ids",
         "expected_objective_groups",
@@ -871,29 +1052,57 @@ def verify_preregistration_lock(
     )
     for field in required:
         if field not in lock_payload or lock_payload[field] is None:
-            raise PreUnblindLockError(f"preregistration_lock missing required field '{field}'.")
+            raise PreUnblindLockError(
+                f"preregistration_lock missing required field '{field}'.",
+                error_code="STAGE1_LOCK_INVALID",
+            )
     if lock_payload["locked"] is not True or lock_payload["lock_stage"] != "preregistration_lock":
-        raise PreUnblindLockError("preregistration_lock is not properly locked.")
+        raise PreUnblindLockError("preregistration_lock is not properly locked.", error_code="STAGE1_LOCK_UNLOCKED")
 
     profile_id = str(lock_payload["profile_id"])
     allowed_profiles = KNOWN_PRODUCTION_PROFILES if require_production_profile else KNOWN_PROFILES
     if profile_id not in allowed_profiles:
         raise PreUnblindLockError(
-            f"Unknown or non-permitted profile_id in preregistration_lock: {profile_id!r}."
+            f"Unknown or non-permitted profile_id in preregistration_lock: {profile_id!r}.",
+            error_code="STAGE1_LOCK_INVALID",
         )
 
     if not _is_valid_hex(lock_payload["code_commit_sha"], 40) or lock_payload["code_commit_sha"] != lock_payload["target_commit_sha"]:
-        raise PreUnblindLockError("preregistration_lock code_commit_sha / target_commit_sha invalid or mismatched.")
-    for hfield in (
+        raise PreUnblindLockError(
+            "preregistration_lock code_commit_sha / target_commit_sha invalid or mismatched.",
+            error_code="STAGE1_LOCK_INVALID",
+        )
+    if lock_payload.get("preregistration_commit_sha") is not None and not _is_valid_hex(
+        lock_payload.get("preregistration_commit_sha"), 40
+    ):
+        raise PreUnblindLockError(
+            "preregistration_lock preregistration_commit_sha must be 40-char hex when provided.",
+            error_code="STAGE1_LOCK_INVALID",
+        )
+
+    hash_fields = (
+        "code_manifest_sha256",
         "public_sealed_manifest_sha256",
         "private_index_commitment",
+        "task_suite_commitment",
         "analysis_plan_sha256",
         "sampling_protocol_sha256",
         "exclusion_policy_sha256",
-    ):
-        if not _is_valid_hex(lock_payload[hfield], 64):
-            raise PreUnblindLockError(f"preregistration_lock '{hfield}' must be a 64-char hex string.")
+    )
+    for hfield in hash_fields:
+        hval = lock_payload[hfield]
+        if not _is_valid_hex(hval, 64):
+            raise PreUnblindLockError(
+                f"preregistration_lock '{hfield}' must be a 64-char hex string.",
+                error_code="STAGE1_LOCK_INVALID",
+            )
+        if profile_id in KNOWN_PRODUCTION_PROFILES and hval in FORBIDDEN_DEFAULT_POLICY_HASHES:
+            raise PreUnblindLockError(
+                f"PLAN_A_PILOT_V1 forbids default tag hash for '{hfield}'.",
+                error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
+            )
 
+    _validate_claude_audit_policy(lock_payload["claude_audit_policy"], profile_id=profile_id)
     _validate_rater_registry(lock_payload["rater_registry"])
     _validate_profile_constraints(
         profile_id=profile_id,
@@ -919,12 +1128,15 @@ def verify_preregistration_lock(
         if not math.isclose(float(lock_payload["equivalence_margin_secondary"]), DEFAULT_EQUIVALENCE_MARGIN_SECONDARY, rel_tol=0.0, abs_tol=1e-12):
             raise PreUnblindLockError("PLAN_A_PILOT_V1 requires equivalence_margin_secondary == 3.0.")
 
-    core = {k: lock_payload[k] for k in required if k != "preregistration_lock_sha256"}
+    core = {k: v for k, v in lock_payload.items() if k != "preregistration_lock_sha256"}
     computed = hashlib.sha256(
         json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()
     if computed != lock_payload["preregistration_lock_sha256"]:
-        raise PreUnblindLockError("preregistration_lock_sha256 integrity verification failed.")
+        raise PreUnblindLockError(
+            "preregistration_lock_sha256 integrity verification failed.",
+            error_code="STAGE1_LOCK_SHA256_MISMATCH",
+        )
 
 
 def _validate_profile_constraints(
@@ -983,8 +1195,16 @@ def create_pre_unblind_lock(
     equivalence_margin_primary: float = 0.05,
     sesoi_secondary_rubric: float = 5.0,
     equivalence_margin_secondary: float = 3.0,
+    execution_manifest_sha256: Optional[str] = None,
+    budget_manifest_sha256: Optional[str] = None,
+    objective_scores_manifest_sha256: Optional[str] = None,
+    packet_manifest_sha256: Optional[str] = None,
+    raw_scores_manifest_sha256: Optional[str] = None,
+    guess_manifest_sha256: Optional[str] = None,
+    blind_mapping_commitment: Optional[str] = None,
+    exclusion_decisions_sha256: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Stage 2 lock (post-execution, pre-unblind): binds to preregistration_lock_sha256 and profile_id."""
+    """Stage 2 lock (post-execution, pre-unblind): binds to preregistration_lock_sha256 and all pre-unblind evidence manifests."""
     if not isinstance(target_commit_sha, str) or len(target_commit_sha) != 40:
         raise PreUnblindLockError("target_commit_sha must be a 40-char hex string.")
     if not isinstance(preregistration_lock_sha256, str) or len(preregistration_lock_sha256) != 64:
@@ -1004,8 +1224,36 @@ def create_pre_unblind_lock(
         expected_blinded_groups=expected_blinded_groups,
     )
 
-    core = {
-        "schema_version": "5.0.0",
+    computed_excl_sha = compute_exclusion_decisions_sha256(
+        excluded_task_ids=excluded_task_ids,
+        excluded_units=excluded_units,
+        exclusion_flags=exclusion_flags,
+    )
+    if exclusion_decisions_sha256 is not None and exclusion_decisions_sha256 != computed_excl_sha:
+        raise PreUnblindLockError(
+            "exclusion_decisions_sha256 does not match excluded_task_ids/excluded_units/exclusion_flags.",
+            error_code="STAGE2_LOCK_INVALID",
+        )
+
+    evidence_hashes = {
+        "execution_manifest_sha256": execution_manifest_sha256,
+        "budget_manifest_sha256": budget_manifest_sha256,
+        "objective_scores_manifest_sha256": objective_scores_manifest_sha256,
+        "packet_manifest_sha256": packet_manifest_sha256,
+        "raw_scores_manifest_sha256": raw_scores_manifest_sha256,
+        "guess_manifest_sha256": guess_manifest_sha256,
+        "blind_mapping_commitment": blind_mapping_commitment,
+        "exclusion_decisions_sha256": computed_excl_sha,
+    }
+    for ef_name, ef_val in evidence_hashes.items():
+        if ef_val is not None and not _is_valid_hex(ef_val, 64):
+            raise PreUnblindLockError(
+                f"Stage 2 '{ef_name}' must be a 64-char hex string.",
+                error_code="STAGE2_LOCK_INVALID",
+            )
+
+    core: Dict[str, Any] = {
+        "schema_version": "6.0.0",
         "lock_stage": "pre_unblind_lock",
         "locked": True,
         "profile_id": profile_id,
@@ -1027,7 +1275,12 @@ def create_pre_unblind_lock(
         "excluded_task_ids": sorted({str(t) for t in excluded_task_ids}),
         "excluded_units": sorted({str(u) for u in excluded_units}),
         "exclusion_flags": dict(sorted((exclusion_flags or {}).items())),
+        "exclusion_decisions_sha256": computed_excl_sha,
     }
+    for ef_name, ef_val in evidence_hashes.items():
+        if ef_name != "exclusion_decisions_sha256" and ef_val is not None:
+            core[ef_name] = ef_val
+
     encoded = json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")
     lock_payload = dict(core)
     lock_payload["lock_sha256"] = hashlib.sha256(encoded).hexdigest()
@@ -1040,11 +1293,12 @@ def verify_pre_unblind_lock(
     preregistration_lock: Optional[Mapping[str, Any]] = None,
     require_preregistration_lock: bool = False,
     require_production_profile: bool = False,
+    require_evidence_hashes: bool = False,
 ) -> None:
     if not isinstance(lock_payload, Mapping):
-        raise PreUnblindLockError("Pre-unblind lock is required before unblinding.")
+        raise PreUnblindLockError("Pre-unblind lock is required before unblinding.", error_code="STAGE2_LOCK_INVALID")
     if require_preregistration_lock and preregistration_lock is None:
-        raise PreUnblindLockError("Stage 1 preregistration_lock entity is mandatory.")
+        raise PreUnblindLockError("Stage 1 preregistration_lock entity is mandatory.", error_code="STAGE1_LOCK_MISSING")
 
     base_required = (
         "schema_version",
@@ -1058,9 +1312,33 @@ def verify_pre_unblind_lock(
     )
     for field_name in base_required:
         if field_name not in lock_payload or lock_payload[field_name] is None:
-            raise PreUnblindLockError(f"Pre-unblind lock missing required field '{field_name}'.")
+            raise PreUnblindLockError(
+                f"Pre-unblind lock missing required field '{field_name}'.",
+                error_code="STAGE2_LOCK_INVALID",
+            )
     if lock_payload["locked"] is not True or lock_payload["lock_stage"] != "pre_unblind_lock":
-        raise PreUnblindLockError("Pre-unblind lock is not properly locked.")
+        raise PreUnblindLockError("Pre-unblind lock is not properly locked.", error_code="STAGE2_LOCK_UNLOCKED")
+
+    if "exclusion_decisions_sha256" in lock_payload and lock_payload["exclusion_decisions_sha256"] is not None:
+        expected_excl_sha = compute_exclusion_decisions_sha256(
+            excluded_task_ids=lock_payload["excluded_task_ids"],
+            excluded_units=lock_payload["excluded_units"],
+            exclusion_flags=lock_payload["exclusion_flags"],
+        )
+        if lock_payload["exclusion_decisions_sha256"] != expected_excl_sha:
+            raise PreUnblindLockError(
+                "Stage 2 exclusion_decisions_sha256 does not match exclusion fields.",
+                error_code="STAGE2_EVIDENCE_HASH_MISSING",
+            )
+
+    if require_evidence_hashes:
+        for ef_name in STAGE2_EVIDENCE_HASH_FIELDS:
+            ef_val = lock_payload.get(ef_name)
+            if not _is_valid_hex(ef_val, 64):
+                raise PreUnblindLockError(
+                    f"Stage 2 pre_unblind_lock missing or invalid required evidence hash '{ef_name}'.",
+                    error_code="STAGE2_EVIDENCE_HASH_MISSING",
+                )
 
     if "profile_id" in lock_payload and lock_payload["profile_id"] is not None:
         if str(lock_payload["profile_id"]) not in KNOWN_PROFILES:
@@ -1602,13 +1880,76 @@ def _task_cluster_bootstrap_stats(
     return out
 
 
+def build_unique_index(
+    records: Sequence[Mapping[str, Any]],
+    source_name: str,
+    duplicate_error_code: Optional[str] = None,
+) -> Dict[Tuple[str, str, str], Mapping[str, Any]]:
+    """C7-B02: Index (task_id, replication_id, group_id) records BEFORE any set conversion, rejecting duplicates immediately."""
+    if not isinstance(records, Sequence) or isinstance(records, (str, bytes)):
+        raise ScoringAggregationError(
+            f"[{source_name}] records must be a sequence.",
+            error_code="INVALID_RECORD_STRUCTURE",
+        )
+    index: Dict[Tuple[str, str, str], Mapping[str, Any]] = {}
+    dup_code = duplicate_error_code or f"DUPLICATE_{source_name.upper()}_RECORD"
+
+    for r_idx, rec in enumerate(records):
+        if not isinstance(rec, Mapping):
+            raise ScoringAggregationError(
+                f"[{source_name}] record[{r_idx}] must be a mapping.",
+                error_code="INVALID_RECORD_STRUCTURE",
+            )
+        tid = str(rec.get("task_id", ""))
+        rid = str(rec.get("replication_id", ""))
+        if not tid or not rid:
+            raise MissingScoreError(
+                f"[{source_name}] record[{r_idx}] missing task_id or replication_id.",
+                error_code="MISSING_UNIT_KEY",
+            )
+        if "accounting" in rec and isinstance(rec["accounting"], Mapping):
+            for gid, gdata in rec["accounting"].items():
+                key = (tid, rid, str(gid))
+                if key in index:
+                    raise DuplicateUnitError(
+                        f"[{source_name}] Duplicate key detected before set conversion: {key}.",
+                        error_code=dup_code,
+                    )
+                index[key] = gdata
+        elif "groups" in rec and isinstance(rec["groups"], Mapping):
+            for gid, gdata in rec["groups"].items():
+                key = (tid, rid, str(gid))
+                if key in index:
+                    raise DuplicateUnitError(
+                        f"[{source_name}] Duplicate key detected before set conversion: {key}.",
+                        error_code=dup_code,
+                    )
+                index[key] = gdata
+        else:
+            gid = str(rec.get("group_id", ""))
+            if not gid:
+                raise MissingScoreError(
+                    f"[{source_name}] record[{r_idx}] missing group_id.",
+                    error_code="MISSING_UNIT_KEY",
+                )
+            key = (tid, rid, gid)
+            if key in index:
+                raise DuplicateUnitError(
+                    f"[{source_name}] Duplicate key detected before set conversion: {key}.",
+                    error_code=dup_code,
+                )
+            index[key] = rec
+    return index
+
+
 def cross_verify_budget_and_scoring(
     budget_audit_report: Mapping[str, Any],
     unblinded_units: Sequence[Mapping[str, Any]],
     preregistration_lock: Mapping[str, Any],
     execution_records: Optional[Sequence[Mapping[str, Any]]] = None,
+    objective_score_records: Optional[Sequence[Mapping[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """C6-B01: Enforce 100% 420-key and exact resource value match across Stage 1 lock, budget, execution, and scoring."""
+    """C6-B01 & C7-B02: Enforce 100% 420-key and exact three-way field match across Stage 1 lock, execution, budget, and scoring."""
     verify_preregistration_lock(preregistration_lock)
     exp_tasks = list(preregistration_lock["expected_task_ids"])
     exp_reps = list(preregistration_lock["expected_replication_ids"])
@@ -1624,61 +1965,56 @@ def cross_verify_budget_and_scoring(
     if not isinstance(budget_units, Sequence):
         raise ScoringAggregationError("budget_audit_report missing 'units' sequence.")
 
-    budget_map: Dict[Tuple[str, str, str], Mapping[str, Any]] = {}
-    for b_unit in budget_units:
-        tid = str(b_unit.get("task_id", ""))
-        rid = str(b_unit.get("replication_id", ""))
-        acc = b_unit.get("accounting")
-        if not isinstance(acc, Mapping):
-            raise ScoringAggregationError(f"Budget unit ({tid}, {rid}) missing 'accounting' mapping.")
-        for gid, gacc in acc.items():
-            key = (tid, rid, str(gid))
-            if key in budget_map:
-                raise DuplicateUnitError(f"Duplicate key in budget_audit_report: {key}.")
-            budget_map[key] = gacc
-
-    scoring_map: Dict[Tuple[str, str, str], Mapping[str, Any]] = {}
-    for s_unit in unblinded_units:
-        tid = str(s_unit.get("task_id", ""))
-        rid = str(s_unit.get("replication_id", ""))
-        groups = s_unit.get("groups")
-        if not isinstance(groups, Mapping):
-            raise ScoringAggregationError(f"Scoring unit ({tid}, {rid}) missing 'groups' mapping.")
-        for gid, gdata in groups.items():
-            key = (tid, rid, str(gid))
-            if key in scoring_map:
-                raise DuplicateUnitError(f"Duplicate key in unblinded_units: {key}.")
-            scoring_map[key] = gdata
+    budget_map = build_unique_index(
+        budget_units, source_name="budget", duplicate_error_code="DUPLICATE_BUDGET_RECORD"
+    )
+    scoring_map = build_unique_index(
+        unblinded_units, source_name="scoring", duplicate_error_code="DUPLICATE_SCORING_RECORD"
+    )
 
     if set(budget_map.keys()) != expected_keys:
         raise PreregisteredUnitSetMismatchError(
             f"Budget log 420-key set mismatch against Stage 1 lock: "
             f"missing={len(expected_keys - set(budget_map.keys()))}, "
-            f"unexpected={len(set(budget_map.keys()) - expected_keys)}."
+            f"unexpected={len(set(budget_map.keys()) - expected_keys)}.",
+            error_code="BUDGET_KEY_SET_MISMATCH",
         )
     if set(scoring_map.keys()) != expected_keys:
         raise PreregisteredUnitSetMismatchError(
             f"Scoring log 420-key set mismatch against Stage 1 lock: "
             f"missing={len(expected_keys - set(scoring_map.keys()))}, "
-            f"unexpected={len(set(scoring_map.keys()) - expected_keys)}."
+            f"unexpected={len(set(scoring_map.keys()) - expected_keys)}.",
+            error_code="SCORING_KEY_SET_MISMATCH",
         )
 
+    exec_map: Optional[Dict[Tuple[str, str, str], Mapping[str, Any]]] = None
     if execution_records is not None:
-        exec_keys: set[Tuple[str, str, str]] = set()
-        for e_rec in execution_records:
-            if "groups" in e_rec and isinstance(e_rec["groups"], Mapping):
-                tid = str(e_rec.get("task_id", ""))
-                rid = str(e_rec.get("replication_id", ""))
-                for gid in e_rec["groups"].keys():
-                    exec_keys.add((tid, rid, str(gid)))
-            else:
-                exec_keys.add(
-                    (str(e_rec.get("task_id", "")), str(e_rec.get("replication_id", "")), str(e_rec.get("group_id", "")))
-                )
-        if exec_keys != expected_keys:
+        exec_map = build_unique_index(
+            execution_records,
+            source_name="execution",
+            duplicate_error_code="DUPLICATE_EXECUTION_RECORD",
+        )
+        if set(exec_map.keys()) != expected_keys:
             raise PreregisteredUnitSetMismatchError(
                 f"Execution log 420-key set mismatch against Stage 1 lock: "
-                f"missing={len(expected_keys - exec_keys)}, unexpected={len(exec_keys - expected_keys)}."
+                f"missing={len(expected_keys - set(exec_map.keys()))}, "
+                f"unexpected={len(set(exec_map.keys()) - expected_keys)}.",
+                error_code="EXECUTION_KEY_SET_MISMATCH",
+            )
+
+    obj_map: Optional[Dict[Tuple[str, str, str], Mapping[str, Any]]] = None
+    if objective_score_records is not None:
+        obj_map = build_unique_index(
+            objective_score_records,
+            source_name="objective",
+            duplicate_error_code="DUPLICATE_OBJECTIVE_RECORD",
+        )
+        if set(obj_map.keys()) != expected_keys:
+            raise PreregisteredUnitSetMismatchError(
+                f"Objective score log 420-key set mismatch against Stage 1 lock: "
+                f"missing={len(expected_keys - set(obj_map.keys()))}, "
+                f"unexpected={len(set(obj_map.keys()) - expected_keys)}.",
+                error_code="OBJECTIVE_KEY_SET_MISMATCH",
             )
 
     for key in sorted(expected_keys):
@@ -1687,13 +2023,15 @@ def cross_verify_budget_and_scoring(
         ctx = f"{key[0]}.{key[1]}.{key[2]}"
         if b_rec.get("total_billed_tokens") is None:
             raise MissingScoreError(
-                f"Budget record {ctx} has total_billed_tokens=None; formal OPT/token Pareto rejected."
+                f"Budget record {ctx} has total_billed_tokens=None; formal OPT/token Pareto rejected.",
+                error_code="TOTAL_BILLED_TOKENS_MISSING",
             )
         for int_field in ("output_tokens", "total_billed_tokens"):
             if b_rec.get(int_field) != s_rec.get(int_field):
                 raise ScoreIntegrityError(
                     f"Resource mismatch between budget and scoring at {ctx} for '{int_field}': "
-                    f"budget={b_rec.get(int_field)!r} vs scoring={s_rec.get(int_field)!r}."
+                    f"budget={b_rec.get(int_field)!r} vs scoring={s_rec.get(int_field)!r}.",
+                    error_code="RESOURCE_VALUE_MISMATCH",
                 )
         for flt_field in ("estimated_cost_usd", "elapsed_sec"):
             b_val = _require_finite_range(b_rec.get(flt_field), f"budget.{ctx}.{flt_field}", min_val=0.0)
@@ -1701,91 +2039,615 @@ def cross_verify_budget_and_scoring(
             if not math.isclose(b_val, s_val, rel_tol=0.0, abs_tol=1e-12):
                 raise ScoreIntegrityError(
                     f"Resource mismatch between budget and scoring at {ctx} for '{flt_field}': "
-                    f"budget={b_val!r} vs scoring={s_val!r}."
+                    f"budget={b_val!r} vs scoring={s_val!r}.",
+                    error_code="RESOURCE_VALUE_MISMATCH",
                 )
+
+        # C7-B02: Full execution <-> budget <-> scoring exact match
+        if exec_map is not None:
+            e_rec = exec_map[key]
+            # Three-way exact integer token fields
+            for int_field in ("output_tokens", "total_billed_tokens"):
+                e_val = e_rec.get(int_field)
+                if e_val != b_rec.get(int_field) or e_val != s_rec.get(int_field):
+                    raise ScoreIntegrityError(
+                        f"Three-way mismatch at {ctx} for '{int_field}': "
+                        f"exec={e_val!r}, budget={b_rec.get(int_field)!r}, scoring={s_rec.get(int_field)!r}.",
+                        error_code="EXECUTION_TOKEN_MISMATCH",
+                    )
+            # Execution <-> Budget exact fixed condition & accounting fields
+            for eb_field in (
+                "model_id",
+                "model_revision",
+                "logical_turns",
+                "api_calls",
+                "billing_token_accounting_mode",
+                "input_tokens",
+                "reasoning_tokens",
+                "reasoning_config",
+                "tool_config",
+            ):
+                if eb_field == "model_revision":
+                    e_mr = e_rec.get("model_revision")
+                    b_mr = b_rec.get("model_revision")
+                    if not isinstance(e_mr, str) or not e_mr.strip() or e_mr != b_mr:
+                        raise ScoreIntegrityError(
+                            f"Execution vs budget mismatch at {ctx} for 'model_revision': "
+                            f"exec={e_mr!r} vs budget={b_mr!r}.",
+                            error_code="EXECUTION_METADATA_MISMATCH",
+                        )
+                elif e_rec.get(eb_field) != b_rec.get(eb_field):
+                    raise ScoreIntegrityError(
+                        f"Execution vs budget mismatch at {ctx} for '{eb_field}': "
+                        f"exec={e_rec.get(eb_field)!r} vs budget={b_rec.get(eb_field)!r}.",
+                        error_code="EXECUTION_METADATA_MISMATCH",
+                    )
+            e_temp = _require_finite_range(e_rec.get("temperature"), f"exec.{ctx}.temperature")
+            b_temp = _require_finite_range(b_rec.get("temperature"), f"budget.{ctx}.temperature")
+            if not math.isclose(e_temp, b_temp, rel_tol=0.0, abs_tol=1e-12):
+                raise ScoreIntegrityError(
+                    f"Execution vs budget temperature mismatch at {ctx}: exec={e_temp!r} vs budget={b_temp!r}.",
+                    error_code="EXECUTION_METADATA_MISMATCH",
+                )
+
+            # Unrounded numeric match for estimated_cost_usd and elapsed_sec
+            e_cost = _require_finite_range(e_rec.get("estimated_cost_usd"), f"exec.{ctx}.estimated_cost_usd", min_val=0.0)
+            b_cost = _require_finite_range(b_rec.get("estimated_cost_usd"), f"budget.{ctx}.estimated_cost_usd", min_val=0.0)
+            if not math.isclose(e_cost, b_cost, rel_tol=0.0, abs_tol=1e-12):
+                raise ScoreIntegrityError(
+                    f"Execution vs budget estimated_cost_usd mismatch at {ctx}: exec={e_cost!r} vs budget={b_cost!r}.",
+                    error_code="EXECUTION_COST_MISMATCH",
+                )
+            e_elap = _require_finite_range(e_rec.get("elapsed_sec"), f"exec.{ctx}.elapsed_sec", min_val=0.0, strict_min=True)
+            b_elap = _require_finite_range(b_rec.get("elapsed_sec"), f"budget.{ctx}.elapsed_sec", min_val=0.0, strict_min=True)
+            if not math.isclose(e_elap, b_elap, rel_tol=0.0, abs_tol=1e-12):
+                raise ScoreIntegrityError(
+                    f"Execution vs budget elapsed_sec mismatch at {ctx}: exec={e_elap!r} vs budget={b_elap!r}.",
+                    error_code="EXECUTION_ELAPSED_MISMATCH",
+                )
+
+            # Response <-> Objective score source hash binding
+            resp_sha = e_rec.get("response_sha256")
+            if not _is_valid_hex(resp_sha, 64):
+                raise ScoreIntegrityError(
+                    f"Execution record {ctx} missing valid 64-char response_sha256.",
+                    error_code="RESPONSE_OBJECTIVE_HASH_MISMATCH",
+                )
+            if obj_map is not None:
+                o_rec = obj_map[key]
+                obj_src_sha = o_rec.get("objective_score_source_sha256")
+                if not _is_valid_hex(obj_src_sha, 64) or obj_src_sha != resp_sha:
+                    raise ScoreIntegrityError(
+                        f"Response vs objective_score_source_sha256 mismatch at {ctx}: "
+                        f"response={resp_sha!r} vs objective_source={obj_src_sha!r}.",
+                        error_code="RESPONSE_OBJECTIVE_HASH_MISMATCH",
+                    )
 
     return {
         "passed": True,
         "verified_keys": len(expected_keys),
         "execution_log_checked": execution_records is not None,
+        "objective_source_hash_checked": execution_records is not None and objective_score_records is not None,
     }
+
+
+def _verify_blind_packet_integrity(packet: Mapping[str, Any], context: str) -> str:
+    """Verify packet_sha256 is present and matches canonical recomputation."""
+    pkt_sha = packet.get("packet_sha256")
+    if not _is_valid_hex(pkt_sha, 64):
+        raise PacketHashMismatchError(
+            f"Blind packet {context} missing or invalid 64-char packet_sha256.",
+            error_code="PACKET_SHA256_MISSING",
+        )
+    core = {k: v for k, v in packet.items() if k != "packet_sha256"}
+    recomputed = hashlib.sha256(
+        json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    if recomputed != pkt_sha:
+        raise PacketHashMismatchError(
+            f"Blind packet {context} packet_sha256 mismatch (tampered packet).",
+            error_code="PACKET_MANIFEST_TAMPERED",
+        )
+    return str(pkt_sha)
+
+
+def _compare_submitted_against_rebuilt_units(
+    rebuilt_units: Sequence[Mapping[str, Any]],
+    submitted_units: Sequence[Mapping[str, Any]],
+    locked_obj_groups: Sequence[str],
+    locked_blind_groups: Sequence[str],
+) -> None:
+    """C7-B01: Enforce 100% field-by-field exact match between submitted units.json and locked-evidence rebuild."""
+    rebuilt_by_key: Dict[Tuple[str, str], Mapping[str, Any]] = {
+        (str(u["task_id"]), str(u["replication_id"])): u for u in rebuilt_units
+    }
+    submitted_by_key: Dict[Tuple[str, str], Mapping[str, Any]] = {}
+    for idx, su in enumerate(submitted_units):
+        if not isinstance(su, Mapping):
+            raise ScoreIntegrityError(f"submitted_units[{idx}] must be a mapping.", error_code="SUBMITTED_UNITS_MISMATCH")
+        key = (str(su.get("task_id", "")), str(su.get("replication_id", "")))
+        if key in submitted_by_key:
+            raise DuplicateUnitError(
+                f"Duplicate unit in submitted_units: {key}.",
+                error_code="DUPLICATE_SCORING_RECORD",
+            )
+        submitted_by_key[key] = su
+
+    if set(submitted_by_key.keys()) != set(rebuilt_by_key.keys()):
+        raise PreregisteredUnitSetMismatchError(
+            "submitted_units (task_id, replication_id) key set does not match rebuilt locked evidence.",
+            error_code="SCORING_KEY_SET_MISMATCH",
+        )
+
+    blind_set = set(locked_blind_groups)
+    for key in sorted(rebuilt_by_key.keys()):
+        ru = rebuilt_by_key[key]
+        su = submitted_by_key[key]
+        ctx = f"{key[0]}.{key[1]}"
+
+        # Verify packet_sha256 present and identical
+        s_pkt = su.get("packet_sha256")
+        if not _is_valid_hex(s_pkt, 64):
+            raise PacketHashMismatchError(
+                f"Submitted unit {ctx} missing or invalid packet_sha256.",
+                error_code="PACKET_SHA256_MISSING",
+            )
+        if s_pkt != ru["packet_sha256"]:
+            raise PacketHashMismatchError(
+                f"Submitted unit {ctx} packet_sha256 does not match locked packet.",
+                error_code="PACKET_MANIFEST_TAMPERED",
+            )
+
+        # Verify per_rater_diagnostics present and identical
+        s_diag = su.get("per_rater_diagnostics")
+        if not isinstance(s_diag, Mapping) or len(s_diag) == 0:
+            raise ScoreIntegrityError(
+                f"Submitted unit {ctx} missing per_rater_diagnostics.",
+                error_code="RATER_DIAGNOSTICS_MISSING",
+            )
+        if s_diag != ru["per_rater_diagnostics"]:
+            raise ScoreIntegrityError(
+                f"Submitted unit {ctx} per_rater_diagnostics does not match locked raw rater scores.",
+                error_code="RAW_SCORES_TAMPERED",
+            )
+
+        if su.get("inter_rater_agreement") != ru["inter_rater_agreement"]:
+            raise ScoreIntegrityError(
+                f"Submitted unit {ctx} inter_rater_agreement does not match locked raw rater scores.",
+                error_code="RAW_SCORES_TAMPERED",
+            )
+
+        if su.get("blinding_integrity_guess_audit") != ru["blinding_integrity_guess_audit"]:
+            raise ScoreIntegrityError(
+                f"Submitted unit {ctx} blinding_integrity_guess_audit does not match locked guesses/mapping.",
+                error_code="GUESS_MANIFEST_TAMPERED",
+            )
+
+        if su.get("pre_unblind_lock_sha256") != ru["pre_unblind_lock_sha256"]:
+            raise UnblindLockBindingError(
+                f"Submitted unit {ctx} pre_unblind_lock_sha256 mismatch.",
+                error_code="STAGE2_LOCK_MISMATCH",
+            )
+
+        s_groups = su.get("groups")
+        r_groups = ru["groups"]
+        if not isinstance(s_groups, Mapping) or set(s_groups.keys()) != set(locked_obj_groups):
+            raise PreregisteredUnitSetMismatchError(
+                f"Submitted unit {ctx} group keys mismatch.",
+                error_code="SCORING_KEY_SET_MISMATCH",
+            )
+
+        for gid in locked_obj_groups:
+            sg = s_groups[gid]
+            rg = r_groups[gid]
+            gctx = f"{ctx}.{gid}"
+            s_obj = _require_finite_range(sg.get("primary_objective_score"), f"{gctx}.primary_objective_score", 0.0, 1.0)
+            r_obj = float(rg["primary_objective_score"])
+            if not math.isclose(s_obj, r_obj, rel_tol=0.0, abs_tol=1e-12):
+                raise ScoreIntegrityError(
+                    f"Submitted unit {gctx} primary_objective_score ({s_obj}) tampered vs locked objective evidence ({r_obj}).",
+                    error_code="OBJECTIVE_SCORE_TAMPERED",
+                )
+            for int_f in ("output_tokens", "total_billed_tokens"):
+                if sg.get(int_f) != rg.get(int_f):
+                    raise ScoreIntegrityError(
+                        f"Submitted unit {gctx} '{int_f}' mismatch vs locked budget.",
+                        error_code="RESOURCE_VALUE_MISMATCH",
+                    )
+            for flt_f in ("estimated_cost_usd", "elapsed_sec"):
+                sv = _require_finite_range(sg.get(flt_f), f"{gctx}.{flt_f}", min_val=0.0)
+                rv = float(rg[flt_f])
+                if not math.isclose(sv, rv, rel_tol=0.0, abs_tol=1e-12):
+                    raise ScoreIntegrityError(
+                        f"Submitted unit {gctx} '{flt_f}' mismatch vs locked budget.",
+                        error_code="RESOURCE_VALUE_MISMATCH",
+                    )
+            if gid in blind_set:
+                s_sec = _require_finite_range(
+                    sg.get("secondary_consensus_total"), f"{gctx}.secondary_consensus_total", 0.0, 100.0
+                )
+                r_sec = float(rg["secondary_consensus_total"])
+                if not math.isclose(s_sec, r_sec, rel_tol=0.0, abs_tol=1e-6):
+                    raise ScoreIntegrityError(
+                        f"Submitted unit {gctx} secondary_consensus_total ({s_sec}) tampered vs locked raw scores ({r_sec}).",
+                        error_code="RAW_SCORES_TAMPERED",
+                    )
+                if sg.get("secondary_by_rater") != rg.get("secondary_by_rater") or sg.get("axis_consensus") != rg.get("axis_consensus"):
+                    raise ScoreIntegrityError(
+                        f"Submitted unit {gctx} secondary_by_rater/axis_consensus tampered vs locked raw scores.",
+                        error_code="RAW_SCORES_TAMPERED",
+                    )
+                if sg.get("source_candidate_id") != rg.get("source_candidate_id") or sg.get("blinded_subjective_evaluated") is not True:
+                    raise BlindKeyIntegrityError(
+                        f"Submitted unit {gctx} blinding metadata mismatch.",
+                        error_code="BLIND_MAPPING_TAMPERED",
+                    )
+            else:
+                if (
+                    sg.get("secondary_consensus_total") is not None
+                    or sg.get("secondary_by_rater") is not None
+                    or sg.get("axis_consensus") is not None
+                    or sg.get("source_candidate_id") is not None
+                    or sg.get("blinded_subjective_evaluated") is not False
+                ):
+                    raise ScoringAggregationError(
+                        f"Submitted baseline {gctx} violated secondary isolation.",
+                        error_code="BASELINE_ISOLATION_VIOLATION",
+                    )
+
+
+def rebuild_units_from_locked_evidence(
+    preregistration_lock: Mapping[str, Any],
+    pre_unblind_lock: Mapping[str, Any],
+    execution_records: Sequence[Mapping[str, Any]],
+    budget_records: Sequence[Mapping[str, Any]],
+    objective_score_records: Sequence[Mapping[str, Any]],
+    blind_packets: Sequence[Mapping[str, Any]],
+    raw_rater_scores: Sequence[Mapping[str, Any]],
+    guess_records: Sequence[Mapping[str, Any]],
+    blind_key_maps: Sequence[Mapping[str, Any]],
+    submitted_units: Optional[Sequence[Mapping[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    """C7-B01: Verify ALL Stage 1 & Stage 2 locked evidence manifests and rebuild canonical 60 evaluation units."""
+    verify_pre_unblind_lock(
+        pre_unblind_lock,
+        preregistration_lock=preregistration_lock,
+        require_preregistration_lock=True,
+        require_production_profile=(preregistration_lock.get("profile_id") in KNOWN_PRODUCTION_PROFILES),
+        require_evidence_hashes=True,
+    )
+
+    # 1. Verify all 7 Stage 2 evidence manifest hashes against pre_unblind_lock
+    manifest_checks = (
+        ("execution_manifest_sha256", execution_records, "EXECUTION_MANIFEST_TAMPERED"),
+        ("budget_manifest_sha256", budget_records, "BUDGET_MANIFEST_TAMPERED"),
+        ("objective_scores_manifest_sha256", objective_score_records, "OBJECTIVE_SCORE_TAMPERED"),
+        ("packet_manifest_sha256", blind_packets, "PACKET_MANIFEST_TAMPERED"),
+        ("raw_scores_manifest_sha256", raw_rater_scores, "RAW_SCORES_TAMPERED"),
+        ("guess_manifest_sha256", guess_records, "GUESS_MANIFEST_TAMPERED"),
+        ("blind_mapping_commitment", blind_key_maps, "BLIND_MAPPING_TAMPERED"),
+    )
+    for lock_field, payload_obj, err_code in manifest_checks:
+        actual_sha = compute_canonical_sha256(payload_obj)
+        expected_sha = pre_unblind_lock[lock_field]
+        if actual_sha != expected_sha:
+            raise ScoreIntegrityError(
+                f"Stage 2 evidence hash mismatch for '{lock_field}': "
+                f"expected={expected_sha}, actual={actual_sha}.",
+                error_code=err_code,
+            )
+
+    exp_tasks = list(preregistration_lock["expected_task_ids"])
+    exp_reps = list(preregistration_lock["expected_replication_ids"])
+    locked_obj_groups = list(preregistration_lock["expected_objective_groups"])
+    locked_blind_groups = list(preregistration_lock["expected_blinded_groups"])
+    unblinded_groups = [g for g in locked_obj_groups if g not in set(locked_blind_groups)]
+    expected_unit_keys = {(str(t), str(r)) for t in exp_tasks for r in exp_reps}
+    expected_420_keys = {(str(t), str(r), str(g)) for t in exp_tasks for r in exp_reps for g in locked_obj_groups}
+    rater_registry = _validate_rater_registry(preregistration_lock["rater_registry"])
+    expected_rater_ids = set(rater_registry.values())
+
+    # 2. Index 420-key evidence tables BEFORE any set conversion
+    exec_index = build_unique_index(execution_records, "execution", "DUPLICATE_EXECUTION_RECORD")
+    budget_index = build_unique_index(budget_records, "budget", "DUPLICATE_BUDGET_RECORD")
+    obj_index = build_unique_index(objective_score_records, "objective", "DUPLICATE_OBJECTIVE_RECORD")
+    if set(exec_index.keys()) != expected_420_keys:
+        raise PreregisteredUnitSetMismatchError("Execution records 420-key mismatch.", error_code="EXECUTION_KEY_SET_MISMATCH")
+    if set(budget_index.keys()) != expected_420_keys:
+        raise PreregisteredUnitSetMismatchError("Budget records 420-key mismatch.", error_code="BUDGET_KEY_SET_MISMATCH")
+    if set(obj_index.keys()) != expected_420_keys:
+        raise PreregisteredUnitSetMismatchError("Objective score records 420-key mismatch.", error_code="OBJECTIVE_KEY_SET_MISMATCH")
+
+    # Verify response_sha256 == objective_score_source_sha256 for all 420 records
+    for key in sorted(expected_420_keys):
+        r_sha = exec_index[key].get("response_sha256")
+        o_sha = obj_index[key].get("objective_score_source_sha256")
+        if not _is_valid_hex(r_sha, 64) or not _is_valid_hex(o_sha, 64) or r_sha != o_sha:
+            raise ScoreIntegrityError(
+                f"response_sha256 != objective_score_source_sha256 at {key}.",
+                error_code="RESPONSE_OBJECTIVE_HASH_MISMATCH",
+            )
+
+    # 3. Index 60 blind packets and verify packet_sha256
+    pkt_by_unit: Dict[Tuple[str, str], Mapping[str, Any]] = {}
+    for p_idx, pkt in enumerate(blind_packets):
+        if not isinstance(pkt, Mapping):
+            raise PacketHashMismatchError(f"blind_packets[{p_idx}] must be a mapping.", error_code="PACKET_MANIFEST_TAMPERED")
+        ukey = (str(pkt.get("task_id", "")), str(pkt.get("replication_id", "")))
+        if ukey in pkt_by_unit:
+            raise DuplicateUnitError(f"Duplicate blind packet for {ukey}.", error_code="DUPLICATE_PACKET_RECORD")
+        _verify_blind_packet_integrity(pkt, context=f"{ukey[0]}.{ukey[1]}")
+        pkt_by_unit[ukey] = pkt
+    if set(pkt_by_unit.keys()) != expected_unit_keys:
+        raise PreregisteredUnitSetMismatchError("Blind packets unit key set mismatch.", error_code="PACKET_MANIFEST_TAMPERED")
+
+    # 4. Index 60 blind key maps and verify seal & packet_sha256 binding
+    key_by_unit: Dict[Tuple[str, str], Mapping[str, Any]] = {}
+    for k_idx, bkey in enumerate(blind_key_maps):
+        if not isinstance(bkey, Mapping):
+            raise BlindKeyIntegrityError(f"blind_key_maps[{k_idx}] must be a mapping.", error_code="BLIND_MAPPING_TAMPERED")
+        verify_blind_key_seal(bkey)
+        ukey = (str(bkey["task_id"]), str(bkey["replication_id"]))
+        if ukey in key_by_unit:
+            raise DuplicateUnitError(f"Duplicate blind key map for {ukey}.", error_code="DUPLICATE_BLIND_KEY")
+        if bkey["packet_sha256"] != pkt_by_unit[ukey]["packet_sha256"]:
+            raise PacketHashMismatchError(
+                f"Blind key map packet_sha256 mismatch at {ukey}.",
+                error_code="PACKET_MANIFEST_TAMPERED",
+            )
+        key_by_unit[ukey] = bkey
+    if set(key_by_unit.keys()) != expected_unit_keys:
+        raise PreregisteredUnitSetMismatchError("Blind key maps unit key set mismatch.", error_code="BLIND_MAPPING_TAMPERED")
+
+    # 5. Index 180 guess records and 180 raw rater score records
+    guess_index: Dict[Tuple[str, str, str], Mapping[str, Any]] = {}
+    for g_idx, grec in enumerate(guess_records):
+        if not isinstance(grec, Mapping):
+            raise MissingGroupGuessError(f"guess_records[{g_idx}] must be a mapping.", error_code="GUESS_MANIFEST_TAMPERED")
+        gkey = (str(grec.get("task_id", "")), str(grec.get("replication_id", "")), str(grec.get("panel_id", "")))
+        if gkey in guess_index:
+            raise DuplicateUnitError(f"Duplicate guess record for {gkey}.", error_code="DUPLICATE_GUESS_RECORD")
+        guess_index[gkey] = grec
+
+    raters_by_unit: Dict[Tuple[str, str], List[Dict[str, Any]]] = {ukey: [] for ukey in expected_unit_keys}
+    seen_rater_keys: set[Tuple[str, str, str]] = set()
+    for r_idx, rrec in enumerate(raw_rater_scores):
+        if not isinstance(rrec, Mapping):
+            raise ScoreIntegrityError(f"raw_rater_scores[{r_idx}] must be a mapping.", error_code="RAW_SCORES_TAMPERED")
+        tid = str(rrec.get("task_id", ""))
+        rid = str(rrec.get("replication_id", ""))
+        pid = str(rrec.get("panel_id", ""))
+        ukey = (tid, rid)
+        rkey = (tid, rid, pid)
+        if rkey in seen_rater_keys:
+            raise DuplicateUnitError(f"Duplicate raw rater score for {rkey}.", error_code="DUPLICATE_RAW_SCORE_RECORD")
+        seen_rater_keys.add(rkey)
+        if ukey not in raters_by_unit:
+            raise PreregisteredUnitSetMismatchError(f"Unexpected unit {ukey} in raw_rater_scores.", error_code="RAW_SCORES_TAMPERED")
+        if pid not in expected_rater_ids:
+            if "claude" in pid.lower():
+                raise AuditOnlyContaminationError(f"Claude auditor '{pid}' in raw_rater_scores.", error_code="CLAUDE_CONTAMINATION")
+            raise MissingRequiredRaterError(f"Unregistered rater '{pid}' in raw_rater_scores.", error_code="RAW_SCORES_TAMPERED")
+        if rrec.get("packet_sha256") != pkt_by_unit[ukey]["packet_sha256"]:
+            raise PacketHashMismatchError(
+                f"Raw rater score packet_sha256 mismatch at {rkey}.",
+                error_code="PACKET_MANIFEST_TAMPERED",
+            )
+        if rkey not in guess_index:
+            raise MissingGroupGuessError(f"Missing guess record for {rkey}.", error_code="GUESS_MANIFEST_TAMPERED")
+        grec = guess_index[rkey]
+        if grec.get("packet_sha256") != pkt_by_unit[ukey]["packet_sha256"]:
+            raise PacketHashMismatchError(f"Guess record packet_sha256 mismatch at {rkey}.", error_code="GUESS_MANIFEST_TAMPERED")
+        if "group_guesses" in rrec and rrec["group_guesses"] != grec.get("group_guesses"):
+            raise ScoreIntegrityError(
+                f"Group guesses mismatch between raw_rater_scores and guess_records at {rkey}.",
+                error_code="GUESS_MANIFEST_TAMPERED",
+            )
+        merged_rater = dict(rrec)
+        merged_rater["group_guesses"] = grec["group_guesses"]
+        raters_by_unit[ukey].append(merged_rater)
+
+    expected_rater_triples = {(t, r, p) for t in exp_tasks for r in exp_reps for p in expected_rater_ids}
+    if seen_rater_keys != expected_rater_triples or set(guess_index.keys()) != expected_rater_triples:
+        raise MissingRequiredRaterError(
+            "raw_rater_scores / guess_records do not match exact 60 x 3 rater Cartesian set.",
+            error_code="RAW_SCORES_TAMPERED",
+        )
+
+    # 6. Rebuild all 60 canonical units from locked primary evidence
+    rebuilt_units: List[Dict[str, Any]] = []
+    for tid in sorted(exp_tasks):
+        for rid in sorted(exp_reps):
+            ukey = (tid, rid)
+            bkey = key_by_unit[ukey]
+            c2g: Mapping[str, str] = bkey["candidate_to_group"]
+            cand_obj = {
+                cand: _require_finite_range(
+                    obj_index[(tid, rid, grp)].get("primary_objective_score"),
+                    f"objective.{tid}.{rid}.{grp}",
+                    0.0,
+                    1.0,
+                )
+                for cand, grp in c2g.items()
+            }
+            blind_agg = aggregate_blind_raters(raters_by_unit[ukey], objective_scores=cand_obj)
+            baseline_objs = {
+                g: _require_finite_range(
+                    obj_index[(tid, rid, g)].get("primary_objective_score"),
+                    f"objective.{tid}.{rid}.{g}",
+                    0.0,
+                    1.0,
+                )
+                for g in unblinded_groups
+            }
+            unit_resources: Dict[str, Dict[str, Any]] = {}
+            for g in locked_obj_groups:
+                brec = budget_index[(tid, rid, g)]
+                b_mode = brec.get("billing_token_accounting_mode")
+                in_tok = int(brec["input_tokens"])
+                out_tok = int(brec["output_tokens"])
+                r_tok = brec.get("reasoning_tokens")
+                prov_tot = brec.get("provider_reported_total_billed_tokens")
+                if "total_billed_tokens" in brec and brec["total_billed_tokens"] is not None:
+                    tot_tok = int(brec["total_billed_tokens"])
+                elif b_mode == "reasoning_included_in_output":
+                    tot_tok = in_tok + out_tok
+                elif r_tok is not None:
+                    tot_tok = in_tok + out_tok + int(r_tok)
+                elif prov_tot is not None:
+                    tot_tok = int(prov_tot)
+                else:
+                    raise MissingScoreError(
+                        f"Budget record {tid}.{rid}.{g} lacks total_billed_tokens.",
+                        error_code="TOTAL_BILLED_TOKENS_MISSING",
+                    )
+                unit_resources[g] = {
+                    "output_tokens": out_tok,
+                    "total_billed_tokens": tot_tok,
+                    "estimated_cost_usd": float(brec["estimated_cost_usd"]),
+                    "elapsed_sec": float(brec["elapsed_sec"]),
+                }
+            rebuilt_units.append(
+                unblind_results(
+                    blind_agg,
+                    bkey,
+                    pre_unblind_lock=pre_unblind_lock,
+                    group_resources=unit_resources,
+                    unmatched_baseline_objectives=baseline_objs,
+                    preregistration_lock=preregistration_lock,
+                )
+            )
+
+    # 7. If submitted_units provided, enforce 100% exact field-by-field match
+    if submitted_units is not None:
+        _compare_submitted_against_rebuilt_units(
+            rebuilt_units=rebuilt_units,
+            submitted_units=submitted_units,
+            locked_obj_groups=locked_obj_groups,
+            locked_blind_groups=locked_blind_groups,
+        )
+
+    return rebuilt_units
 
 
 def validate_claude_spot_audit_logs(
     audit_logs: Sequence[Mapping[str, Any]],
     raise_on_error: bool = False,
+    expected_commit_sha: Optional[str] = None,
+    claude_audit_policy: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """C6-B03: Validate Claude spot-check audit logs (unique rounds, max 5 rounds, post-exec modifications_allowed=False)."""
+    """C6-B03 & C7-B05: Validate Claude spot-check audit logs against Stage 1 policy."""
     violations: List[str] = []
-    if not isinstance(audit_logs, Sequence):
-        violations.append("audit_logs must be a sequence.")
-        if raise_on_error:
-            raise AuditOnlyContaminationError("; ".join(violations))
-        return {"passed": False, "log_count": 0, "violations": violations}
+    error_codes: List[str] = []
+    max_allowed = CLAUDE_MAX_ALLOWED_ROUNDS
+    if isinstance(claude_audit_policy, Mapping) and isinstance(claude_audit_policy.get("maximum_rounds"), int):
+        max_allowed = int(claude_audit_policy["maximum_rounds"])
 
-    if len(audit_logs) > CLAUDE_MAX_ALLOWED_ROUNDS:
+    if not isinstance(audit_logs, Sequence) or isinstance(audit_logs, (str, bytes)):
+        violations.append("audit_logs must be a sequence.")
+        error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
+        if raise_on_error:
+            raise AuditOnlyContaminationError("; ".join(violations), error_code="CLAUDE_AUDIT_POLICY_VIOLATION")
+        return {"passed": False, "log_count": 0, "violations": violations, "error_codes": error_codes}
+
+    if len(audit_logs) > max_allowed:
         violations.append(
-            f"Claude spot-check total rounds ({len(audit_logs)}) exceeds max_allowed_rounds ({CLAUDE_MAX_ALLOWED_ROUNDS})."
+            f"Claude spot-check total rounds ({len(audit_logs)}) exceeds max_allowed_rounds ({max_allowed})."
         )
+        error_codes.append("CLAUDE_AUDIT_LIMIT_EXCEEDED")
 
     seen_rounds: set[int] = set()
     for idx, log in enumerate(audit_logs):
         ctx = f"claude_audit_log[{idx}]"
         if not isinstance(log, Mapping):
             violations.append(f"{ctx} must be a mapping.")
+            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
             continue
         if log.get("schema_version") != "1.0.0":
             violations.append(f"{ctx}: schema_version must be '1.0.0'.")
+            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
         if log.get("record_mode") != "audit_only":
             violations.append(f"{ctx}: record_mode must be 'audit_only'.")
+            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
         auditor_id = log.get("auditor_id")
         if not isinstance(auditor_id, str) or not auditor_id.startswith("claude"):
             violations.append(f"{ctx}: auditor_id must start with 'claude', got {auditor_id!r}.")
+            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
         max_rounds = log.get("max_allowed_rounds")
-        if max_rounds != CLAUDE_MAX_ALLOWED_ROUNDS:
-            violations.append(f"{ctx}: max_allowed_rounds must be {CLAUDE_MAX_ALLOWED_ROUNDS}, got {max_rounds!r}.")
+        if max_rounds != max_allowed:
+            violations.append(f"{ctx}: max_allowed_rounds must be {max_allowed}, got {max_rounds!r}.")
+            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
         audit_round = log.get("audit_round")
-        if isinstance(audit_round, bool) or not isinstance(audit_round, int) or not (1 <= audit_round <= CLAUDE_MAX_ALLOWED_ROUNDS):
-            violations.append(f"{ctx}: audit_round must be integer in [1, {CLAUDE_MAX_ALLOWED_ROUNDS}], got {audit_round!r}.")
+        if isinstance(audit_round, bool) or not isinstance(audit_round, int) or not (1 <= audit_round <= max_allowed):
+            violations.append(f"{ctx}: audit_round must be integer in [1, {max_allowed}], got {audit_round!r}.")
+            error_codes.append("CLAUDE_AUDIT_LIMIT_EXCEEDED")
         elif audit_round in seen_rounds:
             violations.append(f"{ctx}: duplicate audit_round={audit_round} across Claude audit logs.")
+            error_codes.append("CLAUDE_AUDIT_DUPLICATE_ROUND")
         else:
             seen_rounds.add(audit_round)
 
         stage = log.get("audit_stage")
         if stage not in CLAUDE_VALID_STAGES:
             violations.append(f"{ctx}: invalid audit_stage={stage!r}.")
-        if not _is_valid_hex(log.get("target_commit_sha"), 40):
+            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
+        log_commit = log.get("target_commit_sha")
+        if not _is_valid_hex(log_commit, 40):
             violations.append(f"{ctx}: invalid 40-char target_commit_sha.")
+            error_codes.append("CLAUDE_AUDIT_COMMIT_MISMATCH")
+        elif expected_commit_sha is not None and log_commit != expected_commit_sha:
+            violations.append(
+                f"{ctx}: target_commit_sha ({log_commit}) does not match Stage 1 code_commit_sha ({expected_commit_sha})."
+            )
+            error_codes.append("CLAUDE_AUDIT_COMMIT_MISMATCH")
         if log.get("intervention_boundary_respected") is not True:
             violations.append(f"{ctx}: intervention_boundary_respected must be True.")
+            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
         if log.get("winner_override_forbidden") is not True:
             violations.append(f"{ctx}: winner_override_forbidden must be True.")
+            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
+
+        # C7-B05: Allow pre-registered unperformed rounds with explicit reason_code
+        status = log.get("status", "performed")
+        if status == "not_performed":
+            reason_code = log.get("not_performed_reason_code")
+            if not isinstance(reason_code, str) or not reason_code.strip():
+                violations.append(f"{ctx}: status='not_performed' requires non-empty not_performed_reason_code.")
+                error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
+        elif status != "performed":
+            violations.append(f"{ctx}: invalid status={status!r}.")
+            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
 
         findings = log.get("findings")
         if not isinstance(findings, list):
             violations.append(f"{ctx}: findings must be a list.")
+            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
             continue
         for f_idx, finding in enumerate(findings):
             if not isinstance(finding, Mapping):
                 violations.append(f"{ctx}.findings[{f_idx}] must be a mapping.")
+                error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
                 continue
             mod_allowed = finding.get("modifications_allowed")
             if not isinstance(mod_allowed, bool):
                 violations.append(f"{ctx}.findings[{f_idx}]: modifications_allowed must be bool.")
+                error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
             elif stage in CLAUDE_POST_EXECUTION_STAGES and mod_allowed is True:
                 violations.append(
                     f"{ctx}.findings[{f_idx}]: modifications_allowed=True is forbidden during post-execution stage '{stage}'."
                 )
+                error_codes.append("CLAUDE_POST_EXEC_MODIFICATION_FORBIDDEN")
 
+    sorted_codes = sorted(set(error_codes))
     report = {
         "passed": len(violations) == 0,
         "log_count": len(audit_logs),
         "seen_rounds": sorted(seen_rounds),
         "violations": violations,
+        "error_codes": sorted_codes,
     }
     if raise_on_error and violations:
-        raise AuditOnlyContaminationError("; ".join(violations))
+        raise AuditOnlyContaminationError("; ".join(violations), error_code=sorted_codes[0] if sorted_codes else None)
     return report
 
 

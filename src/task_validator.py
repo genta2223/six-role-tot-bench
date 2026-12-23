@@ -52,10 +52,116 @@ CATEGORY_TO_METRIC = {
 VALID_AUTHOR_SOURCES = ("external", "chatgpt", "neon")
 EXPECTED_AUTHOR_QUOTAS = {"external": 6, "chatgpt": 3, "neon": 3}
 EXPECTED_CLEAN_BY_AUTHOR = {"external": 2, "chatgpt": 1, "neon": 1}
+VALID_HIDDEN_TESTS_NA_REASONS = frozenset(
+    {
+        "NUMERIC_MATCH_TASK",
+        "AUTO_VERIFY_TASK",
+        "UNSEEN_PREDICTION_TASK",
+        "NON_CODE_GRADING_MODE",
+    }
+)
 
 
 class TaskSuiteValidationError(ValueError):
     """Raised when a benchmark task suite fails substantive 3-tier or cross-allocation checks."""
+
+
+def _is_non_empty_value(value: Any) -> bool:
+    if value is None or isinstance(value, bool):
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (list, dict)):
+        return len(value) > 0
+    if isinstance(value, (int, float)):
+        return True
+    return False
+
+
+def validate_task_bundle_file(
+    bundle_payload: Any,
+    suite_task: Mapping[str, Any],
+    context: str = "task_bundle",
+) -> Dict[str, Any]:
+    """C7-B03: Validate that a sealed artifact file is a substantive task bundle matching suite.json."""
+    violations: List[str] = []
+    error_codes: List[str] = []
+
+    if not isinstance(bundle_payload, Mapping) or len(bundle_payload) == 0:
+        violations.append(f"{context}: task bundle must be a non-empty JSON object (empty '{{}}' forbidden).")
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
+        return {"passed": False, "violations": violations, "error_codes": error_codes}
+
+    expected_tid = suite_task.get("task_id")
+    expected_prompt = suite_task.get("prompt")
+    expected_metric = suite_task.get("primary_objective_metric")
+    expected_criteria = suite_task.get("objective_criteria")
+
+    b_tid = bundle_payload.get("task_id")
+    if not isinstance(b_tid, str) or not b_tid.strip():
+        violations.append(f"{context}: missing non-empty 'task_id'.")
+    elif b_tid != expected_tid:
+        violations.append(f"{context}: task_id mismatch vs suite.json ({b_tid!r} != {expected_tid!r}).")
+
+    b_prompt = bundle_payload.get("prompt")
+    if not isinstance(b_prompt, str) or len(b_prompt.strip()) < 20:
+        violations.append(f"{context}: missing non-empty 'prompt' (min 20 chars).")
+    elif b_prompt != expected_prompt:
+        violations.append(f"{context}: prompt mismatch vs suite.json.")
+
+    b_mode = bundle_payload.get("grading_mode")
+    if not isinstance(b_mode, str) or b_mode not in set(CATEGORY_TO_METRIC.values()):
+        violations.append(f"{context}: invalid or missing 'grading_mode'.")
+    elif b_mode != expected_metric:
+        violations.append(
+            f"{context}: grading_mode ({b_mode!r}) does not match suite primary_objective_metric ({expected_metric!r})."
+        )
+
+    if not _is_non_empty_value(bundle_payload.get("reference_answer")):
+        violations.append(f"{context}: missing non-empty 'reference_answer'.")
+
+    b_criteria = bundle_payload.get("objective_criteria")
+    if not isinstance(b_criteria, Mapping) or len(b_criteria) == 0:
+        violations.append(f"{context}: missing non-empty 'objective_criteria'.")
+    elif b_criteria != expected_criteria:
+        violations.append(f"{context}: objective_criteria mismatch vs suite.json.")
+
+    if not _is_non_empty_value(bundle_payload.get("grader")):
+        violations.append(f"{context}: missing non-empty 'grader'.")
+
+    vcases = bundle_payload.get("validation_cases")
+    if not isinstance(vcases, Mapping):
+        violations.append(f"{context}: missing 'validation_cases' mapping.")
+    else:
+        for case_key in ("correct", "incorrect", "boundary"):
+            case_val = vcases.get(case_key)
+            if not isinstance(case_val, list) or len(case_val) == 0:
+                violations.append(f"{context}: validation_cases['{case_key}'] must be a non-empty list.")
+
+    hidden_tests = bundle_payload.get("hidden_tests")
+    if b_mode == "hidden_tests":
+        if not isinstance(hidden_tests, (list, Mapping)) or len(hidden_tests) == 0:
+            violations.append(f"{context}: grading_mode='hidden_tests' requires non-empty 'hidden_tests'.")
+        elif isinstance(hidden_tests, Mapping) and hidden_tests.get("status") == "not_applicable":
+            violations.append(f"{context}: hidden_tests cannot be 'not_applicable' for grading_mode='hidden_tests'.")
+    elif hidden_tests is not None:
+        if isinstance(hidden_tests, Mapping) and hidden_tests.get("status") == "not_applicable":
+            reason = hidden_tests.get("reason_code")
+            if reason not in VALID_HIDDEN_TESTS_NA_REASONS:
+                violations.append(
+                    f"{context}: hidden_tests not_applicable requires predefined reason_code, got {reason!r}."
+                )
+        elif not _is_non_empty_value(hidden_tests):
+            violations.append(f"{context}: hidden_tests must be non-empty or predefined not_applicable.")
+
+    if violations:
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
+    return {
+        "passed": len(violations) == 0,
+        "task_id": b_tid if isinstance(b_tid, str) else None,
+        "violations": violations,
+        "error_codes": error_codes,
+    }
 
 
 def _check_json_type(value: Any, expected: Any) -> bool:
@@ -150,11 +256,17 @@ def validate_against_tasks_schema(
     suite_payload: Mapping[str, Any],
     schema_path: Optional[Path] = None,
     raise_on_error: bool = False,
+    require_draft202012: bool = True,
 ) -> Dict[str, Any]:
-    """Validate suite_payload against benchmarks/tasks_schema.json (JSON Schema Draft 2020-12)."""
+    """Validate suite_payload against benchmarks/tasks_schema.json (JSON Schema Draft 2020-12).
+
+    C7-B03: In production mode (require_draft202012=True), fallback without jsonschema.Draft202012Validator
+    is strictly forbidden and immediately fails.
+    """
     s_path = DEFAULT_TASKS_SCHEMA_PATH if schema_path is None else Path(schema_path)
     schema = json.loads(s_path.read_text(encoding="utf-8"))
     errors: List[str] = []
+    error_codes: List[str] = []
 
     try:
         from jsonschema import Draft202012Validator  # type: ignore
@@ -163,14 +275,25 @@ def validate_against_tasks_schema(
         for err in sorted(validator.iter_errors(suite_payload), key=lambda e: list(e.path)):
             loc = ".".join(str(p) for p in err.path) or "$"
             errors.append(f"{loc}: {err.message}")
+        if errors:
+            error_codes.append("TASKS_SCHEMA_VIOLATION")
     except ImportError:
-        _validate_schema_node(suite_payload, schema, schema, "$", errors)
+        if require_draft202012:
+            errors.append(
+                "jsonschema.Draft202012Validator is required in production mode (fallback forbidden)."
+            )
+            error_codes.append("JSONSCHEMA_VALIDATOR_MISSING")
+        else:
+            _validate_schema_node(suite_payload, schema, schema, "$", errors)
+            if errors:
+                error_codes.append("TASKS_SCHEMA_VIOLATION")
 
     report = {
         "passed": len(errors) == 0,
         "schema_path": s_path.as_posix(),
         "schema_draft": "2020-12",
         "violations": errors,
+        "error_codes": error_codes,
     }
     if raise_on_error and errors:
         raise TaskSuiteValidationError("; ".join(errors))
@@ -204,6 +327,8 @@ def validate_task_suite(
     seen_ids: set[str] = set()
     seen_family_ids: set[str] = set()
     external_family_ids: List[str] = []
+    external_rank_by_family: Dict[str, int] = {}
+    error_codes: List[str] = []
     category_counts: Dict[str, int] = {cat: 0 for cat in REQUIRED_CATEGORIES}
     clean_by_category: Dict[str, int] = {cat: 0 for cat in REQUIRED_CATEGORIES}
     author_counts: Dict[str, int] = {src: 0 for src in VALID_AUTHOR_SOURCES}
@@ -272,6 +397,8 @@ def validate_task_suite(
         sel_rank = task.get("selection_rank")
         if isinstance(sel_rank, bool) or not isinstance(sel_rank, int) or sel_rank < 1:
             violations.append(f"Task '{task_id}' selection_rank must be int >= 1.")
+        elif author_source == "external" and isinstance(fam_id, str) and len(fam_id.strip()) >= 2:
+            external_rank_by_family[fam_id.strip()] = sel_rank
 
         metric = task.get("primary_objective_metric")
         expected_metric = CATEGORY_TO_METRIC[category]
@@ -280,41 +407,85 @@ def validate_task_suite(
                 f"Task '{task_id}' ({category}) must use primary_objective_metric='{expected_metric}', got {metric!r}."
             )
 
-    # C6-B04: Validate external_sampling_history when required or present
+    # C6-B04 & C7-B03: Strict external_sampling_history validation
     if require_sampling_history or "external_sampling_history" in suite_payload:
         hist = suite_payload.get("external_sampling_history")
         if not isinstance(hist, Mapping):
             violations.append("Missing or invalid 'external_sampling_history' mapping.")
+            error_codes.append("MISSING_SAMPLING_HISTORY")
         else:
             pool_sha = hist.get("frozen_pool_sha256")
             if not isinstance(pool_sha, str) or len(pool_sha) != 64 or not all(
                 c in "0123456789abcdef" for c in pool_sha.lower()
             ):
                 violations.append("external_sampling_history.frozen_pool_sha256 must be a 64-char hex SHA-256.")
+                error_codes.append("INVALID_SAMPLING_HISTORY")
             if hist.get("sampling_seed") is None or isinstance(hist.get("sampling_seed"), bool):
                 violations.append("external_sampling_history.sampling_seed must be an integer or string.")
+                error_codes.append("INVALID_SAMPLING_HISTORY")
             cand_recs = hist.get("candidate_records")
             if not isinstance(cand_recs, list) or len(cand_recs) < 6:
                 violations.append("external_sampling_history.candidate_records must contain at least 6 records.")
+                error_codes.append("INVALID_SAMPLING_HISTORY")
             else:
                 selected_fams: List[str] = []
+                selected_rank_by_fam: Dict[str, int] = {}
+                seen_cand_ids: set[str] = set()
                 for c_idx, crec in enumerate(cand_recs):
                     if not isinstance(crec, Mapping):
                         violations.append(f"external_sampling_history.candidate_records[{c_idx}] must be a mapping.")
+                        error_codes.append("INVALID_SAMPLING_HISTORY")
                         continue
+                    cid = crec.get("candidate_id")
+                    if not isinstance(cid, str) or not cid.strip():
+                        violations.append(f"external_sampling_history.candidate_records[{c_idx}] missing candidate_id.")
+                        error_codes.append("INVALID_SAMPLING_HISTORY")
+                    elif cid in seen_cand_ids:
+                        violations.append(f"Duplicate candidate_id '{cid}' in external_sampling_history.candidate_records.")
+                        error_codes.append("DUPLICATE_CANDIDATE_ID")
+                    else:
+                        seen_cand_ids.add(cid)
+
                     if crec.get("status") == "selected":
                         cfam = crec.get("source_family_id")
+                        crank = crec.get("selection_rank")
                         if not isinstance(cfam, str) or len(cfam.strip()) < 2:
                             violations.append(f"Selected candidate_records[{c_idx}] missing valid source_family_id.")
+                            error_codes.append("INVALID_SAMPLING_HISTORY")
                         else:
-                            selected_fams.append(cfam.strip())
+                            cfam_norm = cfam.strip()
+                            selected_fams.append(cfam_norm)
+                            if isinstance(crank, int) and not isinstance(crank, bool) and crank >= 1:
+                                selected_rank_by_fam[cfam_norm] = crank
+                            else:
+                                violations.append(
+                                    f"Selected candidate_records[{c_idx}] invalid selection_rank: {crank!r}."
+                                )
+                                error_codes.append("SELECTION_RANK_MISMATCH")
+
+                if len(selected_fams) != 6:
+                    violations.append(
+                        f"external_sampling_history must have exactly 6 selected candidates, got {len(selected_fams)}."
+                    )
+                    error_codes.append("INVALID_SELECTED_CANDIDATE_COUNT")
                 if len(selected_fams) != len(set(selected_fams)):
                     violations.append("Duplicate source_family_id among selected external_sampling_history candidates.")
-                missing_ext_fams = sorted(set(external_family_ids) - set(selected_fams))
-                if missing_ext_fams:
+                    error_codes.append("DUPLICATE_SOURCE_FAMILY_ID")
+                if set(selected_fams) != set(external_family_ids):
+                    missing_ext_fams = sorted(set(external_family_ids) - set(selected_fams))
+                    extra_sel_fams = sorted(set(selected_fams) - set(external_family_ids))
                     violations.append(
-                        f"External task source_family_id(s) not recorded as selected in external_sampling_history: {missing_ext_fams}."
+                        f"Selected external_sampling_history family set mismatch vs external tasks: "
+                        f"missing={missing_ext_fams}, extra={extra_sel_fams}."
                     )
+                    error_codes.append("SELECTED_FAMILY_SET_MISMATCH")
+                for fam, t_rank in sorted(external_rank_by_family.items()):
+                    if fam in selected_rank_by_fam and selected_rank_by_fam[fam] != t_rank:
+                        violations.append(
+                            f"selection_rank mismatch for external family '{fam}': "
+                            f"task={t_rank} != candidate_record={selected_rank_by_fam[fam]}."
+                        )
+                        error_codes.append("SELECTION_RANK_MISMATCH")
 
     # 1. Exact category counts (3 per category = 12 total) & 1 clean control per category
     for cat in REQUIRED_CATEGORIES:
@@ -374,6 +545,7 @@ def validate_task_suite(
         author_summary=author_summary,
         total_tasks=len(tasks),
         raise_on_error=raise_on_error,
+        error_codes=error_codes,
     )
 
 
@@ -383,13 +555,18 @@ def _finalize_validation(
     author_summary: Dict[str, Any],
     total_tasks: int,
     raise_on_error: bool,
+    error_codes: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
+    codes = sorted(set(error_codes or []))
+    if violations and not codes:
+        codes = ["TASK_SUITE_VALIDATION_FAILED"]
     report = {
         "passed": len(violations) == 0,
         "total_tasks": total_tasks,
         "categories": category_summary,
         "author_sources": author_summary,
         "violations": violations,
+        "error_codes": codes,
     }
     if raise_on_error and violations:
         raise TaskSuiteValidationError("; ".join(violations))

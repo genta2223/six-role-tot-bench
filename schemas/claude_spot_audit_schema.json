@@ -51,6 +51,13 @@
       "type": "string",
       "pattern": "^[0-9a-f]{40}$"
     },
+    "status": {
+      "type": "string",
+      "enum": ["performed", "not_performed"]
+    },
+    "not_performed_reason_code": {
+      "type": ["string", "null"]
+    },
     "spot_check_scope": {
       "type": "object",
       "additionalProperties": false,

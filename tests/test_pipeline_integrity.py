@@ -25,6 +25,7 @@ import hashlib
 import io
 import json
 import math
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -97,6 +98,7 @@ def _make_budget_entry(
         "invoice_reconciled": invoice_reconciled,
         "elapsed_sec": elapsed_sec,
         "model_id": "gemini-2.5-pro",
+        "model_revision": "2026-01",
         "reasoning_config": {"budget_mode": "fixed"},
         "temperature": temperature,
         "tool_config": "none",
@@ -118,6 +120,309 @@ def _make_full_7group_budget_unit(task_id: str, rep_id: str) -> dict:
             "G5": _make_budget_entry("G5", reasoning_tokens=203, estimated_cost_usd=0.0258, elapsed_sec=12.2),
         },
     }
+
+
+def _live_code_manifest_sha256() -> str:
+    return manifest_audit.compute_file_sha256(REPO_ROOT / manifest_audit.DEFAULT_MANIFEST_REL_PATH)
+
+
+def _stage1_explicit_hashes(
+    public_sealed_manifest_sha256: str = "e" * 64,
+    private_index_commitment: str = "1" * 64,
+    task_suite_commitment: str = "2" * 64,
+    code_manifest_sha256: str | None = None,
+) -> dict:
+    return {
+        "public_sealed_manifest_sha256": public_sealed_manifest_sha256,
+        "private_index_commitment": private_index_commitment,
+        "task_suite_commitment": task_suite_commitment,
+        "code_manifest_sha256": code_manifest_sha256 or _live_code_manifest_sha256(),
+        "analysis_plan_sha256": hashlib.sha256(b"plan-a-pilot-v1-analysis-plan-entity").hexdigest(),
+        "sampling_protocol_sha256": hashlib.sha256(b"plan-a-pilot-v1-sampling-protocol-entity").hexdigest(),
+        "exclusion_policy_sha256": hashlib.sha256(b"plan-a-pilot-v1-exclusion-policy-entity").hexdigest(),
+    }
+
+
+def _make_valid_claude_audit_logs(commit_sha: str) -> list[dict]:
+    return [
+        {
+            "schema_version": "1.0.0",
+            "record_mode": "audit_only",
+            "auditor_id": "claude_spot_auditor",
+            "audit_round": 1,
+            "max_allowed_rounds": 5,
+            "audit_stage": "prereg_grader_audit",
+            "target_commit_sha": commit_sha,
+            "status": "performed",
+            "findings": [
+                {
+                    "finding_id": "F01",
+                    "severity": "INFO",
+                    "description": "Pre-registration grader audit batch 1 passed.",
+                    "modifications_allowed": True,
+                }
+            ],
+            "intervention_boundary_respected": True,
+            "winner_override_forbidden": True,
+        },
+        {
+            "schema_version": "1.0.0",
+            "record_mode": "audit_only",
+            "auditor_id": "claude_spot_auditor",
+            "audit_round": 2,
+            "max_allowed_rounds": 5,
+            "audit_stage": "prereg_grader_audit",
+            "target_commit_sha": commit_sha,
+            "status": "performed",
+            "findings": [],
+            "intervention_boundary_respected": True,
+            "winner_override_forbidden": True,
+        },
+        {
+            "schema_version": "1.0.0",
+            "record_mode": "audit_only",
+            "auditor_id": "claude_spot_auditor",
+            "audit_round": 3,
+            "max_allowed_rounds": 5,
+            "audit_stage": "post_generation_leak_spot_check",
+            "target_commit_sha": commit_sha,
+            "status": "performed",
+            "findings": [
+                {
+                    "finding_id": "F03",
+                    "severity": "INFO",
+                    "description": "8-packet leak spot check clean.",
+                    "modifications_allowed": False,
+                }
+            ],
+            "intervention_boundary_respected": True,
+            "winner_override_forbidden": True,
+        },
+        {
+            "schema_version": "1.0.0",
+            "record_mode": "audit_only",
+            "auditor_id": "claude_spot_auditor",
+            "audit_round": 4,
+            "max_allowed_rounds": 5,
+            "audit_stage": "post_score_lock_discrepancy_audit",
+            "target_commit_sha": commit_sha,
+            "status": "not_performed",
+            "not_performed_reason_code": "NO_DISCREPANCY_EXCEEDING_THRESHOLD",
+            "findings": [],
+            "intervention_boundary_respected": True,
+            "winner_override_forbidden": True,
+        },
+    ]
+
+
+def _build_complete_locked_evidence_bundle(
+    root: Path,
+    task_ids: list[str] | None = None,
+    excluded_units: list[str] | None = None,
+    perfect_guesses: bool = False,
+    budget_drift_g3: bool = False,
+    public_sealed_manifest_sha256: str = "b" * 64,
+    private_index_commitment: str = "c" * 64,
+    task_suite_commitment: str = "d" * 64,
+) -> dict:
+    """Build a complete Commit 8 locked evidence bundle (Stage 1 + Stage 2 + 7 primary evidence files + Claude audit)."""
+    root.mkdir(parents=True, exist_ok=True)
+    commit_sha = "a" * 40
+    tids = list(task_ids or PILOT_12_TASKS)
+    prereg = scoring_aggregator.create_preregistration_lock(
+        target_commit_sha=commit_sha,
+        expected_task_ids=tids,
+        bootstrap_resamples=100,
+        bootstrap_seed=20261219,
+        permutation_iterations=10000,
+        permutation_seed=20261224,
+        **_stage1_explicit_hashes(
+            public_sealed_manifest_sha256=public_sealed_manifest_sha256,
+            private_index_commitment=private_index_commitment,
+            task_suite_commitment=task_suite_commitment,
+        ),
+    )
+
+    g_obj = {
+        "G0_direct": 0.55,
+        "G0_cot": 0.68,
+        "G1": 0.65,
+        "G2": 0.72,
+        "G3": 0.88,
+        "G4": 0.78,
+        "G5": 0.86,
+    }
+    g_sec = {"G2": 15.0, "G3": 17.5, "G4": 16.0, "G5": 17.4}
+    blinded_outputs = {
+        g: SAMPLE_CLEAN_RESPONSE + f"\n補足バリエーション {idx}。"
+        for idx, g in enumerate(("G2", "G3", "G4", "G5"), start=1)
+    }
+
+    execution_units: list[dict] = []
+    budget_units: list[dict] = []
+    objective_units: list[dict] = []
+    blind_packets: list[dict] = []
+    blind_key_maps: list[dict] = []
+    raw_rater_scores: list[dict] = []
+    guess_records: list[dict] = []
+
+    for tid in tids:
+        for rid in PILOT_5_REPS:
+            b_unit = _make_full_7group_budget_unit(tid, rid)
+            # Match _build_synthetic_60_units G3 total_billed_tokens=2840 (1220 + 1420 + 200)
+            b_unit["groups"]["G3"]["input_tokens"] = 1220
+            b_unit["groups"]["G3"]["internal_deliberation_tokens"] = 1020
+            b_unit["groups"]["G3"]["output_tokens"] = 1420
+            b_unit["groups"]["G3"]["reasoning_tokens"] = 200
+            if tid == tids[0]:
+                b_unit["groups"]["G3"]["estimated_cost_usd"] = 0.050 if rid in ("rep_01", "rep_02") else 0.020
+            if budget_drift_g3 and tid == tids[0] and rid == "rep_01":
+                b_unit["groups"]["G3"]["input_tokens"] = 5000
+            budget_units.append(b_unit)
+
+            exec_groups: dict = {}
+            obj_groups: dict = {}
+            for gid, b_rec in b_unit["groups"].items():
+                in_tok = int(b_rec["input_tokens"])
+                out_tok = int(b_rec["output_tokens"])
+                r_tok = int(b_rec["reasoning_tokens"])
+                tot_tok = in_tok + out_tok + r_tok
+                resp_sha = hashlib.sha256(f"resp::{tid}::{rid}::{gid}".encode("utf-8")).hexdigest()
+                exec_groups[gid] = {
+                    **copy.deepcopy(b_rec),
+                    "total_billed_tokens": tot_tok,
+                    "response_sha256": resp_sha,
+                    "retry_events": [],
+                }
+                obj_groups[gid] = {
+                    "primary_objective_score": g_obj[gid],
+                    "objective_score_source_sha256": resp_sha,
+                }
+            execution_units.append({"task_id": tid, "replication_id": rid, "groups": exec_groups})
+            objective_units.append({"task_id": tid, "replication_id": rid, "groups": obj_groups})
+
+            unit_seed = anonymizer.derive_unit_secret_seed("pilot-secret", tid, rid)
+            pkt, bkey = anonymizer.build_blind_packet(tid, blinded_outputs, seed=unit_seed, replication_id=rid)
+            pkt_sha = pkt["packet_sha256"]
+            c2g = bkey["candidate_to_group"]
+            blind_packets.append(pkt)
+            blind_key_maps.append(bkey)
+
+            for panel_id, rtype, rrole, off in (
+                ("neon_six_role_panel", "ai_panel", "neon", 0.4),
+                ("chatgpt_independent_panel", "ai_panel", "chatgpt", 0.0),
+                ("independent_human_rater", "human_rater", "human", -0.4),
+            ):
+                scores = {
+                    cand: {ax: g_sec[grp] + off for ax in scoring_aggregator.RUBRIC_AXES}
+                    for cand, grp in c2g.items()
+                }
+                guesses = {cand: (grp if perfect_guesses else "G2") for cand, grp in c2g.items()}
+                raw_hash = scoring_aggregator.compute_raw_scores_sha256(
+                    panel_id, commit_sha, tid, rid, scores, packet_sha256=pkt_sha
+                )
+                raw_rater_scores.append(
+                    {
+                        "panel_id": panel_id,
+                        "rater_type": rtype,
+                        "rater_role": rrole,
+                        "target_commit_sha": commit_sha,
+                        "packet_sha256": pkt_sha,
+                        "task_id": tid,
+                        "replication_id": rid,
+                        "scores": scores,
+                        "raw_scores_sha256": raw_hash,
+                        "group_guesses": guesses,
+                    }
+                )
+                guess_records.append(
+                    {
+                        "task_id": tid,
+                        "replication_id": rid,
+                        "panel_id": panel_id,
+                        "packet_sha256": pkt_sha,
+                        "group_guesses": guesses,
+                    }
+                )
+
+    pre_lock = scoring_aggregator.create_pre_unblind_lock(
+        target_commit_sha=commit_sha,
+        expected_task_ids=tids,
+        preregistration_lock_sha256=prereg["preregistration_lock_sha256"],
+        excluded_units=excluded_units or [],
+        bootstrap_resamples=100,
+        bootstrap_seed=20261219,
+        permutation_iterations=10000,
+        permutation_seed=20261224,
+        execution_manifest_sha256=scoring_aggregator.compute_canonical_sha256(execution_units),
+        budget_manifest_sha256=scoring_aggregator.compute_canonical_sha256(budget_units),
+        objective_scores_manifest_sha256=scoring_aggregator.compute_canonical_sha256(objective_units),
+        packet_manifest_sha256=scoring_aggregator.compute_canonical_sha256(blind_packets),
+        raw_scores_manifest_sha256=scoring_aggregator.compute_canonical_sha256(raw_rater_scores),
+        guess_manifest_sha256=scoring_aggregator.compute_canonical_sha256(guess_records),
+        blind_mapping_commitment=scoring_aggregator.compute_canonical_sha256(blind_key_maps),
+    )
+
+    rebuilt_units = scoring_aggregator.rebuild_units_from_locked_evidence(
+        preregistration_lock=prereg,
+        pre_unblind_lock=pre_lock,
+        execution_records=execution_units,
+        budget_records=budget_units,
+        objective_score_records=objective_units,
+        blind_packets=blind_packets,
+        raw_rater_scores=raw_rater_scores,
+        guess_records=guess_records,
+        blind_key_maps=blind_key_maps,
+    )
+    claude_logs = _make_valid_claude_audit_logs(commit_sha)
+
+    def _dump(name: str, obj: object) -> Path:
+        p = root / name
+        p.write_bytes((json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        return p
+
+    paths = {
+        "prereg": _dump("preregistration_lock.json", prereg),
+        "pre": _dump("pre_unblind_lock.json", pre_lock),
+        "execution": _dump("execution_420.json", {"units": execution_units}),
+        "budget": _dump("budget_420.json", {"units": budget_units}),
+        "objective": _dump("objective_scores_420.json", {"units": objective_units}),
+        "packets": _dump("packets_60.json", {"packets": blind_packets}),
+        "raw_scores": _dump("raw_scores_180.json", {"raw_scores": raw_rater_scores}),
+        "guesses": _dump("guesses_180.json", {"guesses": guess_records}),
+        "blind_keys": _dump("blind_keys_60.json", {"blind_keys": blind_key_maps}),
+        "units": _dump("unblinded_60.json", {"units": rebuilt_units}),
+        "claude_audit": _dump("claude_audit_logs.json", {"audit_logs": claude_logs}),
+        "repo": REPO_ROOT,
+    }
+    return paths
+
+
+def _audit_cli_args_from_paths(paths: dict, overrides: dict | None = None) -> list[str]:
+    cfg = dict(paths)
+    if overrides:
+        cfg.update(overrides)
+    args = [
+        "--mode", "audit-run",
+        "--budget-json", str(cfg["budget"]),
+        "--units-json", str(cfg["units"]),
+        "--pre-unblind-lock", str(cfg["pre"]),
+        "--prereg-lock", str(cfg["prereg"]),
+        "--repo-root", str(cfg["repo"]),
+    ]
+    opt_map = (
+        ("execution", "--execution-json"),
+        ("objective", "--objective-scores-json"),
+        ("packets", "--packets-json"),
+        ("raw_scores", "--raw-scores-json"),
+        ("guesses", "--guesses-json"),
+        ("blind_keys", "--blind-keys-json"),
+        ("claude_audit", "--claude-audit-json"),
+    )
+    for key, flag in opt_map:
+        if cfg.get(key) is not None:
+            args.extend([flag, str(cfg[key])])
+    return args
 
 
 def _build_synthetic_60_units(
@@ -298,8 +603,8 @@ class TestC1ASealedCommitmentAndTwoStageLock(unittest.TestCase):
             commit_sha = "a" * 40
             prereg = scoring_aggregator.create_preregistration_lock(
                 target_commit_sha=commit_sha,
-                public_sealed_manifest_sha256=pub["public_manifest_sha256"],
                 expected_task_ids=PILOT_12_TASKS,
+                **_stage1_explicit_hashes(public_sealed_manifest_sha256=pub["public_manifest_sha256"]),
             )
             wrong_pre = scoring_aggregator.create_pre_unblind_lock(
                 target_commit_sha=commit_sha,
@@ -421,9 +726,38 @@ def _make_schema_valid_12_task_suite(sealed_dir: Path) -> tuple[dict, list[Path]
     created_files: list[Path] = []
     candidate_records = []
     for rank, (tid, cat, metric, src, is_clean, rel_path) in enumerate(spec_rows, start=1):
+        prompt_text = f"Solve benchmark task {tid} rigorously using primary evidence and deterministic checks."
+        obj_criteria = {
+            "evaluation_type": metric,
+            "checks": [{"check_id": f"chk_{tid}", "description": "Primary check", "weight": 1.0}],
+        }
+        na_reason_map = {
+            "numeric_match": "NUMERIC_MATCH_TASK",
+            "auto_verify": "AUTO_VERIFY_TASK",
+            "unseen_prediction": "UNSEEN_PREDICTION_TASK",
+        }
+        hidden_tests_val = (
+            [{"test_id": f"ht_{tid}_1", "input": "x", "expected": "y"}]
+            if metric == "hidden_tests"
+            else {"status": "not_applicable", "reason_code": na_reason_map[metric]}
+        )
+        bundle_payload = {
+            "task_id": tid,
+            "prompt": prompt_text,
+            "grading_mode": metric,
+            "reference_answer": f"Deterministic reference solution for {tid}.",
+            "objective_criteria": obj_criteria,
+            "grader": {"type": metric, "entrypoint": f"grade_{tid}"},
+            "validation_cases": {
+                "correct": [{"input": "valid_sample", "expected_score": 1.0}],
+                "incorrect": [{"input": "wrong_sample", "expected_score": 0.0}],
+                "boundary": [{"input": "edge_sample", "expected_score": 0.5}],
+            },
+            "hidden_tests": hidden_tests_val,
+        }
         fpath = sealed_dir / rel_path
         fpath.parent.mkdir(parents=True, exist_ok=True)
-        fpath.write_bytes(f'{{"task_id": "{tid}", "clean": {str(is_clean).lower()}}}\n'.encode("utf-8"))
+        fpath.write_bytes((json.dumps(bundle_payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
         created_files.append(fpath)
         fam_id = f"fam_{tid}"
         tasks.append(
@@ -440,7 +774,7 @@ def _make_schema_valid_12_task_suite(sealed_dir: Path) -> tuple[dict, list[Path]
                 "selection_rank": rank,
                 "primary_objective_metric": metric,
                 "artifact_relative_path": rel_path,
-                "prompt": f"Solve benchmark task {tid} rigorously using primary evidence and deterministic checks.",
+                "prompt": prompt_text,
                 "expected_output_sections": ["結論", "根拠と分析", "限界と反証条件", "検証手順・実装"],
                 "token_budget": {
                     "target_internal_deliberation_tokens": 1000,
@@ -448,10 +782,7 @@ def _make_schema_valid_12_task_suite(sealed_dir: Path) -> tuple[dict, list[Path]
                     "max_relative_diff": 0.05,
                     "turn_targets": [250, 250, 250, 250],
                 },
-                "objective_criteria": {
-                    "evaluation_type": metric,
-                    "checks": [{"check_id": f"chk_{tid}", "description": "Primary check", "weight": 1.0}],
-                },
+                "objective_criteria": obj_criteria,
                 "forbidden_leak_terms_extra": [],
             }
         )
@@ -544,11 +875,11 @@ class TestFull60UnitPlanAScoringAndRegressions(unittest.TestCase):
         commit_sha = "d" * 40
         prereg = scoring_aggregator.create_preregistration_lock(
             target_commit_sha=commit_sha,
-            public_sealed_manifest_sha256="e" * 64,
             expected_task_ids=PILOT_12_TASKS,
             bootstrap_resamples=200,
             permutation_iterations=10000,
             permutation_seed=777,
+            **_stage1_explicit_hashes(public_sealed_manifest_sha256="e" * 64),
         )
         # Exclude 2 replications of T01_pilot to test unequal-replication task-equal weighting (C5-FIX-04)
         pre_lock = scoring_aggregator.create_pre_unblind_lock(
@@ -652,14 +983,18 @@ class TestC1DColabCleanRoomVerifier(unittest.TestCase):
 
             # 2. --mode reveal-verify with matching preregistration_lock.json
             commit_sha = "f" * 40
+            sealed_task_ids = [t["task_id"] for t in suite_payload["tasks"]]
             prereg = scoring_aggregator.create_preregistration_lock(
                 target_commit_sha=commit_sha,
-                public_sealed_manifest_sha256=seal_rep["public_manifest_sha256"],
-                private_index_commitment=seal_rep["private_index_commitment"],
-                expected_task_ids=PILOT_12_TASKS,
+                expected_task_ids=sealed_task_ids,
                 bootstrap_resamples=100,
                 permutation_iterations=10000,
                 permutation_seed=123,
+                **_stage1_explicit_hashes(
+                    public_sealed_manifest_sha256=seal_rep["public_manifest_sha256"],
+                    private_index_commitment=seal_rep["private_index_commitment"],
+                    task_suite_commitment=seal_rep["task_suite_commitment"],
+                ),
             )
             prereg_path = root / "preregistration_lock.json"
             prereg_path.write_bytes((json.dumps(prereg, indent=2) + "\n").encode("utf-8"))
@@ -684,36 +1019,26 @@ class TestC1DColabCleanRoomVerifier(unittest.TestCase):
             self.assertFalse(rev_bad["passed"])
 
             # 3. --mode audit-run on full 60-unit / 420-record / 720-eval synthetic bundle
-            pre_lock = scoring_aggregator.create_pre_unblind_lock(
-                target_commit_sha=commit_sha,
-                expected_task_ids=PILOT_12_TASKS,
-                preregistration_lock_sha256=prereg["preregistration_lock_sha256"],
-                bootstrap_resamples=100,
-                permutation_iterations=10000,
-                permutation_seed=123,
+            bundle = _build_complete_locked_evidence_bundle(
+                root / "audit_bundle",
+                task_ids=sealed_task_ids,
+                public_sealed_manifest_sha256=seal_rep["public_manifest_sha256"],
+                private_index_commitment=seal_rep["private_index_commitment"],
+                task_suite_commitment=seal_rep["task_suite_commitment"],
             )
-            pre_lock_path = root / "pre_unblind_lock.json"
-            pre_lock_path.write_bytes((json.dumps(pre_lock, indent=2) + "\n").encode("utf-8"))
-
-            unblinded_units = _build_synthetic_60_units(commit_sha, prereg, pre_lock, perfect_guesses=False)
-            units_path = root / "unblinded_60.json"
-            units_path.write_bytes((json.dumps({"units": unblinded_units}) + "\n").encode("utf-8"))
-
-            budget_units = _build_matching_budget_from_units(unblinded_units)
-            budget_path = root / "budget_420.json"
-            budget_path.write_bytes((json.dumps({"units": budget_units}) + "\n").encode("utf-8"))
-
-            mock_repo = root / "mock_repo"
-            (mock_repo / "src").mkdir(parents=True)
-            (mock_repo / "src" / "clean.py").write_text("x = 1\n", encoding="utf-8")
-            manifest_audit.generate_manifest(mock_repo)
-
             audit_rep = colab_verify_pilot.run_audit_run_mode(
-                budget_path=budget_path,
-                unblinded_units_path=units_path,
-                pre_unblind_lock_path=pre_lock_path,
-                prereg_lock_path=prereg_path,
-                repo_root=mock_repo,
+                budget_path=bundle["budget"],
+                unblinded_units_path=bundle["units"],
+                pre_unblind_lock_path=bundle["pre"],
+                prereg_lock_path=bundle["prereg"],
+                repo_root=bundle["repo"],
+                execution_path=bundle["execution"],
+                objective_scores_path=bundle["objective"],
+                packets_path=bundle["packets"],
+                raw_scores_path=bundle["raw_scores"],
+                guesses_path=bundle["guesses"],
+                blind_keys_path=bundle["blind_keys"],
+                claude_audit_path=bundle["claude_audit"],
             )
             self.assertTrue(audit_rep["passed"], msg=str(audit_rep.get("errors")))
             self.assertEqual(audit_rep["budget_audit"]["total_resource_records"], 420)
@@ -1222,50 +1547,7 @@ def _setup_valid_audit_bundle(
     root: Path,
     excluded_units: list[str] | None = None,
 ) -> dict[str, Path]:
-    commit_sha = "a" * 40
-    prereg = scoring_aggregator.create_preregistration_lock(
-        target_commit_sha=commit_sha,
-        public_sealed_manifest_sha256="b" * 64,
-        private_index_commitment="c" * 64,
-        expected_task_ids=PILOT_12_TASKS,
-        bootstrap_resamples=100,
-        bootstrap_seed=20261219,
-        permutation_iterations=10000,
-        permutation_seed=20261224,
-    )
-    pre_lock = scoring_aggregator.create_pre_unblind_lock(
-        target_commit_sha=commit_sha,
-        expected_task_ids=PILOT_12_TASKS,
-        preregistration_lock_sha256=prereg["preregistration_lock_sha256"],
-        excluded_units=excluded_units or [],
-        bootstrap_resamples=100,
-        bootstrap_seed=20261219,
-        permutation_iterations=10000,
-        permutation_seed=20261224,
-    )
-    units = _build_synthetic_60_units(commit_sha, prereg, pre_lock, perfect_guesses=False)
-    budget_units = _build_matching_budget_from_units(units)
-
-    mock_repo = root / "mock_repo"
-    (mock_repo / "src").mkdir(parents=True, exist_ok=True)
-    (mock_repo / "src" / "clean.py").write_text("x = 1\n", encoding="utf-8")
-    manifest_audit.generate_manifest(mock_repo)
-
-    prereg_path = root / "preregistration_lock.json"
-    pre_path = root / "pre_unblind_lock.json"
-    units_path = root / "unblinded_60.json"
-    budget_path = root / "budget_420.json"
-    prereg_path.write_bytes((json.dumps(prereg, indent=2) + "\n").encode("utf-8"))
-    pre_path.write_bytes((json.dumps(pre_lock, indent=2) + "\n").encode("utf-8"))
-    units_path.write_bytes((json.dumps({"units": units}) + "\n").encode("utf-8"))
-    budget_path.write_bytes((json.dumps({"units": budget_units}) + "\n").encode("utf-8"))
-    return {
-        "prereg": prereg_path,
-        "pre": pre_path,
-        "units": units_path,
-        "budget": budget_path,
-        "repo": mock_repo,
-    }
+    return _build_complete_locked_evidence_bundle(root, excluded_units=excluded_units)
 
 
 class TestC6B01BudgetExecutionScoringCrossVerification(unittest.TestCase):
@@ -1275,16 +1557,7 @@ class TestC6B01BudgetExecutionScoringCrossVerification(unittest.TestCase):
             paths = _setup_valid_audit_bundle(root)
 
             # Baseline valid CLI audit-run passes
-            rc, rep = _run_colab_cli(
-                [
-                    "--mode", "audit-run",
-                    "--budget-json", str(paths["budget"]),
-                    "--units-json", str(paths["units"]),
-                    "--pre-unblind-lock", str(paths["pre"]),
-                    "--prereg-lock", str(paths["prereg"]),
-                    "--repo-root", str(paths["repo"]),
-                ]
-            )
+            rc, rep = _run_colab_cli(_audit_cli_args_from_paths(paths))
             self.assertEqual(rc, 0, msg=str(rep.get("violations")))
             self.assertTrue(rep["passed"])
 
@@ -1293,16 +1566,7 @@ class TestC6B01BudgetExecutionScoringCrossVerification(unittest.TestCase):
             b_data = json.loads(paths["budget"].read_text(encoding="utf-8"))
             b_data["units"][-1]["replication_id"] = "rep_99"
             bad_rep_path.write_bytes((json.dumps(b_data) + "\n").encode("utf-8"))
-            rc1, rep1 = _run_colab_cli(
-                [
-                    "--mode", "audit-run",
-                    "--budget-json", str(bad_rep_path),
-                    "--units-json", str(paths["units"]),
-                    "--pre-unblind-lock", str(paths["pre"]),
-                    "--prereg-lock", str(paths["prereg"]),
-                    "--repo-root", str(paths["repo"]),
-                ]
-            )
+            rc1, rep1 = _run_colab_cli(_audit_cli_args_from_paths(paths, {"budget": bad_rep_path}))
             self.assertEqual(rc1, 1)
             self.assertFalse(rep1["passed"])
 
@@ -1311,16 +1575,7 @@ class TestC6B01BudgetExecutionScoringCrossVerification(unittest.TestCase):
             b_cost = json.loads(paths["budget"].read_text(encoding="utf-8"))
             b_cost["units"][0]["groups"]["G3"]["estimated_cost_usd"] = 999.0
             bad_cost_path.write_bytes((json.dumps(b_cost) + "\n").encode("utf-8"))
-            rc2, rep2 = _run_colab_cli(
-                [
-                    "--mode", "audit-run",
-                    "--budget-json", str(bad_cost_path),
-                    "--units-json", str(paths["units"]),
-                    "--pre-unblind-lock", str(paths["pre"]),
-                    "--prereg-lock", str(paths["prereg"]),
-                    "--repo-root", str(paths["repo"]),
-                ]
-            )
+            rc2, rep2 = _run_colab_cli(_audit_cli_args_from_paths(paths, {"budget": bad_cost_path}))
             self.assertEqual(rc2, 1)
             self.assertFalse(rep2["passed"])
 
@@ -1330,31 +1585,12 @@ class TestC6B01BudgetExecutionScoringCrossVerification(unittest.TestCase):
             for gdata in b_mod["units"][1]["groups"].values():
                 gdata["model_id"] = "gemini-2.5-flash-rogue"
             bad_model_path.write_bytes((json.dumps(b_mod) + "\n").encode("utf-8"))
-            rc3, rep3 = _run_colab_cli(
-                [
-                    "--mode", "audit-run",
-                    "--budget-json", str(bad_model_path),
-                    "--units-json", str(paths["units"]),
-                    "--pre-unblind-lock", str(paths["pre"]),
-                    "--prereg-lock", str(paths["prereg"]),
-                    "--repo-root", str(paths["repo"]),
-                ]
-            )
+            rc3, rep3 = _run_colab_cli(_audit_cli_args_from_paths(paths, {"budget": bad_model_path}))
             self.assertEqual(rc3, 1)
             self.assertFalse(rep3["passed"])
 
             # (4) Production profile PLAN_A_PILOT_V1 forbids overriding --drift-threshold 0.20
-            rc4, rep4 = _run_colab_cli(
-                [
-                    "--mode", "audit-run",
-                    "--budget-json", str(paths["budget"]),
-                    "--units-json", str(paths["units"]),
-                    "--pre-unblind-lock", str(paths["pre"]),
-                    "--prereg-lock", str(paths["prereg"]),
-                    "--repo-root", str(paths["repo"]),
-                    "--drift-threshold", "0.20",
-                ]
-            )
+            rc4, rep4 = _run_colab_cli(_audit_cli_args_from_paths(paths) + ["--drift-threshold", "0.20"])
             self.assertEqual(rc4, 1)
             self.assertFalse(rep4["passed"])
 
@@ -1391,11 +1627,15 @@ class TestC6B02Stage1InheritanceAndMandatoryVerification(unittest.TestCase):
             seal_rep = colab_verify_pilot.run_seal_mode(sealed_dir, suite_path, pub_out, priv_out)
             self.assertTrue(seal_rep["passed"], msg=str(seal_rep))
 
+            sealed_task_ids = [t["task_id"] for t in suite_payload["tasks"]]
             unlocked_s1 = scoring_aggregator.create_preregistration_lock(
                 target_commit_sha="a" * 40,
-                public_sealed_manifest_sha256=seal_rep["public_manifest_sha256"],
-                private_index_commitment=seal_rep["private_index_commitment"],
-                expected_task_ids=PILOT_12_TASKS,
+                expected_task_ids=sealed_task_ids,
+                **_stage1_explicit_hashes(
+                    public_sealed_manifest_sha256=seal_rep["public_manifest_sha256"],
+                    private_index_commitment=seal_rep["private_index_commitment"],
+                    task_suite_commitment=seal_rep["task_suite_commitment"],
+                ),
             )
             unlocked_s1["locked"] = False
             unlocked_path = root / "unlocked_prereg.json"
@@ -1438,16 +1678,7 @@ class TestC6B02Stage1InheritanceAndMandatoryVerification(unittest.TestCase):
             unknown_s1["profile_id"] = "UNKNOWN_ROGUE_PROFILE_V9"
             unknown_path = root / "unknown_prereg.json"
             unknown_path.write_bytes((json.dumps(unknown_s1) + "\n").encode("utf-8"))
-            rc_unk, rep_unk = _run_colab_cli(
-                [
-                    "--mode", "audit-run",
-                    "--budget-json", str(paths["budget"]),
-                    "--units-json", str(paths["units"]),
-                    "--pre-unblind-lock", str(paths["pre"]),
-                    "--prereg-lock", str(unknown_path),
-                    "--repo-root", str(paths["repo"]),
-                ]
-            )
+            rc_unk, rep_unk = _run_colab_cli(_audit_cli_args_from_paths(paths, {"prereg": unknown_path}))
             self.assertEqual(rc_unk, 1)
             self.assertFalse(rep_unk["passed"])
 
@@ -1661,11 +1892,15 @@ class TestC6B04UnifiedSealingPrivateIndexAndSchema(unittest.TestCase):
                 ]
             )
             self.assertEqual(rc_ok, 0, msg=str(rep_ok))
+            sealed_task_ids = [t["task_id"] for t in suite_payload["tasks"]]
             prereg = scoring_aggregator.create_preregistration_lock(
                 target_commit_sha="a" * 40,
-                public_sealed_manifest_sha256=rep_ok["public_manifest_sha256"],
-                private_index_commitment=rep_ok["private_index_commitment"],
-                expected_task_ids=PILOT_12_TASKS,
+                expected_task_ids=sealed_task_ids,
+                **_stage1_explicit_hashes(
+                    public_sealed_manifest_sha256=rep_ok["public_manifest_sha256"],
+                    private_index_commitment=rep_ok["private_index_commitment"],
+                    task_suite_commitment=rep_ok["task_suite_commitment"],
+                ),
             )
             prereg_path = root / "prereg_ok.json"
             prereg_path.write_bytes((json.dumps(prereg) + "\n").encode("utf-8"))
@@ -1820,15 +2055,7 @@ class TestC6B06ColabGuardsNonDestructiveDualSeries(unittest.TestCase):
             paths = _setup_valid_audit_bundle(root / "audit_case", excluded_units=["T01_pilot::rep_01", "T01_pilot::rep_02"])
             report_out = root / "audit_report.json"
             rc_a, rep_a = _run_colab_cli(
-                [
-                    "--mode", "audit-run",
-                    "--budget-json", str(paths["budget"]),
-                    "--units-json", str(paths["units"]),
-                    "--pre-unblind-lock", str(paths["pre"]),
-                    "--prereg-lock", str(paths["prereg"]),
-                    "--repo-root", str(paths["repo"]),
-                    "--report-out", str(report_out),
-                ]
+                _audit_cli_args_from_paths(paths) + ["--report-out", str(report_out)]
             )
             self.assertEqual(rc_a, 0, msg=str(rep_a.get("violations")))
             self.assertEqual(rep_a["integrity_status"], "PASS")
@@ -1842,33 +2069,19 @@ class TestC6B06ColabGuardsNonDestructiveDualSeries(unittest.TestCase):
 
             # Report overwrite refused
             rc_ow, rep_ow = _run_colab_cli(
-                [
-                    "--mode", "audit-run",
-                    "--budget-json", str(paths["budget"]),
-                    "--units-json", str(paths["units"]),
-                    "--pre-unblind-lock", str(paths["pre"]),
-                    "--prereg-lock", str(paths["prereg"]),
-                    "--repo-root", str(paths["repo"]),
-                    "--report-out", str(report_out),
-                ]
+                _audit_cli_args_from_paths(paths) + ["--report-out", str(report_out)]
             )
             self.assertEqual(rc_ow, 1)
             self.assertFalse(rep_ow["passed"])
 
-            # (5) Non-destructive on budget failure (input bytes unchanged) & mandatory repo audit
+            # (5) Non-destructive on repository guard failure (unrelated repo) & input bytes unchanged
             before_budget_bytes = paths["budget"].read_bytes()
             before_units_bytes = paths["units"].read_bytes()
-            # Tamper repo manifest -> mandatory repo audit must fail
-            (paths["repo"] / "src" / "clean.py").write_text("assert True\n", encoding="utf-8")
+            rogue_repo = root / "rogue_repo"
+            (rogue_repo / "src").mkdir(parents=True)
+            (rogue_repo / "src" / "clean.py").write_text("assert True\n", encoding="utf-8")
             rc_repo_fail, rep_repo_fail = _run_colab_cli(
-                [
-                    "--mode", "audit-run",
-                    "--budget-json", str(paths["budget"]),
-                    "--units-json", str(paths["units"]),
-                    "--pre-unblind-lock", str(paths["pre"]),
-                    "--prereg-lock", str(paths["prereg"]),
-                    "--repo-root", str(paths["repo"]),
-                ]
+                _audit_cli_args_from_paths(paths, {"repo": rogue_repo})
             )
             self.assertEqual(rc_repo_fail, 1)
             self.assertFalse(rep_repo_fail["passed"])
@@ -1876,6 +2089,451 @@ class TestC6B06ColabGuardsNonDestructiveDualSeries(unittest.TestCase):
             self.assertTrue(rep_repo_fail["all_attempts_preserved"])
             self.assertEqual(paths["budget"].read_bytes(), before_budget_bytes)
             self.assertEqual(paths["units"].read_bytes(), before_units_bytes)
+
+
+def _run_colab_subprocess(argv: list[str]) -> tuple[int, dict]:
+    """Execute colab/colab_verify_pilot.py in an independent child subprocess and parse JSON stdout."""
+    cmd = [sys.executable, str(REPO_ROOT / "colab" / "colab_verify_pilot.py")] + list(argv)
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False, cwd=str(REPO_ROOT))
+    payload = json.loads(proc.stdout)
+    return proc.returncode, payload
+
+
+class TestE2ESubprocessIntegrity(unittest.TestCase):
+    """Commit 8 mandatory independent-subprocess CLI E2E integration tests (E2E-01..E2E-24)."""
+
+    def _assert_e2e_fail(self, rc: int, report: dict, expected_code: str) -> None:
+        self.assertNotEqual(rc, 0, msg=f"Expected non-zero returncode, got {rc}; report={report}")
+        self.assertIs(report.get("passed"), False, msg=str(report))
+        self.assertIs(report.get("formal_release_allowed"), False, msg=str(report))
+        self.assertIn(expected_code, report.get("error_codes", []), msg=f"Missing {expected_code} in {report.get('error_codes')}")
+
+    def test_e2e_01_full_seal_prereg_audit_reveal_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            pub_out = root / "public" / "preregistered_sealed_hashes.json"
+            priv_out = sealed_dir / "private_manifest.json"
+
+            # 1. Seal
+            rc_s, rep_s = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(pub_out),
+                    "--private-out", str(priv_out),
+                ]
+            )
+            self.assertEqual(rc_s, 0, msg=str(rep_s))
+            self.assertTrue(rep_s["passed"])
+            self.assertEqual(rep_s["error_codes"], [])
+
+            # 2. Register Stage 1 + build Stage 2 locked evidence + audit-run
+            sealed_task_ids = [t["task_id"] for t in suite_payload["tasks"]]
+            bundle = _build_complete_locked_evidence_bundle(
+                root / "run",
+                task_ids=sealed_task_ids,
+                public_sealed_manifest_sha256=rep_s["public_manifest_sha256"],
+                private_index_commitment=rep_s["private_index_commitment"],
+                task_suite_commitment=rep_s["task_suite_commitment"],
+            )
+            rc_a, rep_a = _run_colab_subprocess(_audit_cli_args_from_paths(bundle))
+            self.assertEqual(rc_a, 0, msg=str(rep_a))
+            self.assertTrue(rep_a["passed"])
+            self.assertTrue(rep_a["formal_release_allowed"])
+            self.assertEqual(rep_a["error_codes"], [])
+
+            # 3. Reveal-verify
+            rc_r, rep_r = _run_colab_subprocess(
+                [
+                    "--mode", "reveal-verify",
+                    "--sealed-dir", str(sealed_dir),
+                    "--public-manifest", str(pub_out),
+                    "--private-manifest", str(priv_out),
+                    "--prereg-lock", str(bundle["prereg"]),
+                ]
+            )
+            self.assertEqual(rc_r, 0, msg=str(rep_r))
+            self.assertTrue(rep_r["passed"])
+            self.assertTrue(rep_r["formal_release_allowed"])
+            self.assertEqual(rep_r["error_codes"], [])
+
+    def test_e2e_02_g3_objective_score_single_tamper_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            tampered_units = json.loads(bundle["units"].read_text(encoding="utf-8"))
+            tampered_units["units"][0]["groups"]["G3"]["primary_objective_score"] = 0.0
+            tampered_path = root / "units_g3_1_tampered.json"
+            tampered_path.write_bytes((json.dumps(tampered_units) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"units": tampered_path}))
+            self._assert_e2e_fail(rc, rep, "OBJECTIVE_SCORE_TAMPERED")
+
+    def test_e2e_03_g3_objective_score_all_60_tamper_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            tampered_units = json.loads(bundle["units"].read_text(encoding="utf-8"))
+            for u in tampered_units["units"]:
+                u["groups"]["G3"]["primary_objective_score"] = 0.0
+            tampered_path = root / "units_g3_60_tampered.json"
+            tampered_path.write_bytes((json.dumps(tampered_units) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"units": tampered_path}))
+            self._assert_e2e_fail(rc, rep, "OBJECTIVE_SCORE_TAMPERED")
+
+    def test_e2e_04_packet_sha256_missing_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            tampered_units = json.loads(bundle["units"].read_text(encoding="utf-8"))
+            del tampered_units["units"][0]["packet_sha256"]
+            tampered_path = root / "units_no_pkt_sha.json"
+            tampered_path.write_bytes((json.dumps(tampered_units) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"units": tampered_path}))
+            self._assert_e2e_fail(rc, rep, "PACKET_SHA256_MISSING")
+
+    def test_e2e_05_raw_rater_scores_swap_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            tampered_raw = json.loads(bundle["raw_scores"].read_text(encoding="utf-8"))
+            tampered_raw["raw_scores"][0]["scores"]["CAND_1"]["A1"] = 1.0
+            tampered_path = root / "raw_scores_tampered.json"
+            tampered_path.write_bytes((json.dumps(tampered_raw) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"raw_scores": tampered_path}))
+            self._assert_e2e_fail(rc, rep, "RAW_SCORES_TAMPERED")
+
+    def test_e2e_06_stage1_default_policy_tag_hash_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            bad_s1 = json.loads(bundle["prereg"].read_text(encoding="utf-8"))
+            bad_s1["analysis_plan_sha256"] = scoring_aggregator._default_policy_hash("analysis_plan")
+            core = {k: v for k, v in bad_s1.items() if k != "preregistration_lock_sha256"}
+            bad_s1["preregistration_lock_sha256"] = scoring_aggregator.compute_canonical_sha256(core)
+            bad_s1_path = root / "prereg_default_tag.json"
+            bad_s1_path.write_bytes((json.dumps(bad_s1) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"prereg": bad_s1_path}))
+            self._assert_e2e_fail(rc, rep, "STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN")
+
+    def test_e2e_07_execution_log_cost_999_usd_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            bad_exec = json.loads(bundle["execution"].read_text(encoding="utf-8"))
+            bad_exec["units"][0]["groups"]["G3"]["estimated_cost_usd"] = 999.0
+            bad_exec_path = root / "exec_cost_999.json"
+            bad_exec_path.write_bytes((json.dumps(bad_exec) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"execution": bad_exec_path}))
+            self._assert_e2e_fail(rc, rep, "EXECUTION_COST_MISMATCH")
+
+    def test_e2e_08_execution_log_duplicate_record_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            bad_exec = json.loads(bundle["execution"].read_text(encoding="utf-8"))
+            bad_exec["units"].append(copy.deepcopy(bad_exec["units"][0]))
+            bad_exec_path = root / "exec_dup.json"
+            bad_exec_path.write_bytes((json.dumps(bad_exec) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"execution": bad_exec_path}))
+            self._assert_e2e_fail(rc, rep, "DUPLICATE_EXECUTION_RECORD")
+
+    def test_e2e_09_execution_log_missing_disallows_release(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"execution": None}))
+            self._assert_e2e_fail(rc, rep, "MISSING_EXECUTION_LOG")
+
+    def test_e2e_10_response_vs_objective_source_hash_mismatch_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            bad_exec = json.loads(bundle["execution"].read_text(encoding="utf-8"))
+            bad_exec["units"][0]["groups"]["G3"]["response_sha256"] = "9" * 64
+            bad_exec_path = root / "exec_resp_mismatch.json"
+            bad_exec_path.write_bytes((json.dumps(bad_exec) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"execution": bad_exec_path}))
+            self._assert_e2e_fail(rc, rep, "RESPONSE_OBJECTIVE_HASH_MISMATCH")
+
+    def test_e2e_11_sealed_tasks_vs_stage1_task_id_mismatch_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            pub_out = root / "pub.json"
+            priv_out = sealed_dir / "priv.json"
+            rc_s, rep_s = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(pub_out),
+                    "--private-out", str(priv_out),
+                ]
+            )
+            self.assertEqual(rc_s, 0, msg=str(rep_s))
+
+            # Stage 1 registers 12 DIFFERENT task IDs than the 12 sealed tasks
+            wrong_s1 = scoring_aggregator.create_preregistration_lock(
+                target_commit_sha="a" * 40,
+                expected_task_ids=[f"T{i:02d}_other" for i in range(1, 13)],
+                **_stage1_explicit_hashes(
+                    public_sealed_manifest_sha256=rep_s["public_manifest_sha256"],
+                    private_index_commitment=rep_s["private_index_commitment"],
+                    task_suite_commitment=rep_s["task_suite_commitment"],
+                ),
+            )
+            wrong_s1_path = root / "prereg_wrong_tasks.json"
+            wrong_s1_path.write_bytes((json.dumps(wrong_s1) + "\n").encode("utf-8"))
+            rc_r, rep_r = _run_colab_subprocess(
+                [
+                    "--mode", "reveal-verify",
+                    "--sealed-dir", str(sealed_dir),
+                    "--public-manifest", str(pub_out),
+                    "--private-manifest", str(priv_out),
+                    "--prereg-lock", str(wrong_s1_path),
+                ]
+            )
+            self._assert_e2e_fail(rc_r, rep_r, "STAGE1_TASK_SET_MISMATCH")
+
+    def _run_post_seal_suite_tamper(self, mutator) -> tuple[int, dict]:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            pub_out = root / "pub.json"
+            priv_out = sealed_dir / "priv.json"
+            rc_s, rep_s = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(pub_out),
+                    "--private-out", str(priv_out),
+                ]
+            )
+            self.assertEqual(rc_s, 0, msg=str(rep_s))
+
+            s1 = scoring_aggregator.create_preregistration_lock(
+                target_commit_sha="a" * 40,
+                expected_task_ids=[t["task_id"] for t in suite_payload["tasks"]],
+                **_stage1_explicit_hashes(
+                    public_sealed_manifest_sha256=rep_s["public_manifest_sha256"],
+                    private_index_commitment=rep_s["private_index_commitment"],
+                    task_suite_commitment=rep_s["task_suite_commitment"],
+                ),
+            )
+            s1_path = root / "prereg.json"
+            s1_path.write_bytes((json.dumps(s1) + "\n").encode("utf-8"))
+
+            # Mutate live suite.json AFTER sealing
+            mutated = copy.deepcopy(suite_payload)
+            mutator(mutated)
+            suite_path.write_bytes((json.dumps(mutated, indent=2) + "\n").encode("utf-8"))
+
+            return _run_colab_subprocess(
+                [
+                    "--mode", "reveal-verify",
+                    "--sealed-dir", str(sealed_dir),
+                    "--public-manifest", str(pub_out),
+                    "--private-manifest", str(priv_out),
+                    "--prereg-lock", str(s1_path),
+                ]
+            )
+
+    def test_e2e_12_post_seal_suite_prompt_tamper_fails(self) -> None:
+        rc, rep = self._run_post_seal_suite_tamper(
+            lambda s: s["tasks"][0].__setitem__("prompt", "Tampered prompt after sealing with sufficient length.")
+        )
+        self._assert_e2e_fail(rc, rep, "TASK_SUITE_COMMITMENT_MISMATCH")
+
+    def test_e2e_13_post_seal_suite_objective_criteria_tamper_fails(self) -> None:
+        rc, rep = self._run_post_seal_suite_tamper(
+            lambda s: s["tasks"][0]["objective_criteria"]["checks"][0].__setitem__("description", "Tampered check")
+        )
+        self._assert_e2e_fail(rc, rep, "TASK_SUITE_COMMITMENT_MISMATCH")
+
+    def test_e2e_14_post_seal_suite_sampling_seed_tamper_fails(self) -> None:
+        rc, rep = self._run_post_seal_suite_tamper(
+            lambda s: s["external_sampling_history"].__setitem__("sampling_seed", 99999999)
+        )
+        self._assert_e2e_fail(rc, rep, "TASK_SUITE_COMMITMENT_MISMATCH")
+
+    def test_e2e_15_seal_empty_json_bundles_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, created_files = _make_schema_valid_12_task_suite(sealed_dir)
+            for fpath in created_files:
+                fpath.write_bytes(b"{}\n")
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(root / "pub.json"),
+                    "--private-out", str(sealed_dir / "priv.json"),
+                ]
+            )
+            self._assert_e2e_fail(rc, rep, "INVALID_TASK_BUNDLE_SCHEMA")
+
+    def test_e2e_16_external_selected_candidates_seven_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            suite_payload["external_sampling_history"]["candidate_records"].append(
+                {
+                    "candidate_id": "cand_extra_7",
+                    "source_family_id": "fam_extra_7",
+                    "selection_rank": 99,
+                    "status": "selected",
+                    "rejection_reason_code": None,
+                    "reserve_rank": None,
+                }
+            )
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(root / "pub.json"),
+                    "--private-out", str(sealed_dir / "priv.json"),
+                ]
+            )
+            self._assert_e2e_fail(rc, rep, "INVALID_SELECTED_CANDIDATE_COUNT")
+
+    def test_e2e_17_selection_rank_mismatch_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            suite_payload["external_sampling_history"]["candidate_records"][0]["selection_rank"] = 999
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(root / "pub.json"),
+                    "--private-out", str(sealed_dir / "priv.json"),
+                ]
+            )
+            self._assert_e2e_fail(rc, rep, "SELECTION_RANK_MISMATCH")
+
+    def test_e2e_18_unrelated_self_consistent_repo_root_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root / "run")
+            fake_repo = root / "fake_repo"
+            fake_repo.mkdir()
+            (fake_repo / "README.md").write_text("# Fake self-consistent repo\n", encoding="utf-8")
+            manifest_audit.generate_manifest(fake_repo)
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"repo": fake_repo}))
+            self._assert_e2e_fail(rc, rep, "UNRELATED_REPOSITORY")
+
+    def test_e2e_19_public_out_equals_report_out_collision_fails_before_write(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            colliding = root / "colliding_out.json"
+            priv_out = sealed_dir / "priv.json"
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(colliding),
+                    "--private-out", str(priv_out),
+                    "--report-out", str(colliding),
+                ]
+            )
+            self._assert_e2e_fail(rc, rep, "OUTPUT_PATH_COLLISION")
+            self.assertFalse(colliding.exists())
+            self.assertFalse(priv_out.exists())
+
+    def test_e2e_20_claude_audit_six_rounds_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            logs = _make_valid_claude_audit_logs("a" * 40)
+            logs.append(dict(logs[3], audit_round=5))
+            logs.append(dict(logs[3], audit_round=6))
+            bad_claude_path = root / "claude_6_rounds.json"
+            bad_claude_path.write_bytes((json.dumps({"audit_logs": logs}) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"claude_audit": bad_claude_path}))
+            self._assert_e2e_fail(rc, rep, "CLAUDE_AUDIT_LIMIT_EXCEEDED")
+
+    def test_e2e_21_claude_post_execution_modification_allowed_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            logs = _make_valid_claude_audit_logs("a" * 40)
+            logs[2]["findings"][0]["modifications_allowed"] = True
+            bad_claude_path = root / "claude_post_mod.json"
+            bad_claude_path.write_bytes((json.dumps({"audit_logs": logs}) + "\n").encode("utf-8"))
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle, {"claude_audit": bad_claude_path}))
+            self._assert_e2e_fail(rc, rep, "CLAUDE_POST_EXEC_MODIFICATION_FORBIDDEN")
+
+    def test_e2e_22_budget_drift_with_valid_evidence_preserves_attempts_and_blocks_release(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root, budget_drift_g3=True)
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle))
+            self._assert_e2e_fail(rc, rep, "BUDGET_DRIFT_VIOLATION")
+            self.assertEqual(rep["integrity_status"], "PASS")
+            self.assertEqual(rep["budget_matching_status"], "FAIL")
+            self.assertTrue(rep["all_attempts_preserved"])
+            self.assertEqual(rep["submitted_units"], 60)
+            self.assertEqual(rep["submitted_records"], 420)
+
+    def test_e2e_23_stage2_two_exclusions_dual_series_60_58_and_720_696(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(
+                root, excluded_units=["T01_pilot::rep_01", "T01_pilot::rep_02"]
+            )
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle))
+            self.assertEqual(rc, 0, msg=str(rep))
+            self.assertTrue(rep["passed"])
+            self.assertTrue(rep["formal_release_allowed"])
+            self.assertEqual(rep["primary_all_attempts"]["included_unit_count"], 60)
+            self.assertEqual(rep["primary_all_attempts"]["included_eval_records"], 720)
+            self.assertEqual(rep["sensitivity_preregistered"]["included_unit_count"], 58)
+            self.assertEqual(rep["sensitivity_preregistered"]["included_eval_records"], 696)
+
+    def test_e2e_24_all_input_files_byte_identical_before_and_after_run(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle = _build_complete_locked_evidence_bundle(root)
+            input_keys = (
+                "prereg", "pre", "execution", "budget", "objective",
+                "packets", "raw_scores", "guesses", "blind_keys", "units", "claude_audit",
+            )
+            before_bytes = {k: bundle[k].read_bytes() for k in input_keys}
+            rc, rep = _run_colab_subprocess(_audit_cli_args_from_paths(bundle))
+            self.assertEqual(rc, 0, msg=str(rep))
+            self.assertTrue(rep["all_attempts_preserved"])
+            self.assertTrue(rep["input_files_verified_unchanged"])
+            for k in input_keys:
+                self.assertEqual(bundle[k].read_bytes(), before_bytes[k], msg=f"Input file mutated: {k}")
 
 
 if __name__ == "__main__":
