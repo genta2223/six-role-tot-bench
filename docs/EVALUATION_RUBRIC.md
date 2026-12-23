@@ -40,9 +40,9 @@
 1. **外部未見課題比率**: 全課題の **50%以上** を外部作問者による未見課題（`author_source == "external_unseen"`）とする。
 2. **正常問題（Clean Control）**: 4カテゴリすべてに `is_clean_control == true` の課題を混入し、誤反証率（False Skepticism Rate）を計測する。
 3. **所属群推定試験（Blinding Integrity Guess Test）**:
-   - 各評価者（Neon・ChatGPT・独立人間評価者）は、ブラインド採点と同時に各候補（`CAND_1`〜`CAND_5`）が G1〜G5 のいずれであるかを強制選択で推定する。
+   - 各評価者（Neon・ChatGPT・独立人間評価者）は、**原得点の採点・`raw_scores_sha256` 固定が完了した後**に、各候補（`CAND_1`〜`CAND_5`）が G1〜G5 のいずれであるかを強制選択で推定する（採点中の誘導を防ぐため、必ず採点固定後に実施する）。
    - 5群でのチャンスレベルは **20%（0.20）** である。
-   - 推定正答率の 95% 信頼区間下限が 20% を有意に上回る（または点推定が 35% 超）場合、スタイル由来の盲検漏れ（Stylometric Leakage）警告を発出し、主観スコアの解釈を制限する。
+   - `src/scoring_aggregator.py` で推定正答率の **Wilson 95% 信頼区間** を算出し、95% CI 下限が 20% を上回る（または点推定が 35% 超）場合、スタイル由来の盲検漏れ警告（`BLINDING_LEAK_WARNING`）を発出し、主観スコアの解釈を制限する。
 
 ## 3. 統計設計・SESOI・同等性マージン（事前登録枠）
 
@@ -54,19 +54,18 @@
   - **95% 課題単位ブートストラップ信頼区間（Task-level Cluster Bootstrap CI, デフォルト 10,000 回）**
 - **パイロットの位置づけ**: 12問パイロットは分散推定・実行可能性確認に限定し、一般的優越性の確定には用いない。
 
-### 3.2 比較階層・SESOI・同等性マージン（`G3 ≈ G5`）
-本ベンチマークでは、最小実用効果量（SESOI）およびメカニズム比較 `G3 ≈ G5` を論じるための同等性マージン $[-\Delta_{\text{eq}}, +\Delta_{\text{eq}}]$ を事前登録する。
+### 3.2 比較階層・SESOI・同等性マージン（`G3 ≈ G5` および `G5 - G2` 解釈条件）
+本ベンチマークでは、最小実用効果量（SESOI）およびメカニズム比較 `G3 ≈ G5` を論じるための同等性マージン $[-\Delta_{\text{eq}}, +\Delta_{\text{eq}}]$ に加え、`G3 ≈ G5` が「両者とも効果があった（チェックリスト効果）」のか「両者とも効かなかった（ヌル）」のかを区別するため、**`G5 - G2`（チェックリスト・明示的検証指示そのものの効果）**の差分・95% CI を必ず併記する。
 
-| 評価項目 | 主要比較 `G3 - G2` SESOI | メカニズム同等性マージン `G3 ≈ G5` ($\pm \Delta_{\text{eq}}$) | 判定ルール（95% 課題単位 Bootstrap CI） |
-| :--- | :---: | :---: | :--- |
-| **Primary: 客観正答率（0.0〜1.0）** | `+0.08`（+8.0 pt 相当） | `±0.05`（±5.0 pt 相当） | `G3 - G5` の 95% CI 全体が `[-0.05, +0.05]` に収まれば「役割付与固有効果は実用上同等」と判定 |
-| **Secondary: 5軸100点スコア** | `+5.0` 点 | `±3.0` 点 | `G3 - G5` の 95% CI 全体が `[-3.0, +3.0]` に収まれば副次評価上も同等と判定 |
+| 評価項目 | 主要比較 `G3 - G2` SESOI | メカニズム同等性マージン `G3 ≈ G5` ($\pm \Delta_{\text{eq}}$) | 解釈条件 `G5 - G2` | 判定ルール（95% 課題単位 Bootstrap CI） |
+| :--- | :---: | :---: | :---: | :--- |
+| **Primary: 客観正答率（0.0〜1.0）** | `+0.08`（+8.0 pt 相当） | `±0.05`（±5.0 pt 相当） | `G5 - G2 > 0`（95% CI 併記） | `G3 - G5` の 95% CI 全体が `[-0.05, +0.05]` に収まり、かつ `G5 - G2` が正であれば「役割付与固有効果は同等、主因は構造化検証指示」と判定 |
+| **Secondary: 5軸100点スコア** | `+5.0` 点 | `±3.0` 点 | `G5 - G2 > 0`（95% CI 併記） | `G3 - G5` の 95% CI 全体が `[-3.0, +3.0]` に収まれば副次評価上も同等と判定 |
 
-## 4. トークン予算一致基準（Token-Budget-Matched）
+## 4. トークン予算一致基準（Full-Field 5% & API Call Exact Match）
 
-- `src/token_budget_checker.py` により、`internal_deliberation_tokens`（内部検討長）と `final_answer_tokens`（最終回答長）を**分離監査**する。
-- G2〜G5 の目標相対差分閾値は **5%以内（$\Delta_{\text{rel}} \le 0.05$）** とする。5% 超は `BUDGET_DRIFT_WARNING` / 違反フラグとして記録し、選択的再生成を行わず全試行を保存する。
-- `reasoning_tokens` が観測不可の環境では、比較主張を **`Token-Budget-Matched`** に限定する。
+- `src/token_budget_checker.py` により、G2〜G5 間の `api_calls` 完全一致および全トークン項目（`input_tokens`, `history_reinjection_tokens`, `output_tokens`, `internal_deliberation_tokens`, `final_answer_tokens`, 非 null 時の `reasoning_tokens`）の 5% 以内一致・内訳整合性を監査する。
+- 全項目 PASS かつ `reasoning_tokens` 非 null の場合のみ `Compute-Matched-Eligible`、全項目 PASS かつ `reasoning_tokens` 全群 null の場合は `Token-Budget-Matched-Only`、1項目でも違反があれば `BUDGET_AUDIT_FAILED`（`status == "FAIL"`）とする。選択的再生成は禁止し全試行を保存する。
 - トークン効率指標（参考値）:
   - $\text{QPT}_g = \frac{S_g}{T_g / 1000}$（副次100点ベース）および $\text{OPT}_g = \frac{O_g}{T_g / 1000}$（客観正答率ベース）
 

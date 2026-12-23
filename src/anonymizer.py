@@ -1,12 +1,14 @@
-"""Anonymizer and Leakage Detector for six-role-tot-bench (Cycle 0R).
+"""Anonymizer and Leakage Detector for six-role-tot-bench (Cycle 0R2 / BLOCKER-03).
 
 Responsibilities:
-1. Strip method-specific structural headers/markers and normalize candidate outputs
-   into a unified evaluation template while preserving ALL substantive pre-header text.
-2. Enforce exact expected group set membership (default: {G1, G2, G3, G4, G5}).
-3. Detect ANY remaining method/role/persona/turn/branch leakage tokens and raise
+1. Strip ONLY method-specific structural prefixes (e.g. 'Turn 1:', 'Branch 2:', 'Expert A:')
+   while preserving ALL substantive text on the same line AND ALL pre-header text.
+2. Protect Markdown fenced code blocks (``` / ~~~) from structural prefix stripping
+   (while still scanning the full output including code blocks with Leakage Detector).
+3. Enforce exact expected group set membership (default: {G1, G2, G3, G4, G5}).
+4. Detect ANY remaining method/role/persona/turn/branch leakage tokens and raise
    LeakageDetectedError immediately if even one token remains.
-4. Shuffle candidate assignments using an independent secret seed per
+5. Shuffle candidate assignments using an independent secret seed per
    (task_id, replication_id), emitting a blind packet (CAND_1..CAND_5) and a
    separately sealed blind key map.
 
@@ -88,21 +90,33 @@ FORBIDDEN_LEAK_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     ("group_label", re.compile(r"(?<![A-Za-z0-9_])G[1-5](?![A-Za-z0-9_])")),
 )
 
-# Line-level structural prefixes safe to strip automatically before leakage auditing.
-STRIPPABLE_HEADER_LINE_PATTERNS: Tuple[re.Pattern[str], ...] = (
-    re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Turn\s*[0-9]+|ターン\s*[0-9０-９]+)(?:\s*[:：\-—].*)?(?:\*\*)?\s*$", re.IGNORECASE),
-    re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Branch\s*[0-9A-Za-z]+|思考ブランチ\s*[0-9０-９A-Za-z]*)(?:\s*[:：\-—].*)?(?:\*\*)?\s*$", re.IGNORECASE),
+# Prefix-only structural patterns: strip ONLY the leading marker/prefix while preserving
+# any substantive body text that follows on the same line (BLOCKER-03 fix).
+STRIPPABLE_PREFIX_PATTERNS: Tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"^\s*(?:[-*]\s*)?(?:\*\*)?(?:Expert\s*[A-C1-3]|助手\s*[A-CＡ-Ｃ1-3１-３]|Assistant\s*[A-C1-3]|"
+        r"^\s*(?:[-*]\s*)?(?:#{1,6}\s*)?(?:\*\*)?(?:Turn\s*[0-9]+|ターン\s*[0-9０-９]+)"
+        r"(?:\*\*)?(?:\s*[:：\-—]\s*|\s*$)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(?:[-*]\s*)?(?:#{1,6}\s*)?(?:\*\*)?(?:Branch\s*[0-9A-Za-z]+|思考ブランチ\s*[0-9０-９A-Za-z]*)"
+        r"(?:\*\*)?(?:\s*[:：\-—]\s*|\s*$)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(?:[-*]\s*)?(?:#{1,6}\s*)?(?:\*\*)?(?:Group\s*)?G[1-5]"
+        r"(?:\*\*)?(?:\s*[:：\-—]\s*|\s*$)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(?:[-*]\s*)?(?:#{1,6}\s*)?(?:\*\*)?(?:Expert\s*[A-C1-3]|助手\s*[A-CＡ-Ｃ1-3１-３]|Assistant\s*[A-C1-3]|"
         r"アインシュタイン|ディラック|フォン[・\s]?ノイマン|Anti[-\s]?Conservative)"
         r"(?:\s*[（(][^）)]*[）)])?(?:\*\*)?\s*[:：]\s*",
         re.IGNORECASE,
     ),
-    re.compile(
-        r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Group\s*)?G[1-5](?:\s*[:：\-—].*)?(?:\*\*)?\s*$",
-        re.IGNORECASE,
-    ),
 )
+
+FENCE_PATTERN = re.compile(r"^\s*(`{3,}|~{3,})")
 
 
 @dataclass(frozen=True)
@@ -141,7 +155,7 @@ def detect_leakage(
     text: str,
     extra_forbidden_terms: Optional[Sequence[str]] = None,
 ) -> List[Dict[str, Any]]:
-    """Scan text for any method-identifying leakage tokens."""
+    """Scan text (including fenced code blocks) for any method-identifying leakage tokens."""
     if not isinstance(text, str):
         raise AnonymizationError("Input text for leakage detection must be a string.")
 
@@ -177,23 +191,54 @@ def verify_no_leakage(
 
 
 def strip_structural_markers(raw_text: str) -> str:
-    """Remove structural role/turn/branch header prefixes without altering substantive content."""
+    """Strip ONLY structural prefixes outside fenced code blocks, preserving line bodies.
+
+    BLOCKER-03 fixes:
+    - Lines like 'Turn 1: 重要な条件' become '重要な条件' instead of being deleted.
+    - Lines inside Markdown fenced code blocks (``` or ~~~) are protected verbatim.
+    """
     if not isinstance(raw_text, str) or not raw_text.strip():
         raise MissingCandidateError("Candidate output text is missing or empty.")
 
+    normalized = raw_text.replace("\r\n", "\n")
     cleaned_lines: List[str] = []
-    for line in raw_text.splitlines():
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+
+    for line in normalized.splitlines():
+        fence_match = FENCE_PATTERN.match(line)
+        if fence_match:
+            marker = fence_match.group(1)
+            if not in_fence:
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
+                in_fence = False
+                fence_char = ""
+                fence_len = 0
+            cleaned_lines.append(line.rstrip())
+            continue
+
+        if in_fence:
+            cleaned_lines.append(line.rstrip())
+            continue
+
         updated = line
-        skip_line = False
-        for idx, pattern in enumerate(STRIPPABLE_HEADER_LINE_PATTERNS):
-            if idx in (0, 1, 3):
-                if pattern.match(updated):
-                    skip_line = True
-                    break
-            else:
-                updated = pattern.sub("", updated)
-        if not skip_line:
-            cleaned_lines.append(updated.rstrip())
+        matched_any = False
+        for pattern in STRIPPABLE_PREFIX_PATTERNS:
+            new_updated, count = pattern.subn("", updated, count=1)
+            if count > 0:
+                matched_any = True
+                updated = new_updated
+        if matched_any:
+            updated = updated.strip()
+            if updated.endswith("**") and not updated.startswith("**"):
+                updated = updated[:-2].strip()
+            if not updated:
+                continue
+        cleaned_lines.append(updated.rstrip())
 
     collapsed = re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned_lines)).strip()
     if not collapsed:
@@ -201,29 +246,56 @@ def strip_structural_markers(raw_text: str) -> str:
     return collapsed
 
 
+def _find_top_level_section_headers(body_text: str) -> List[Tuple[str, int, int]]:
+    """Find unified section headers outside fenced code blocks."""
+    header_re = re.compile(
+        r"^##\s*(?:[0-9０-９]+[\.\)．、]\s*)?(結論|根拠と分析|限界と反証条件|検証手順・実装)\s*$"
+    )
+    results: List[Tuple[str, int, int]] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    pos = 0
+
+    for raw_line in body_text.splitlines(keepends=True):
+        line_no_nl = raw_line.rstrip("\r\n")
+        fence_match = FENCE_PATTERN.match(line_no_nl)
+        if fence_match:
+            marker = fence_match.group(1)
+            if not in_fence:
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len and line_no_nl.strip() == marker:
+                in_fence = False
+                fence_char = ""
+                fence_len = 0
+            pos += len(raw_line)
+            continue
+
+        if not in_fence:
+            m = header_re.match(line_no_nl)
+            if m:
+                results.append((m.group(1), pos, pos + len(raw_line)))
+        pos += len(raw_line)
+    return results
+
+
 def format_unified_template(body_text: str) -> str:
     """Format candidate response into the unified Markdown template.
 
-    MUST-04 Fix: Any substantive text appearing BEFORE the first recognized section
-    header (preamble/lead-in conclusions/numbers) is preserved intact at the top of
-    the unified `## 結論` section rather than being discarded.
+    Preserves ALL pre-header substantive text and ignores headers inside fenced code blocks.
     """
-    section_pattern = re.compile(
-        r"^##\s*(?:[0-9０-９]+[\.\)．、]\s*)?(結論|根拠と分析|限界と反証条件|検証手順・実装)\s*$",
-        re.MULTILINE,
-    )
-    matches = list(section_pattern.finditer(body_text))
+    matches = _find_top_level_section_headers(body_text)
     if not matches:
         return f"## 結論\n{body_text.strip()}\n"
 
-    preamble = body_text[: matches[0].start()].strip()
+    preamble = body_text[: matches[0][1]].strip()
     extracted: Dict[str, str] = {}
 
-    for i, match in enumerate(matches):
-        header = match.group(1)
-        start = match.end()
-        end = matches[i + 1].start() if i + 1 < len(matches) else len(body_text)
-        content = body_text[start:end].strip()
+    for i, (header, _start, end_of_header) in enumerate(matches):
+        next_start = matches[i + 1][1] if i + 1 < len(matches) else len(body_text)
+        content = body_text[end_of_header:next_start].strip()
         if header in extracted and extracted[header]:
             if content:
                 extracted[header] = f"{extracted[header]}\n\n{content}".strip()
@@ -251,7 +323,7 @@ def anonymize_single_response(
     candidate_label: Optional[str] = None,
     extra_forbidden_terms: Optional[Sequence[str]] = None,
 ) -> str:
-    """Strip structural headers, format to unified template, and enforce zero leakage."""
+    """Strip structural prefixes, format to unified template, and enforce zero leakage."""
     stripped = strip_structural_markers(raw_text)
     formatted = format_unified_template(stripped)
     verify_no_leakage(
@@ -292,11 +364,7 @@ def build_blind_packet(
     expected_groups: Optional[Sequence[str]] = None,
     extra_forbidden_terms: Optional[Sequence[str]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Create a blinded evaluation packet (CAND_1..CAND_5) and a separately sealed key map.
-
-    Each (task_id, replication_id) must use an independent secret seed (either passed
-    directly or derived via derive_unit_secret_seed).
-    """
+    """Create a blinded evaluation packet (CAND_1..CAND_5) and a separately sealed key map."""
     if not task_id or not isinstance(task_id, str):
         raise AnonymizationError("task_id must be a non-empty string.")
     if not replication_id or not isinstance(replication_id, str):
@@ -312,9 +380,6 @@ def build_blind_packet(
                 f"Missing or empty output for group '{gid}' in ({task_id}, {replication_id}) (imputation forbidden)."
             )
 
-    # Bind RNG deterministically to (task_id, replication_id, seed) so even accidental
-    # integer reuse across different units yields distinct shuffles, while still requiring
-    # independent secret seeds per protocol.
     seed_material = f"{task_id}::{replication_id}::{seed}"
     seed_digest = hashlib.sha256(seed_material.encode("utf-8")).hexdigest()
     rng = random.Random(int(seed_digest[:16], 16))
@@ -405,8 +470,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     key_path = Path(args.key_out)
     packet_path.parent.mkdir(parents=True, exist_ok=True)
     key_path.parent.mkdir(parents=True, exist_ok=True)
-    packet_path.write_text(json.dumps(packet, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    key_path.write_text(json.dumps(key_map, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    packet_path.write_bytes((json.dumps(packet, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    key_path.write_bytes((json.dumps(key_map, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     return 0
 
 

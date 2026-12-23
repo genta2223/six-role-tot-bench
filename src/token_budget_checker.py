@@ -1,19 +1,27 @@
-"""Token budget and separated deliberation/final-answer auditor (Cycle 0R / MUST-02).
+"""Token budget, full-compute accounting, and separated deliberation/final-answer auditor (Cycle 0R2 / BLOCKER-01).
 
 Responsibilities:
 1. Require full multi-turn accounting fields without imputation:
    - input_tokens, history_reinjection_tokens, output_tokens, reasoning_tokens (nullable),
      internal_deliberation_tokens, final_answer_tokens, api_calls
    - fixed condition metadata: model_id, reasoning_config, temperature, tool_config
-2. Audit internal_deliberation_tokens and final_answer_tokens SEPARATELY across
-   matched 4-turn groups (G2, G3, G4, G5) with a strict 5% target threshold.
-3. Flag any > 5% drift with BUDGET_DRIFT_WARNING and explicit violation flags while
-   retaining all trials (selective regeneration forbidden).
-4. Restrict claim_scope to 'Token-Budget-Matched' whenever reasoning_tokens is null.
+2. Enforce internal accounting consistency (prevent double-counting / impossible breakdowns):
+   - internal_deliberation_tokens + final_answer_tokens <= output_tokens
+   - history_reinjection_tokens <= input_tokens
+   - no negative counts
+3. Enforce exact api_calls equality across matched groups (even 1 call difference -> FAIL).
+4. Audit ALL token fields at <= 5% relative spread across matched groups (G2..G5):
+   - input_tokens, history_reinjection_tokens, output_tokens,
+     internal_deliberation_tokens, final_answer_tokens, and reasoning_tokens (when non-null).
+5. Automatically classify claim_scope:
+   - Compute-Matched-Eligible ONLY if PASS across ALL fields + exact api_calls + non-null reasoning_tokens
+   - Token-Budget-Matched-Only if PASS across all observable fields + exact api_calls, with null reasoning_tokens
+   - BUDGET_AUDIT_FAILED on any violation (status == "FAIL")
 
 Scientific Guards:
 - AST assert == 0
 - No missing value imputation
+- Selective regeneration forbidden
 """
 
 from __future__ import annotations
@@ -33,6 +41,14 @@ FIXED_METADATA_FIELDS: Tuple[str, ...] = (
 )
 DEFAULT_DRIFT_THRESHOLD = 0.05
 
+AUDITED_ALWAYS_TOKEN_FIELDS: Tuple[Tuple[str, str], ...] = (
+    ("input_tokens", "INPUT_TOKENS_DRIFT_VIOLATION"),
+    ("history_reinjection_tokens", "HISTORY_REINJECTION_TOKENS_DRIFT_VIOLATION"),
+    ("output_tokens", "TOTAL_OUTPUT_DRIFT_VIOLATION"),
+    ("internal_deliberation_tokens", "INTERNAL_DELIBERATION_DRIFT_VIOLATION"),
+    ("final_answer_tokens", "FINAL_ANSWER_DRIFT_VIOLATION"),
+)
+
 
 class TokenBudgetError(ValueError):
     """Raised when required token/metadata fields are missing, invalid, or mismatched."""
@@ -40,6 +56,10 @@ class TokenBudgetError(ValueError):
 
 class BudgetConditionMismatchError(TokenBudgetError):
     """Raised when fixed experimental conditions differ across matched groups."""
+
+
+class TokenAccountingInconsistencyError(TokenBudgetError):
+    """Raised when token breakdown violates accounting inequalities (e.g., double counting)."""
 
 
 def _require_int(
@@ -98,7 +118,7 @@ def _require_fixed_metadata(record: Mapping[str, Any], context: str) -> Dict[str
 
 
 def validate_group_budget_record(record: Mapping[str, Any], context: str) -> Dict[str, Any]:
-    """Validate all mandatory MUST-02 fields for a single group run."""
+    """Validate all mandatory MUST-02 / BLOCKER-01 fields and accounting consistency."""
     if not isinstance(record, Mapping):
         raise TokenBudgetError(f"Budget record for {context} must be a mapping.")
 
@@ -115,6 +135,19 @@ def validate_group_budget_record(record: Mapping[str, Any], context: str) -> Dic
     api_calls = _require_int(record, "api_calls", context, allow_zero=False)
     fixed_meta = _require_fixed_metadata(record, context)
 
+    # Accounting consistency checks (prevent double counting or impossible subsets)
+    if internal_deliberation_tokens + final_answer_tokens > output_tokens:
+        raise TokenAccountingInconsistencyError(
+            f"Accounting inconsistency in {context}: "
+            f"internal_deliberation_tokens ({internal_deliberation_tokens}) + "
+            f"final_answer_tokens ({final_answer_tokens}) > output_tokens ({output_tokens})."
+        )
+    if history_reinjection_tokens > input_tokens:
+        raise TokenAccountingInconsistencyError(
+            f"Accounting inconsistency in {context}: "
+            f"history_reinjection_tokens ({history_reinjection_tokens}) > input_tokens ({input_tokens})."
+        )
+
     return {
         "input_tokens": input_tokens,
         "history_reinjection_tokens": history_reinjection_tokens,
@@ -128,18 +161,23 @@ def validate_group_budget_record(record: Mapping[str, Any], context: str) -> Dic
 
 
 def compute_relative_diff(a: int, b: int) -> float:
-    """Compute |b - a| / max(a, b) for positive integers."""
-    if a <= 0 or b <= 0:
-        raise TokenBudgetError(f"Values must be positive integers, got a={a}, b={b}.")
-    return abs(b - a) / float(max(a, b))
+    """Compute |b - a| / max(a, b) for non-negative integers (0.0 if both are 0)."""
+    if a < 0 or b < 0:
+        raise TokenBudgetError(f"Values must be non-negative integers, got a={a}, b={b}.")
+    hi = max(a, b)
+    if hi == 0:
+        return 0.0
+    return abs(b - a) / float(hi)
 
 
 def compute_spread_relative_diff(values: Sequence[int]) -> float:
-    """Compute (max - min) / max across a group of positive integers."""
-    if not values or any(v <= 0 for v in values):
-        raise TokenBudgetError(f"All values must be positive integers, got {values!r}.")
+    """Compute (max - min) / max across non-negative integers (0.0 if all are 0)."""
+    if not values or any(v < 0 for v in values):
+        raise TokenBudgetError(f"All values must be non-negative integers, got {values!r}.")
     hi = max(values)
     lo = min(values)
+    if hi == 0:
+        return 0.0
     return (hi - lo) / float(hi)
 
 
@@ -150,7 +188,7 @@ def audit_task_budget(
     drift_threshold: float = DEFAULT_DRIFT_THRESHOLD,
     replication_id: str = "rep_01",
 ) -> Dict[str, Any]:
-    """Perform separated internal-deliberation & final-answer budget audit for a task unit."""
+    """Perform full-field compute/token budget audit for a (task_id, replication_id) unit."""
     if not task_id or not isinstance(task_id, str):
         raise TokenBudgetError("task_id must be a non-empty string.")
     if drift_threshold <= 0.0:
@@ -177,83 +215,114 @@ def audit_task_budget(
                 f"{ref_group}={ref_meta} and {gid}={cur_meta}."
             )
 
-    # Separated audits: internal_deliberation_tokens, final_answer_tokens, output_tokens
-    delib_vals = [validated[g]["internal_deliberation_tokens"] for g in matched_groups]
-    final_vals = [validated[g]["final_answer_tokens"] for g in matched_groups]
-    out_vals = [validated[g]["output_tokens"] for g in matched_groups]
-
-    delib_spread = compute_spread_relative_diff(delib_vals)
-    final_spread = compute_spread_relative_diff(final_vals)
-    out_spread = compute_spread_relative_diff(out_vals)
-
     violation_flags: List[str] = []
-    if delib_spread > drift_threshold:
-        violation_flags.append("INTERNAL_DELIBERATION_DRIFT_GT_5PCT")
-    if final_spread > drift_threshold:
-        violation_flags.append("FINAL_ANSWER_DRIFT_GT_5PCT")
-    if out_spread > drift_threshold:
-        violation_flags.append("TOTAL_OUTPUT_DRIFT_GT_5PCT")
 
-    # Pairwise G3 vs G2 / G5 / G4 breakdowns when present
+    # 1. Exact API call count equality enforcement
+    api_calls_by_group = {g: validated[g]["api_calls"] for g in matched_groups}
+    api_calls_exact_match = len(set(api_calls_by_group.values())) == 1
+    if not api_calls_exact_match:
+        violation_flags.append("API_CALL_COUNT_MISMATCH")
+
+    # 2. Full-field token drift audit (<= 5% across ALL fields)
+    separated_audit: Dict[str, Dict[str, Any]] = {}
+    for field_name, flag_name in AUDITED_ALWAYS_TOKEN_FIELDS:
+        vals = [validated[g][field_name] for g in matched_groups]
+        spread = compute_spread_relative_diff(vals)
+        field_pass = spread <= drift_threshold
+        if not field_pass:
+            violation_flags.append(flag_name)
+        separated_audit[field_name] = {
+            "by_group": {g: validated[g][field_name] for g in matched_groups},
+            "spread_rel_diff": round(spread, 6),
+            "status": "PASS" if field_pass else "FAIL",
+        }
+
+    # 3. Reasoning tokens audit (all null -> Token-Budget-Matched-Only; mixed -> FAIL; all int -> 5% check)
+    reasoning_vals = [validated[g]["reasoning_tokens"] for g in matched_groups]
+    all_reasoning_null = all(v is None for v in reasoning_vals)
+    all_reasoning_present = all(v is not None for v in reasoning_vals)
+
+    if all_reasoning_present:
+        int_reasoning = [int(v) for v in reasoning_vals if v is not None]
+        r_spread = compute_spread_relative_diff(int_reasoning)
+        r_pass = r_spread <= drift_threshold
+        if not r_pass:
+            violation_flags.append("REASONING_TOKENS_DRIFT_VIOLATION")
+        separated_audit["reasoning_tokens"] = {
+            "by_group": {g: validated[g]["reasoning_tokens"] for g in matched_groups},
+            "spread_rel_diff": round(r_spread, 6),
+            "status": "PASS" if r_pass else "FAIL",
+        }
+    elif all_reasoning_null:
+        separated_audit["reasoning_tokens"] = {
+            "by_group": {g: None for g in matched_groups},
+            "spread_rel_diff": None,
+            "status": "UNOBSERVABLE",
+        }
+    else:
+        violation_flags.append("REASONING_TOKENS_OBSERVABILITY_MISMATCH")
+        separated_audit["reasoning_tokens"] = {
+            "by_group": {g: validated[g]["reasoning_tokens"] for g in matched_groups},
+            "spread_rel_diff": None,
+            "status": "FAIL",
+        }
+
+    # 4. Pairwise G3 vs G2 / G5 / G4 breakdowns when present
     pairwise: Dict[str, Dict[str, Any]] = {}
     if "G3" in validated:
         for ref in ("G2", "G5", "G4"):
             if ref in validated:
-                d_diff = compute_relative_diff(
-                    validated[ref]["internal_deliberation_tokens"],
-                    validated["G3"]["internal_deliberation_tokens"],
-                )
-                f_diff = compute_relative_diff(
-                    validated[ref]["final_answer_tokens"],
-                    validated["G3"]["final_answer_tokens"],
-                )
-                o_diff = compute_relative_diff(
-                    validated[ref]["output_tokens"],
-                    validated["G3"]["output_tokens"],
-                )
+                pair_diffs: Dict[str, Optional[float]] = {}
+                pair_violated = validated["G3"]["api_calls"] != validated[ref]["api_calls"]
+                for field_name, _ in AUDITED_ALWAYS_TOKEN_FIELDS:
+                    d = compute_relative_diff(validated[ref][field_name], validated["G3"][field_name])
+                    pair_diffs[f"{field_name}_rel_diff"] = round(d, 6)
+                    if d > drift_threshold:
+                        pair_violated = True
+                r_g3 = validated["G3"]["reasoning_tokens"]
+                r_ref = validated[ref]["reasoning_tokens"]
+                if r_g3 is not None and r_ref is not None:
+                    rd = compute_relative_diff(r_ref, r_g3)
+                    pair_diffs["reasoning_tokens_rel_diff"] = round(rd, 6)
+                    if rd > drift_threshold:
+                        pair_violated = True
+                elif r_g3 is None and r_ref is None:
+                    pair_diffs["reasoning_tokens_rel_diff"] = None
+                else:
+                    pair_diffs["reasoning_tokens_rel_diff"] = None
+                    pair_violated = True
                 pairwise[f"G3_vs_{ref}"] = {
-                    "internal_deliberation_rel_diff": round(d_diff, 6),
-                    "final_answer_rel_diff": round(f_diff, 6),
-                    "output_rel_diff": round(o_diff, 6),
-                    "status": (
-                        "PASS"
-                        if max(d_diff, f_diff, o_diff) <= drift_threshold
-                        else "BUDGET_DRIFT_WARNING"
-                    ),
+                    **pair_diffs,
+                    "api_calls_match": validated["G3"]["api_calls"] == validated[ref]["api_calls"],
+                    "status": "PASS" if not pair_violated else "FAIL",
                 }
 
-    any_null_reasoning = any(validated[g]["reasoning_tokens"] is None for g in matched_groups)
-    claim_scope = "Token-Budget-Matched" if any_null_reasoning else "Compute-Matched-Eligible"
-    status = "PASS" if not violation_flags else "BUDGET_DRIFT_WARNING"
+    passed = len(violation_flags) == 0
+    status = "PASS" if passed else "FAIL"
+    if not passed:
+        claim_scope = "BUDGET_AUDIT_FAILED"
+    elif all_reasoning_present:
+        claim_scope = "Compute-Matched-Eligible"
+    else:
+        claim_scope = "Token-Budget-Matched-Only"
 
     return {
         "task_id": task_id,
         "replication_id": replication_id,
         "status": status,
-        "budget_drift_flagged": len(violation_flags) > 0,
+        "budget_drift_flagged": not passed,
         "violation_flags": violation_flags,
         "drift_threshold": drift_threshold,
         "claim_scope": claim_scope,
-        "reasoning_tokens_observable": not any_null_reasoning,
+        "api_calls_audit": {
+            "by_group": api_calls_by_group,
+            "exact_match": api_calls_exact_match,
+            "status": "PASS" if api_calls_exact_match else "FAIL",
+        },
+        "reasoning_tokens_observable": all_reasoning_present,
         "selective_regeneration_allowed": False,
         "fixed_metadata": ref_meta,
-        "separated_audit": {
-            "internal_deliberation_tokens": {
-                "by_group": {g: validated[g]["internal_deliberation_tokens"] for g in matched_groups},
-                "spread_rel_diff": round(delib_spread, 6),
-                "status": "PASS" if delib_spread <= drift_threshold else "BUDGET_DRIFT_WARNING",
-            },
-            "final_answer_tokens": {
-                "by_group": {g: validated[g]["final_answer_tokens"] for g in matched_groups},
-                "spread_rel_diff": round(final_spread, 6),
-                "status": "PASS" if final_spread <= drift_threshold else "BUDGET_DRIFT_WARNING",
-            },
-            "output_tokens": {
-                "by_group": {g: validated[g]["output_tokens"] for g in matched_groups},
-                "spread_rel_diff": round(out_spread, 6),
-                "status": "PASS" if out_spread <= drift_threshold else "BUDGET_DRIFT_WARNING",
-            },
-        },
+        "separated_audit": separated_audit,
         "pairwise": pairwise,
         "accounting": {
             g: {
@@ -280,12 +349,15 @@ def audit_suite_budget(
         raise TokenBudgetError("No task records provided for token budget audit.")
 
     per_unit: List[Dict[str, Any]] = []
-    drift_flagged_count = 0
-    any_null_reasoning = False
+    failed_units = 0
+    all_units_reasoning_observable = True
 
-    totals_delib: Dict[str, int] = {g: 0 for g in matched_groups}
-    totals_final: Dict[str, int] = {g: 0 for g in matched_groups}
-    totals_out: Dict[str, int] = {g: 0 for g in matched_groups}
+    totals_by_field: Dict[str, Dict[str, int]] = {
+        fname: {g: 0 for g in matched_groups}
+        for fname, _ in AUDITED_ALWAYS_TOKEN_FIELDS
+    }
+    totals_reasoning: Dict[str, int] = {g: 0 for g in matched_groups}
+    totals_api_calls: Dict[str, int] = {g: 0 for g in matched_groups}
 
     for rec in records:
         task_id = rec.get("task_id")
@@ -299,54 +371,65 @@ def audit_suite_budget(
             replication_id=rep_id,
         )
         per_unit.append(unit_res)
-        if unit_res["budget_drift_flagged"]:
-            drift_flagged_count += 1
+        if unit_res["status"] != "PASS":
+            failed_units += 1
         if not unit_res["reasoning_tokens_observable"]:
-            any_null_reasoning = True
+            all_units_reasoning_observable = False
         for g in matched_groups:
-            totals_delib[g] += unit_res["accounting"][g]["internal_deliberation_tokens"]
-            totals_final[g] += unit_res["accounting"][g]["final_answer_tokens"]
-            totals_out[g] += unit_res["accounting"][g]["output_tokens"]
-
-    agg_delib_spread = compute_spread_relative_diff(list(totals_delib.values()))
-    agg_final_spread = compute_spread_relative_diff(list(totals_final.values()))
-    agg_out_spread = compute_spread_relative_diff(list(totals_out.values()))
+            acc = unit_res["accounting"][g]
+            for fname, _ in AUDITED_ALWAYS_TOKEN_FIELDS:
+                totals_by_field[fname][g] += acc[fname]
+            totals_api_calls[g] += acc["api_calls"]
+            if acc["reasoning_tokens"] is not None:
+                totals_reasoning[g] += acc["reasoning_tokens"]
 
     agg_flags: List[str] = []
-    if agg_delib_spread > drift_threshold:
-        agg_flags.append("AGGREGATE_INTERNAL_DELIBERATION_DRIFT_GT_5PCT")
-    if agg_final_spread > drift_threshold:
-        agg_flags.append("AGGREGATE_FINAL_ANSWER_DRIFT_GT_5PCT")
-    if agg_out_spread > drift_threshold:
-        agg_flags.append("AGGREGATE_TOTAL_OUTPUT_DRIFT_GT_5PCT")
+    if len(set(totals_api_calls.values())) != 1:
+        agg_flags.append("AGGREGATE_API_CALL_COUNT_MISMATCH")
 
-    overall_status = (
-        "BUDGET_DRIFT_WARNING"
-        if (drift_flagged_count > 0 or len(agg_flags) > 0)
-        else "PASS"
-    )
+    agg_fields: Dict[str, Any] = {}
+    for fname, flag_name in AUDITED_ALWAYS_TOKEN_FIELDS:
+        spread = compute_spread_relative_diff(list(totals_by_field[fname].values()))
+        if spread > drift_threshold:
+            agg_flags.append(f"AGGREGATE_{flag_name}")
+        agg_fields[fname] = {
+            "by_group": totals_by_field[fname],
+            "spread_rel_diff": round(spread, 6),
+        }
+
+    if all_units_reasoning_observable:
+        r_spread = compute_spread_relative_diff(list(totals_reasoning.values()))
+        if r_spread > drift_threshold:
+            agg_flags.append("AGGREGATE_REASONING_TOKENS_DRIFT_VIOLATION")
+        agg_fields["reasoning_tokens"] = {
+            "by_group": totals_reasoning,
+            "spread_rel_diff": round(r_spread, 6),
+        }
+    else:
+        agg_fields["reasoning_tokens"] = {
+            "by_group": {g: None for g in matched_groups},
+            "spread_rel_diff": None,
+        }
+
+    overall_pass = failed_units == 0 and len(agg_flags) == 0
+    if not overall_pass:
+        claim_scope = "BUDGET_AUDIT_FAILED"
+    elif all_units_reasoning_observable:
+        claim_scope = "Compute-Matched-Eligible"
+    else:
+        claim_scope = "Token-Budget-Matched-Only"
 
     return {
-        "overall_status": overall_status,
-        "claim_scope": "Token-Budget-Matched" if any_null_reasoning else "Compute-Matched-Eligible",
+        "overall_status": "PASS" if overall_pass else "FAIL",
+        "claim_scope": claim_scope,
         "drift_threshold": drift_threshold,
         "selective_regeneration_allowed": False,
         "unit_count": len(per_unit),
-        "drift_flagged_units": drift_flagged_count,
+        "failed_units": failed_units,
         "aggregate": {
             "violation_flags": agg_flags,
-            "internal_deliberation_tokens": {
-                "by_group": totals_delib,
-                "spread_rel_diff": round(agg_delib_spread, 6),
-            },
-            "final_answer_tokens": {
-                "by_group": totals_final,
-                "spread_rel_diff": round(agg_final_spread, 6),
-            },
-            "output_tokens": {
-                "by_group": totals_out,
-                "spread_rel_diff": round(agg_out_spread, 6),
-            },
+            "api_calls": totals_api_calls,
+            **agg_fields,
         },
         "units": per_unit,
     }
@@ -354,7 +437,7 @@ def audit_suite_budget(
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Audit G2..G5 token budget with separated deliberation/final-answer checks."
+        description="Audit G2..G5 compute/token budget with strict 5% full-field checks."
     )
     parser.add_argument("--input", required=True, help="JSON file containing budget unit records.")
     parser.add_argument("--drift-threshold", type=float, default=DEFAULT_DRIFT_THRESHOLD)

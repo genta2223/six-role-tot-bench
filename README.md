@@ -4,7 +4,7 @@
 
 - **研究フェーズ**: `PURE DISCOVERY`（論文化 `.tex` / `.pdf` の生成・コミット禁止）
 - **対象リポジトリ**: `genta2223/six-role-tot-bench`
-- **現在サイクル**: Cycle 0R（独立監査 `MUST-01`〜`MUST-05` 反映済み）
+- **現在サイクル**: Cycle 0R2（独立再監査 `BLOCKER-01`〜`04` ＋ 残存 PARTIAL 対応済み）
 
 ## 1. 研究目的と5群比較設計
 
@@ -38,18 +38,22 @@ six-role-tot-bench/
 │   ├── EVALUATION_RUBRIC.md           # 客観主軸・対称5軸ルーブリック・SESOI・同等性マージン
 │   └── PROMPT_DESIGN_NOTES.md         # 5群設計メタデータ（prompts/*.md からの完全分離先）
 ├── prompts/
+│   ├── templates/
+│   │   └── g3_g5_shared_template.md   # G3/G5 共通テンプレート（スロット外差分0を強制）
 │   ├── g1_standard_tot.md             # G1 純粋プロンプト本文
 │   ├── g2_matched_4turn_tot.md        # G2 純粋プロンプト本文
-│   ├── g3_six_role_tot.md             # G3 純粋プロンプト本文（守り50%・攻め50%）
+│   ├── g3_six_role_tot.md             # G3 純粋プロンプト本文（指示配分: 守り50%・攻め50%）
 │   ├── g4_ablation_no_assistant_c.md  # G4 純粋プロンプト本文
-│   └── g5_role_free_instruction_matched_tot.md  # G5 純粋プロンプト本文（役割名除去・同一指示）
+│   └── g5_role_free_instruction_matched_tot.md  # G5 純粋プロンプト本文（共通テンプレート生成）
 ├── benchmarks/
 │   └── tasks_schema.json              # 4カテゴリ＋正常問題・外部未見・客観主軸スキーマ
 ├── src/
-│   ├── anonymizer.py                  # 見出し前保持・5群完全一致・独立秘密シード・リーク検知
-│   ├── token_budget_checker.py        # 内部検討長/最終回答長の分離監査・5%厳格閾値
+│   ├── prompt_builder.py              # G3/G5 共通テンプレート生成・スロット外0差分検証
+│   ├── task_validator.py              # 外部未見>=50%・各カテゴリ正常問題>=1 の実充足検証
+│   ├── anonymizer.py                  # 接頭辞のみ剥離・コードブロック保護・5群一致・独立秘密シード
+│   ├── token_budget_checker.py        # API呼出完全一致・全トークン項目5%監査・内訳整合性検査
 │   ├── manifest_audit.py              # AST assert==0 / .tex,.pdf==0 / SHA-256 監査
-│   └── scoring_aggregator.py          # 客観主軸＋Cluster Bootstrap CI・ICC/Kendall・前ロック強制
+│   └── scoring_aggregator.py          # 必須3評価者・ハッシュ照合・Wilson 95% CI・Cluster Bootstrap CI・除外実適用
 ├── tests/
 │   └── test_pipeline_integrity.py     # MUST-01〜05 対応パイプライン整合性テスト
 ├── results/                           # 実行ログ・匿名化パケット・採点結果
@@ -60,12 +64,16 @@ six-role-tot-bench/
 ## 4. 再現・監査手順
 
 ```powershell
-# 1. パイプライン整合性テスト実行
+# 1. パイプライン整合性テスト実行（標準 unittest / pytest 両対応）
+python -m unittest discover -s tests -v
 python -m pytest -v tests/test_pipeline_integrity.py
 
-# 2. SHA-256 マニフェスト更新（ファイル変更後）
+# 2. G3/G5 共通テンプレート整合検証
+python src/prompt_builder.py --verify
+
+# 3. SHA-256 マニフェスト更新（ファイル変更後）
 python src/manifest_audit.py --generate
 
-# 3. 科学ガード一括監査（AST assert == 0, .tex/.pdf == 0, SHA-256 100%一致）
+# 4. 科学ガード一括監査（AST assert == 0, .tex/.pdf == 0, SHA-256 100%一致）
 python src/manifest_audit.py --verify
 ```
