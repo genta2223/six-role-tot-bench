@@ -4,19 +4,21 @@
 
 - **研究フェーズ**: `PURE DISCOVERY`（論文化 `.tex` / `.pdf` の生成・コミット禁止）
 - **対象リポジトリ**: `genta2223/six-role-tot-bench`
-- **現在サイクル**: Cycle 0R3（`FIX-01`〜`03` 反映・`CYCLE_1_PRE_EXEC_LOCK_AUDIT` 準備完了）
+- **現在サイクル**: Commit 5（案A：全7群客観420回答＋盲検4群240回答・FIX-01/02残存修正完了）
 
-## 1. 研究目的と5群比較設計
+## 1. 研究目的と案A 7群比較設計
 
-「6人ToT（G3）の性能向上は、単なるトークン増量・多ターン化（G2）を超えるか。さらに、その効果は**検証チェックリスト・反証指示（G5）**によるものか、それとも**人格・役割付与（G3 − G5）**固有の効果なのか」を、客観正答率を主要評価項目として検証する。
+「6人ToT（G3）の性能向上は、単なるトークン増量・多ターン化（G2）を超えるか。さらに、その効果は**検証チェックリスト・反証指示（G5）**によるものか、それとも**人格・役割付与（G3 − G5）**固有の効果なのか。また、単一ターン基本手法（`G0_direct`, `G0_cot`, `G1`）に対して実コスト・時間に見合う ROI（OPT・Pareto 前線）を持つか」を、客観正答率を主要評価項目として検証する。
 
-| 群ID | 手法名 | 構造 | 比較上の役割 |
-| :--- | :--- | :--- | :--- |
-| **G1** | Standard ToT（素朴版） | 1ターン・標準分岐探索 | ベースライン |
-| **G2** | Matched 4-Turn ToT | 4ターン・トークン予算一致の通常ToT | **主要対照群**（`G3 - G2` 主要比較） |
-| **G3** | Six-Role ToT | Expert 3名＋助手3名・4ターン・守り50%/攻め50% | **提案手法** |
-| **G4** | Ablation (No Assistant C) | Expert 3名＋助手2名（助手C抜き）・4ターン | **副次アブレーション**（`G3 - G4`） |
-| **G5** | Role-Free Instruction-Matched ToT | 役割名・割当なし・G3と同一検証項目・反証指示・守り50%/攻め50%・4ターン | **メカニズム対照群**（`G3 - G5`） |
+| 群ID | 手法名 | 評価層 | 予算監査区分 | 比較上の役割 |
+| :--- | :--- | :--- | :--- | :--- |
+| **G0_direct** | Direct Baseline | 客観のみ | Unmatched Efficiency Baseline | 探索的 ROI 比較（`G3 - G0_direct`） |
+| **G0_cot** | Chain-of-Thought Baseline | 客観のみ | Unmatched Efficiency Baseline | 探索的 ROI 比較（`G3 - G0_cot`） |
+| **G1** | Standard ToT（素朴版） | 客観のみ | Unmatched Efficiency Baseline | 探索的 ROI 比較（`G3 - G1`） |
+| **G2** | Matched 4-Turn ToT | 客観＋盲検4群 | Budget-Matched（5%・API一致） | **主要対照群**（`G3 - G2`） |
+| **G3** | Six-Role ToT | 客観＋盲検4群 | Budget-Matched（5%・API一致） | **提案手法** |
+| **G4** | Ablation (No Assistant C) | 客観＋盲検4群 | Budget-Matched（5%・API一致） | **副次アブレーション**（`G3 - G4`） |
+| **G5** | Role-Free Instruction-Matched ToT | 客観＋盲検4群 | Budget-Matched（5%・API一致） | **メカニズム対照群**（`G3 - G5`, `G5 - G2`） |
 
 ※実験群メタデータは [docs/PROMPT_DESIGN_NOTES.md](docs/PROMPT_DESIGN_NOTES.md) に完全分離し、`prompts/*.md` にはモデル投入用の純粋なプロンプト本文のみを収録しています。
 
@@ -40,6 +42,8 @@ six-role-tot-bench/
 ├── prompts/
 │   ├── templates/
 │   │   └── g3_g5_shared_template.md   # G3/G5 共通テンプレート（スロット外差分0を強制）
+│   ├── g0_direct.md                   # G0_direct 純粋プロンプト本文
+│   ├── g0_cot.md                      # G0_cot 純粋プロンプト本文
 │   ├── g1_standard_tot.md             # G1 純粋プロンプト本文
 │   ├── g2_matched_4turn_tot.md        # G2 純粋プロンプト本文
 │   ├── g3_six_role_tot.md             # G3 純粋プロンプト本文（指示配分: 守り50%・攻め50%）

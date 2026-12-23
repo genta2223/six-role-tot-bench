@@ -1,16 +1,15 @@
-"""Anonymizer and Leakage Detector for six-role-tot-bench (Cycle 0R2 / BLOCKER-03).
+"""Anonymizer and Leakage Detector for six-role-tot-bench (Commit 5 / Plan A + FIX-02).
 
 Responsibilities:
-1. Strip ONLY method-specific structural prefixes (e.g. 'Turn 1:', 'Branch 2:', 'Expert A:')
-   while preserving ALL substantive text on the same line AND ALL pre-header text.
-2. Protect Markdown fenced code blocks (``` / ~~~) from structural prefix stripping
-   (while still scanning the full output including code blocks with Leakage Detector).
-3. Enforce exact expected group set membership (default: {G1, G2, G3, G4, G5}).
-4. Detect ANY remaining method/role/persona/turn/branch leakage tokens and raise
-   LeakageDetectedError immediately if even one token remains.
-5. Shuffle candidate assignments using an independent secret seed per
-   (task_id, replication_id), emitting a blind packet (CAND_1..CAND_5) and a
-   separately sealed blind key map.
+1. Stash Markdown fenced code blocks BEFORE any newline normalization, prefix stripping,
+   or blank-line collapsing using a dynamically verified collision-free token, restoring
+   them byte-for-byte verbatim (including internal CRLF, indentation, trailing spaces).
+2. Strip ONLY method-specific structural prefixes outside code blocks while preserving
+   all substantive line bodies and pre-header text.
+3. Enforce exact expected blinded group set membership (Plan A default: {G2, G3, G4, G5}).
+4. Detect ANY remaining method/role/persona/turn/branch/baseline leakage tokens
+   (including G0_direct, G0_cot, Direct, Chain-of-Thought) and raise immediately.
+5. Shuffle blinded candidates using an independent secret seed per (task_id, replication_id).
 
 Scientific Guards:
 - AST assert == 0 (explicit exceptions only)
@@ -57,7 +56,8 @@ class LeakageDetectedError(AnonymizationError):
         )
 
 
-DEFAULT_EXPECTED_GROUPS: FrozenSet[str] = frozenset({"G1", "G2", "G3", "G4", "G5"})
+# Plan A: Blinded subjective evaluation covers the 4 budget-matched groups G2..G5.
+DEFAULT_EXPECTED_GROUPS: FrozenSet[str] = frozenset({"G2", "G3", "G4", "G5"})
 
 UNIFIED_SECTIONS: Tuple[str, ...] = (
     "結論",
@@ -87,11 +87,15 @@ FORBIDDEN_LEAK_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     ("method_standard_tot", re.compile(r"Standard\s*ToT|Matched\s*4[-\s]?Turn\s*ToT|通常ToT", re.IGNORECASE)),
     ("method_role_free_tot", re.compile(r"Role[-\s]?Free\s+Instruction[-\s]?Matched\s*ToT", re.IGNORECASE)),
     ("method_ablation", re.compile(r"(?<![A-Za-z0-9_])No\s+Assistant\s+C(?![A-Za-z0-9_])", re.IGNORECASE)),
-    ("group_label", re.compile(r"(?<![A-Za-z0-9_])G[1-5](?![A-Za-z0-9_])")),
+    ("baseline_g0_direct", re.compile(r"(?<![A-Za-z0-9_])G0_direct(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("baseline_g0_cot", re.compile(r"(?<![A-Za-z0-9_])G0_cot(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("baseline_direct", re.compile(r"(?<![A-Za-z0-9_])Direct(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("baseline_cot", re.compile(r"(?<![A-Za-z0-9_])Chain[-\s]?of[-\s]?Thought(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("group_label", re.compile(r"(?<![A-Za-z0-9_])G[0-5](?![A-Za-z0-9_])")),
 )
 
 # Prefix-only structural patterns: strip ONLY the leading marker/prefix while preserving
-# any substantive body text that follows on the same line (BLOCKER-03 fix).
+# any substantive body text that follows on the same line.
 STRIPPABLE_PREFIX_PATTERNS: Tuple[re.Pattern[str], ...] = (
     re.compile(
         r"^\s*(?:[-*]\s*)?(?:#{1,6}\s*)?(?:\*\*)?(?:Turn\s*[0-9]+|ターン\s*[0-9０-９]+)"
@@ -104,7 +108,7 @@ STRIPPABLE_PREFIX_PATTERNS: Tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(
-        r"^\s*(?:[-*]\s*)?(?:#{1,6}\s*)?(?:\*\*)?(?:Group\s*)?G[1-5]"
+        r"^\s*(?:[-*]\s*)?(?:#{1,6}\s*)?(?:\*\*)?(?:Group\s*)?(?:G0_direct|G0_cot|G[0-5])"
         r"(?:\*\*)?(?:\s*[:：\-—]\s*|\s*$)",
         re.IGNORECASE,
     ),
@@ -190,59 +194,74 @@ def verify_no_leakage(
         raise LeakageDetectedError(findings, candidate_label=candidate_label)
 
 
-def strip_structural_markers(raw_text: str) -> str:
-    """Strip ONLY structural prefixes outside fenced code blocks, preserving line bodies.
+def _generate_collision_free_prefix(raw_text: str) -> str:
+    """Generate a dynamic placeholder prefix guaranteed not to exist anywhere in raw_text."""
+    nonce = 0
+    while True:
+        digest = hashlib.sha256(f"{nonce}:{len(raw_text)}".encode("utf-8")).hexdigest()[:16]
+        prefix = f"__VB_CB_{digest}_"
+        if prefix not in raw_text:
+            return prefix
+        nonce += 1
 
-    FIX-02 / BLOCKER-03 guarantees:
-    - Lines like 'Turn 1: 重要な条件' become '重要な条件' instead of being deleted.
-    - Markdown fenced code blocks (``` or ~~~) are stashed verbatim before ANY
-      prefix stripping, trailing-whitespace stripping, or blank-line collapsing,
-      and restored byte-for-byte identically afterwards.
+
+def strip_structural_markers(raw_text: str) -> str:
+    """Strip ONLY structural prefixes outside fenced code blocks, preserving code blocks verbatim.
+
+    FIX-02 guarantees:
+    1. Fenced code blocks are stashed BEFORE newline normalization (\\r\\n -> \\n),
+       preserving internal CRLF, indentation, consecutive newlines, and trailing spaces 1-to-1.
+    2. Placeholders use a dynamically generated collision-free token verified absent from raw_text.
     """
     if not isinstance(raw_text, str) or not raw_text.strip():
         raise MissingCandidateError("Candidate output text is missing or empty.")
 
-    normalized = raw_text.replace("\r\n", "\n")
-    lines = normalized.splitlines()
+    token_prefix = _generate_collision_free_prefix(raw_text)
+    raw_lines = raw_text.splitlines(keepends=True)
 
     stashed_blocks: Dict[str, str] = {}
     prose_lines: List[str] = []
     in_fence = False
     fence_char = ""
     fence_len = 0
-    current_block: List[str] = []
+    current_block_chunks: List[str] = []
 
-    for line in lines:
-        fence_match = FENCE_PATTERN.match(line)
+    for raw_line in raw_lines:
+        line_no_nl = raw_line.rstrip("\r\n")
+        fence_match = FENCE_PATTERN.match(line_no_nl)
         if not in_fence:
             if fence_match:
                 marker = fence_match.group(1)
                 in_fence = True
                 fence_char = marker[0]
                 fence_len = len(marker)
-                current_block = [line]
+                current_block_chunks = [raw_line]
             else:
-                prose_lines.append(line)
+                prose_lines.append(line_no_nl)
         else:
-            current_block.append(line)
             if (
                 fence_match
                 and fence_match.group(1)[0] == fence_char
                 and len(fence_match.group(1)) >= fence_len
-                and line.strip() == fence_match.group(1)
+                and line_no_nl.strip() == fence_match.group(1)
             ):
-                placeholder = f"@@VERBATIM_CODE_BLOCK_{len(stashed_blocks)}@@"
-                stashed_blocks[placeholder] = "\n".join(current_block)
+                # Keep closing fence line without its trailing newline so surrounding prose handles line separation,
+                # while every internal line keeps its exact original newline (CRLF or LF).
+                current_block_chunks.append(line_no_nl)
+                placeholder = f"{token_prefix}{len(stashed_blocks)}__"
+                stashed_blocks[placeholder] = "".join(current_block_chunks)
                 prose_lines.append(placeholder)
                 in_fence = False
                 fence_char = ""
                 fence_len = 0
-                current_block = []
+                current_block_chunks = []
+            else:
+                current_block_chunks.append(raw_line)
 
-    # If an unclosed fence reaches EOF, still preserve it verbatim
-    if in_fence and current_block:
-        placeholder = f"@@VERBATIM_CODE_BLOCK_{len(stashed_blocks)}@@"
-        stashed_blocks[placeholder] = "\n".join(current_block)
+    if in_fence and current_block_chunks:
+        block_raw = "".join(current_block_chunks).rstrip("\r\n")
+        placeholder = f"{token_prefix}{len(stashed_blocks)}__"
+        stashed_blocks[placeholder] = block_raw
         prose_lines.append(placeholder)
 
     cleaned_lines: List[str] = []
@@ -268,7 +287,7 @@ def strip_structural_markers(raw_text: str) -> str:
 
     collapsed = re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned_lines)).strip()
     for placeholder, block_text in stashed_blocks.items():
-        collapsed = collapsed.replace(placeholder, block_text)
+        collapsed = collapsed.replace(placeholder, block_text, 1)
 
     if not collapsed:
         raise MissingCandidateError("Candidate output became empty after stripping structural markers.")
@@ -367,7 +386,7 @@ def validate_group_set(
     group_outputs: Mapping[str, str],
     expected_groups: Optional[Sequence[str]] = None,
 ) -> List[str]:
-    """Enforce exact match against the expected group set (default: G1..G5)."""
+    """Enforce exact match against the expected blinded group set (Plan A default: G2..G5)."""
     if not isinstance(group_outputs, Mapping) or not group_outputs:
         raise IncompleteGroupSetError("group_outputs must be a non-empty mapping.")
 
@@ -393,7 +412,7 @@ def build_blind_packet(
     expected_groups: Optional[Sequence[str]] = None,
     extra_forbidden_terms: Optional[Sequence[str]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Create a blinded evaluation packet (CAND_1..CAND_5) and a separately sealed key map."""
+    """Create a blinded evaluation packet (CAND_1..CAND_4 for Plan A) and a separately sealed key map."""
     if not task_id or not isinstance(task_id, str):
         raise AnonymizationError("task_id must be a non-empty string.")
     if not replication_id or not isinstance(replication_id, str):
@@ -437,7 +456,7 @@ def build_blind_packet(
         label_to_group[cand_label] = gid
 
     packet_core = {
-        "schema_version": "2.0.0",
+        "schema_version": "3.0.0",
         "task_id": task_id,
         "replication_id": replication_id,
         "blinded": True,
@@ -460,7 +479,7 @@ def build_blind_packet(
     }
     key_canonical = json.dumps(key_core, ensure_ascii=False, sort_keys=True)
     key_payload = {
-        "schema_version": "2.0.0",
+        "schema_version": "3.0.0",
         "task_id": task_id,
         "replication_id": replication_id,
         "seed_commitment_sha256": seed_digest,
@@ -473,7 +492,7 @@ def build_blind_packet(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Anonymize G1..G5 candidate outputs and verify zero leakage.")
+    parser = argparse.ArgumentParser(description="Anonymize G2..G5 candidate outputs and verify zero leakage.")
     parser.add_argument("--input", required=True, help="Path to raw JSON containing task_id, replication_id, group_outputs.")
     parser.add_argument("--packet-out", required=True, help="Output path for the blinded evaluation packet JSON.")
     parser.add_argument("--key-out", required=True, help="Output path for the separated keyed blind map JSON.")

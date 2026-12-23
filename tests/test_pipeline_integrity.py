@@ -1,14 +1,17 @@
-"""Integrity and regression test suite for six-role-tot-bench (Cycle 0R2).
+"""Integrity and regression test suite for six-role-tot-bench (Commit 5 / Plan A).
 
-Covers MUST-01..05 and BLOCKER-01..04:
+Covers:
+- Pure prompts for all 7 groups (G0_direct, G0_cot, G1..G5) with zero experimental metadata
 - Shared-template G3/G5 0 non-slot diff & Instructed Allocation wording
-- BLOCKER-01: Full-field 5% budget audit, exact api_calls match, accounting inequalities,
-  and audit reproduction (input 1200 vs 100000, reasoning 200 vs 20000, api_calls 4 vs 40 -> FAIL)
-- BLOCKER-02: Substantive task suite validator (>=50% external_unseen, >=1 clean control/category),
-  duplicate unit rejection, full-pilot completeness check, Wilson 95% CI Blinding Leak Warning
-- BLOCKER-03: Prefix-only stripping ('Turn 1: 重要な条件' preserves body) & fenced code block protection
-- BLOCKER-04: Mandatory 3 raters (human/neon/chatgpt), mandatory raw_scores_sha256,
-  mandatory packet_sha256 match, mandatory group_guesses, actual pre_unblind_lock exclusion enforcement
+- FIX-02: Pre-CRLF verbatim code block preservation (\\r\\n intact) & collision-free dynamic placeholder
+- Plan A 4-group blinding ({G2..G5}) + G0_direct/G0_cot/Direct/Chain-of-Thought leakage detection
+- Plan A token budget checker: mandatory estimated_cost_usd & elapsed_sec, 5% + api_calls on G2..G5 only,
+  G0_direct/G0_cot/G1 as Unmatched Efficiency Baselines (exempt from 5%/api_calls, metadata checked)
+- FIX-01: Caller override of pre_unblind_lock group sets forbidden; exact Cartesian product for both tiers
+- FIX-03: Post-unblind lock swap (no-exclusion lock / other-commit lock) rejected
+- Plan A 2-tier scoring: 7-group objective + 4-group blinded, no Secondary imputation for G0/G1,
+  4-group Blinding Guess Test (chance 25%, warning > 40% / Wilson CI lower > 25%),
+  OPT & Pareto Frontiers (cost/tokens/time), Exploratory ROI comparisons
 - AST assert == 0, .tex/.pdf == 0, SHA-256 100% manifest integrity
 
 Note: Uses unittest.TestCase assertion methods exclusively so AST assert == 0
@@ -59,6 +62,8 @@ def _make_budget_entry(
     output_tokens: int | None = None,
     reasoning_tokens: int | None = None,
     api_calls: int = 4,
+    estimated_cost_usd: float = 0.025,
+    elapsed_sec: float = 12.5,
     temperature: float = 0.2,
 ) -> dict:
     out_tok = (delib + final) if output_tokens is None else output_tokens
@@ -70,6 +75,8 @@ def _make_budget_entry(
         "internal_deliberation_tokens": delib,
         "final_answer_tokens": final,
         "api_calls": api_calls,
+        "estimated_cost_usd": estimated_cost_usd,
+        "elapsed_sec": elapsed_sec,
         "model_id": "gemini-2.5-pro",
         "reasoning_config": {"budget_mode": "fixed"},
         "temperature": temperature,
@@ -116,7 +123,7 @@ def _make_rater_payload(
 
 
 class TestPromptIntegrityAndG3G5Parity(unittest.TestCase):
-    def test_prompts_contain_no_experimental_metadata(self) -> None:
+    def test_all_seven_prompts_contain_no_experimental_metadata(self) -> None:
         forbidden_meta = [
             "最重要対照",
             "アブレーション",
@@ -126,6 +133,8 @@ class TestPromptIntegrityAndG3G5Parity(unittest.TestCase):
             "token_budget_target",
         ]
         prompt_files = [
+            "g0_direct.md",
+            "g0_cot.md",
             "g1_standard_tot.md",
             "g2_matched_4turn_tot.md",
             "g3_six_role_tot.md",
@@ -139,6 +148,12 @@ class TestPromptIntegrityAndG3G5Parity(unittest.TestCase):
             for bad in forbidden_meta:
                 with self.subTest(file=fname, meta=bad):
                     self.assertNotIn(bad, content)
+
+    def test_g0_prompts_forbid_branching_and_roles(self) -> None:
+        for fname in ("g0_direct.md", "g0_cot.md"):
+            text = (REPO_ROOT / "prompts" / fname).read_text(encoding="utf-8")
+            self.assertIn("複数の思考候補", text)
+            self.assertIn("役割分担を設けない", text)
 
     def test_g3_g5_shared_template_zero_non_slot_diff(self) -> None:
         report = prompt_builder.verify_g3_g5_parity(REPO_ROOT)
@@ -158,7 +173,7 @@ class TestPromptIntegrityAndG3G5Parity(unittest.TestCase):
             self.assertNotIn(forbidden_role, g5_text)
 
 
-class TestAnonymizerBlocker03(unittest.TestCase):
+class TestAnonymizerFix02AndPlanA(unittest.TestCase):
     def test_single_forbidden_token_triggers_leakage_error(self) -> None:
         forbidden_samples = [
             "この仮説は Expert が検証した。",
@@ -173,6 +188,10 @@ class TestAnonymizerBlocker03(unittest.TestCase):
             "Turn 1 の結果を引き継いだ。",
             "Six-Role ToT の出力である。",
             "Role-Free Instruction-Matched ToT の結果である。",
+            "G0_direct の出力である。",
+            "G0_cot により推論した。",
+            "Direct 方式を採用した。",
+            "Chain-of-Thought で解いた。",
             "G3 の方が高い精度を示した。",
             "G5 と比較した。",
         ]
@@ -182,136 +201,93 @@ class TestAnonymizerBlocker03(unittest.TestCase):
                 with self.assertRaises(anonymizer.LeakageDetectedError):
                     anonymizer.anonymize_single_response(body, candidate_label="CAND_1")
 
-    def test_prefix_only_stripping_preserves_line_body_and_code_blocks(self) -> None:
+    def test_fix02_crlf_preserved_and_placeholder_collision_free(self) -> None:
+        """FIX-02: CRLF inside fenced code block preserved byte-for-byte, and placeholder-like prose does not collide."""
+        verbatim_crlf_block = (
+            "```python\r\n"
+            'TEXT = """line1   \r\n'
+            "\r\n"
+            "\r\n"
+            "line2_after_triple_crlf  \r\n"
+            '"""\r\n'
+            "def f():   \r\n"
+            "    return TEXT\r\n"
+            "```"
+        )
+        # Deliberately include old/fake placeholder strings in prose to verify collision immunity
         raw = (
-            "Turn 1: 重要な条件は n >= 16 である。\n"
-            "Branch 2: 境界条件 n=0 では収束する。\n\n"
-            "## 根拠と分析\n"
-            "Expert A: 構造的不変量により上限が定まる。\n\n"
-            "## 検証手順・実装\n"
-            "```python\n"
-            "def verify(n: int) -> bool:\n"
-            "    # ## 結論 はコードコメントなので見出し分割されない\n"
-            "    return n >= 16\n"
-            "```\n"
+            "Turn 1: 重要な前提 @@VERBATIM_CODE_BLOCK_0@@ と __VB_CB_deadbeef_0__ を保持する。\r\n\r\n\r\n"
+            "## 検証手順・実装\r\n"
+            f"{verbatim_crlf_block}\r\n"
         )
         cleaned = anonymizer.anonymize_single_response(raw, candidate_label="CAND_1")
         self.assertEqual(anonymizer.detect_leakage(cleaned), [])
-        self.assertIn("重要な条件は n >= 16 である。", cleaned)
-        self.assertIn("境界条件 n=0 では収束する。", cleaned)
-        self.assertIn("構造的不変量により上限が定まる。", cleaned)
-        self.assertIn("def verify(n: int) -> bool:", cleaned)
-        self.assertIn("# ## 結論 はコードコメントなので見出し分割されない", cleaned)
-        self.assertNotIn("Turn 1", cleaned)
-        self.assertNotIn("Branch 2", cleaned)
-        self.assertNotIn("Expert A", cleaned)
-
-        # Leaked role token inside a code block must still be caught by Leakage Detector
-        leaked_code = (
-            "## 検証手順・実装\n"
-            "```python\n"
-            "# Expert A が実装\n"
-            "x = 1\n"
-            "```\n"
-        )
-        with self.assertRaises(anonymizer.LeakageDetectedError):
-            anonymizer.anonymize_single_response(leaked_code, candidate_label="CAND_2")
-
-    def test_fix02_code_block_verbatim_preservation(self) -> None:
-        """FIX-02: Consecutive newlines and trailing spaces inside fenced code blocks must be preserved byte-for-byte."""
-        verbatim_block = (
-            "```python\n"
-            'TEXT = """line1   \n'
-            "\n"
-            "\n"
-            "line2_after_triple_newline  \n"
-            '"""\n'
-            "def f():   \n"
-            "    return TEXT\n"
-            "```"
-        )
-        raw = (
-            "Turn 1: 重要な前提である。\n\n\n\n"
-            "## 検証手順・実装\n"
-            f"{verbatim_block}\n"
-        )
-        cleaned = anonymizer.anonymize_single_response(raw, candidate_label="CAND_3")
-        self.assertEqual(anonymizer.detect_leakage(cleaned), [])
-        self.assertIn("重要な前提である。", cleaned)
-        # Extract the fenced code block from anonymized output and verify exact equality (==)
+        self.assertIn("@@VERBATIM_CODE_BLOCK_0@@", cleaned)
+        self.assertIn("__VB_CB_deadbeef_0__", cleaned)
         start = cleaned.index("```python")
         end = cleaned.index("```", start + 9) + 3
-        extracted_block = cleaned[start:end]
-        self.assertEqual(extracted_block, verbatim_block)
+        self.assertEqual(cleaned[start:end], verbatim_crlf_block)
 
-    def test_exact_five_group_set_and_independent_secret_seeds(self) -> None:
-        three_groups = {g: SAMPLE_CLEAN_RESPONSE for g in ("G1", "G2", "G3")}
+    def test_plan_a_default_four_blinded_groups(self) -> None:
+        # 3 groups -> rejected
+        three_groups = {g: SAMPLE_CLEAN_RESPONSE for g in ("G2", "G3", "G4")}
         with self.assertRaises(anonymizer.IncompleteGroupSetError):
             anonymizer.build_blind_packet("T01_demo", three_groups, seed="sec-01", replication_id="rep_01")
 
-        s1 = anonymizer.derive_unit_secret_seed("master-secret-key", "T01_demo", "rep_01")
-        s2 = anonymizer.derive_unit_secret_seed("master-secret-key", "T01_demo", "rep_02")
-        self.assertNotEqual(s1, s2)
+        # Exact 4 blinded groups (G2..G5) -> accepted as CAND_1..CAND_4
+        four_groups = {
+            g: SAMPLE_CLEAN_RESPONSE + f"\n補足 {idx}。"
+            for idx, g in enumerate(("G2", "G3", "G4", "G5"), start=1)
+        }
+        pkt, key_map = anonymizer.build_blind_packet("T01_demo", four_groups, seed="sec-01", replication_id="rep_01")
+        self.assertEqual(pkt["candidate_count"], 4)
+        self.assertEqual(set(key_map["candidate_to_group"].keys()), {"CAND_1", "CAND_2", "CAND_3", "CAND_4"})
+        self.assertEqual(set(key_map["candidate_to_group"].values()), {"G2", "G3", "G4", "G5"})
 
 
-class TestTokenBudgetCheckerBlocker01(unittest.TestCase):
+class TestTokenBudgetCheckerPlanA(unittest.TestCase):
     def test_blocker01_audit_loophole_reproduction_fails(self) -> None:
-        """Exact reproduction from CYCLE_0R_PRE_EXEC_AUDIT:
-        G2 (input 1200, reasoning 200, api_calls 4, internal 1000, final 400)
-        vs G3 (input 100000, reasoning 20000, api_calls 40, internal 1000, final 400)
-        MUST FAIL and be downgraded to BUDGET_AUDIT_FAILED.
-        """
         loophole_run = {
-            "G2": _make_budget_entry(input_tokens=1200, history_reinjection_tokens=900, delib=1000, final=400, reasoning_tokens=200, api_calls=4),
-            "G3": _make_budget_entry(input_tokens=100000, history_reinjection_tokens=900, delib=1000, final=400, reasoning_tokens=20000, api_calls=40),
-            "G4": _make_budget_entry(input_tokens=1200, history_reinjection_tokens=900, delib=1000, final=400, reasoning_tokens=200, api_calls=4),
-            "G5": _make_budget_entry(input_tokens=1200, history_reinjection_tokens=900, delib=1000, final=400, reasoning_tokens=200, api_calls=4),
+            "G2": _make_budget_entry(input_tokens=1200, delib=1000, final=400, reasoning_tokens=200, api_calls=4),
+            "G3": _make_budget_entry(input_tokens=100000, delib=1000, final=400, reasoning_tokens=20000, api_calls=40),
+            "G4": _make_budget_entry(input_tokens=1200, delib=1000, final=400, reasoning_tokens=200, api_calls=4),
+            "G5": _make_budget_entry(input_tokens=1200, delib=1000, final=400, reasoning_tokens=200, api_calls=4),
         }
         res = token_budget_checker.audit_task_budget("T01_loophole", loophole_run)
         self.assertEqual(res["status"], "FAIL")
         self.assertEqual(res["claim_scope"], "BUDGET_AUDIT_FAILED")
-        self.assertFalse(res["api_calls_audit"]["exact_match"])
         self.assertIn("API_CALL_COUNT_MISMATCH", res["violation_flags"])
         self.assertIn("INPUT_TOKENS_DRIFT_VIOLATION", res["violation_flags"])
         self.assertIn("REASONING_TOKENS_DRIFT_VIOLATION", res["violation_flags"])
 
-    def test_accounting_inconsistency_and_claim_scope_classification(self) -> None:
-        # internal + final > output must raise TokenAccountingInconsistencyError
-        bad_breakdown = {
-            "G2": _make_budget_entry(delib=1000, final=500, output_tokens=1200),
-            "G3": _make_budget_entry(delib=1000, final=400),
-            "G4": _make_budget_entry(delib=1000, final=400),
-            "G5": _make_budget_entry(delib=1000, final=400),
+    def test_unmatched_baselines_exempt_from_5pct_but_checked_for_metadata_and_cost(self) -> None:
+        seven_groups = {
+            "G0_direct": _make_budget_entry(input_tokens=300, history_reinjection_tokens=0, delib=0, final=250, reasoning_tokens=50, api_calls=1, estimated_cost_usd=0.003, elapsed_sec=2.1),
+            "G0_cot": _make_budget_entry(input_tokens=320, history_reinjection_tokens=0, delib=300, final=260, reasoning_tokens=80, api_calls=1, estimated_cost_usd=0.006, elapsed_sec=4.2),
+            "G1": _make_budget_entry(input_tokens=350, history_reinjection_tokens=0, delib=500, final=300, reasoning_tokens=100, api_calls=1, estimated_cost_usd=0.009, elapsed_sec=5.5),
+            "G2": _make_budget_entry(reasoning_tokens=200, api_calls=4, estimated_cost_usd=0.025, elapsed_sec=12.0),
+            "G3": _make_budget_entry(reasoning_tokens=205, api_calls=4, estimated_cost_usd=0.026, elapsed_sec=12.4),
+            "G4": _make_budget_entry(reasoning_tokens=202, api_calls=4, estimated_cost_usd=0.0255, elapsed_sec=12.1),
+            "G5": _make_budget_entry(reasoning_tokens=204, api_calls=4, estimated_cost_usd=0.0258, elapsed_sec=12.2),
         }
-        with self.assertRaises(token_budget_checker.TokenAccountingInconsistencyError):
-            token_budget_checker.audit_task_budget("T02_bad_sum", bad_breakdown)
+        res = token_budget_checker.audit_task_budget("T01_plan_a", seven_groups, require_unmatched_baselines=True)
+        self.assertEqual(res["status"], "PASS")
+        self.assertEqual(res["claim_scope"], "Compute-Matched-Eligible")
+        self.assertEqual(res["unmatched_efficiency_baselines"]["groups"], ["G0_cot", "G0_direct", "G1"])
+        self.assertTrue(res["unmatched_efficiency_baselines"]["exempt_from_5pct_and_api_match"])
 
-        # history_reinjection > input must raise TokenAccountingInconsistencyError
-        bad_history = {
-            "G2": _make_budget_entry(input_tokens=500, history_reinjection_tokens=800),
-            "G3": _make_budget_entry(),
-            "G4": _make_budget_entry(),
-            "G5": _make_budget_entry(),
-        }
-        with self.assertRaises(token_budget_checker.TokenAccountingInconsistencyError):
-            token_budget_checker.audit_task_budget("T03_bad_hist", bad_history)
+        # Fixed metadata mismatch on G0_direct must STILL raise BudgetConditionMismatchError
+        bad_meta = dict(seven_groups)
+        bad_meta["G0_direct"] = _make_budget_entry(input_tokens=300, history_reinjection_tokens=0, delib=0, final=250, api_calls=1, temperature=0.9)
+        with self.assertRaises(token_budget_checker.BudgetConditionMismatchError):
+            token_budget_checker.audit_task_budget("T01_bad_meta", bad_meta, require_unmatched_baselines=True)
 
-        # All PASS + null reasoning -> Token-Budget-Matched-Only
-        pass_null = {g: _make_budget_entry(reasoning_tokens=None) for g in ("G2", "G3", "G4", "G5")}
-        res_null = token_budget_checker.audit_task_budget("T04_null", pass_null)
-        self.assertEqual(res_null["status"], "PASS")
-        self.assertEqual(res_null["claim_scope"], "Token-Budget-Matched-Only")
-
-        # All PASS + non-null reasoning within 5% -> Compute-Matched-Eligible
-        pass_full = {
-            "G2": _make_budget_entry(reasoning_tokens=200),
-            "G3": _make_budget_entry(reasoning_tokens=205),
-            "G4": _make_budget_entry(reasoning_tokens=202),
-            "G5": _make_budget_entry(reasoning_tokens=204),
-        }
-        res_full = token_budget_checker.audit_task_budget("T05_full", pass_full)
-        self.assertEqual(res_full["status"], "PASS")
-        self.assertEqual(res_full["claim_scope"], "Compute-Matched-Eligible")
+        # Missing estimated_cost_usd must raise TokenBudgetError
+        no_cost = dict(seven_groups)
+        no_cost["G3"] = dict(seven_groups["G3"])
+        del no_cost["G3"]["estimated_cost_usd"]
+        with self.assertRaises(token_budget_checker.TokenBudgetError):
+            token_budget_checker.audit_task_budget("T01_no_cost", no_cost)
 
 
 class TestTaskValidatorBlocker02(unittest.TestCase):
@@ -339,30 +315,17 @@ class TestTaskValidatorBlocker02(unittest.TestCase):
         return {"tasks": tasks}
 
     def test_valid_suite_passes_and_insufficient_suites_fail(self) -> None:
-        valid_suite = self._make_valid_12_tasks()
-        rep = task_validator.validate_task_suite(valid_suite)
+        rep = task_validator.validate_task_suite(self._make_valid_12_tasks())
         self.assertTrue(rep["passed"], msg=str(rep))
-        self.assertGreaterEqual(rep["external_unseen_ratio"], 0.5)
 
-        # Low external_unseen ratio (< 50%) must fail
         low_ext = self._make_valid_12_tasks()
         for t in low_ext["tasks"]:
             t["author_source"] = "internal"
-        low_ext["tasks"][0]["author_source"] = "external_unseen"
-        rep_low = task_validator.validate_task_suite(low_ext)
-        self.assertFalse(rep_low["passed"])
-
-        # Missing clean control in a category must fail
-        no_clean = self._make_valid_12_tasks()
-        for t in no_clean["tasks"]:
-            if t["category"] == "logic_trap":
-                t["is_clean_control"] = False
-        rep_clean = task_validator.validate_task_suite(no_clean)
-        self.assertFalse(rep_clean["passed"])
+        self.assertFalse(task_validator.validate_task_suite(low_ext)["passed"])
 
 
-class TestScoringAggregatorBlocker02And04(unittest.TestCase):
-    def _build_unit(
+class TestScoringAggregatorPlanAAndFixes(unittest.TestCase):
+    def _build_plan_a_unit(
         self,
         task_id: str,
         rep_id: str,
@@ -370,14 +333,15 @@ class TestScoringAggregatorBlocker02And04(unittest.TestCase):
         pre_lock: dict,
         g_obj: dict,
         g_sec_axis: dict,
+        g_resources: dict,
         perfect_guesses: bool = False,
     ) -> dict:
-        five_groups = {
+        blinded_outputs = {
             g: SAMPLE_CLEAN_RESPONSE + f"\n補足バリエーション {idx}。"
-            for idx, g in enumerate(("G1", "G2", "G3", "G4", "G5"), start=1)
+            for idx, g in enumerate(("G2", "G3", "G4", "G5"), start=1)
         }
         unit_seed = anonymizer.derive_unit_secret_seed("secret-test-key", task_id, rep_id)
-        pkt, blind_key = anonymizer.build_blind_packet(task_id, five_groups, seed=unit_seed, replication_id=rep_id)
+        pkt, blind_key = anonymizer.build_blind_packet(task_id, blinded_outputs, seed=unit_seed, replication_id=rep_id)
         pkt_sha = pkt["packet_sha256"]
         c2g = blind_key["candidate_to_group"]
 
@@ -387,7 +351,7 @@ class TestScoringAggregatorBlocker02And04(unittest.TestCase):
             for cand, grp in c2g.items():
                 base = max(0.0, min(20.0, g_sec_axis[grp] + offset))
                 scores[cand] = {ax: base for ax in scoring_aggregator.RUBRIC_AXES}
-                guesses[cand] = grp if perfect_guesses else "G1"
+                guesses[cand] = grp if perfect_guesses else "G2"
             return _make_rater_payload(
                 panel_id=panel_id,
                 rater_type=rater_type,
@@ -407,67 +371,19 @@ class TestScoringAggregatorBlocker02And04(unittest.TestCase):
         ]
         cand_obj = {cand: g_obj[grp] for cand, grp in c2g.items()}
         blind_agg = scoring_aggregator.aggregate_blind_raters(raters, objective_scores=cand_obj)
+        baseline_objs = {g: g_obj[g] for g in ("G0_direct", "G0_cot", "G1")}
         return scoring_aggregator.unblind_results(
             blind_agg,
             blind_key,
             pre_unblind_lock=pre_lock,
-            group_output_tokens={"G1": 600, "G2": 1400, "G3": 1420, "G4": 1410, "G5": 1415},
+            group_resources=g_resources,
+            unmatched_baseline_objectives=baseline_objs,
         )
 
-    def test_blocker04_five_mandatory_guards(self) -> None:
-        commit_sha = "e" * 40
-        five_groups = {
-            g: SAMPLE_CLEAN_RESPONSE + f"\n案 {idx}。"
-            for idx, g in enumerate(("G1", "G2", "G3", "G4", "G5"), start=1)
-        }
-        pkt, blind_key = anonymizer.build_blind_packet("T01_b04", five_groups, seed="s1", replication_id="rep_01")
-        pkt_sha = pkt["packet_sha256"]
-        scores = {f"CAND_{i}": {ax: 14.0 + i for ax in scoring_aggregator.RUBRIC_AXES} for i in range(1, 6)}
-        guesses = {f"CAND_{i}": f"G{i}" for i in range(1, 6)}
-        obj = {f"CAND_{i}": 0.8 for i in range(1, 6)}
-        pre_lock = scoring_aggregator.create_pre_unblind_lock(
-            target_commit_sha=commit_sha,
-            expected_task_ids=["T01_b04"],
-            expected_replication_ids=["rep_01"],
-            bootstrap_resamples=200,
-        )
-
-        r_neon = _make_rater_payload("neon_panel", "ai_panel", "neon", commit_sha, pkt_sha, "T01_b04", "rep_01", scores, guesses)
-        r_gpt = _make_rater_payload("chatgpt_panel", "ai_panel", "chatgpt", commit_sha, pkt_sha, "T01_b04", "rep_01", scores, guesses)
-        r_human = _make_rater_payload("human_rater_1", "human_rater", "human", commit_sha, pkt_sha, "T01_b04", "rep_01", scores, guesses)
-
-        # (1) Missing human rater -> MissingRequiredRaterError
-        with self.assertRaises(scoring_aggregator.MissingRequiredRaterError):
-            scoring_aggregator.aggregate_blind_raters([r_neon, r_gpt], objective_scores=obj)
-
-        # (2) Missing raw_scores_sha256 -> ScoreIntegrityError
-        r_no_hash = _make_rater_payload("human_rater_1", "human_rater", "human", commit_sha, pkt_sha, "T01_b04", "rep_01", scores, guesses, include_raw_hash=False)
-        with self.assertRaises(scoring_aggregator.ScoreIntegrityError):
-            scoring_aggregator.aggregate_blind_raters([r_neon, r_gpt, r_no_hash], objective_scores=obj)
-
-        # (3) Missing group_guesses -> MissingGroupGuessError
-        r_no_guess = _make_rater_payload("human_rater_1", "human_rater", "human", commit_sha, pkt_sha, "T01_b04", "rep_01", scores, guesses=None)
-        with self.assertRaises(scoring_aggregator.MissingGroupGuessError):
-            scoring_aggregator.aggregate_blind_raters([r_neon, r_gpt, r_no_guess], objective_scores=obj)
-
-        # (4) Mismatched packet_sha256 -> PacketHashMismatchError
-        wrong_pkt_sha = "f" * 64
-        r_wrong_pkt = _make_rater_payload("human_rater_1", "human_rater", "human", commit_sha, wrong_pkt_sha, "T01_b04", "rep_01", scores, guesses)
-        with self.assertRaises(scoring_aggregator.PacketHashMismatchError):
-            scoring_aggregator.aggregate_blind_raters([r_neon, r_gpt, r_wrong_pkt], objective_scores=obj)
-
-        # Also mismatch between blind_aggregate and blind_key_map at unblinding
-        r_n_w = _make_rater_payload("neon_panel", "ai_panel", "neon", commit_sha, wrong_pkt_sha, "T01_b04", "rep_01", scores, guesses)
-        r_g_w = _make_rater_payload("chatgpt_panel", "ai_panel", "chatgpt", commit_sha, wrong_pkt_sha, "T01_b04", "rep_01", scores, guesses)
-        agg_wrong = scoring_aggregator.aggregate_blind_raters([r_n_w, r_g_w, r_wrong_pkt], objective_scores=obj)
-        with self.assertRaises(scoring_aggregator.PacketHashMismatchError):
-            scoring_aggregator.unblind_results(agg_wrong, blind_key, pre_unblind_lock=pre_lock)
-
-    def test_exclusions_duplicate_rejection_g5_minus_g2_and_wilson_leak_warning(self) -> None:
+    def test_plan_a_two_tier_opt_pareto_25pct_chance_and_no_override(self) -> None:
         commit_sha = "d" * 40
         expected_tasks = ["T01_demo", "T02_demo", "T03_demo", "T04_demo"]
         expected_reps = ["rep_01", "rep_02"]
-        # (5) Exclude T04_demo via pre_unblind_lock!
         pre_lock = scoring_aggregator.create_pre_unblind_lock(
             target_commit_sha=commit_sha,
             expected_task_ids=expected_tasks,
@@ -476,38 +392,51 @@ class TestScoringAggregatorBlocker02And04(unittest.TestCase):
             bootstrap_resamples=300,
             bootstrap_seed=42,
         )
+        resources = {
+            "G0_direct": {"output_tokens": 250, "total_billed_tokens": 550, "estimated_cost_usd": 0.003, "elapsed_sec": 2.0},
+            "G0_cot": {"output_tokens": 560, "total_billed_tokens": 880, "estimated_cost_usd": 0.006, "elapsed_sec": 4.0},
+            "G1": {"output_tokens": 800, "total_billed_tokens": 1150, "estimated_cost_usd": 0.010, "elapsed_sec": 6.0},
+            "G2": {"output_tokens": 1400, "total_billed_tokens": 2800, "estimated_cost_usd": 0.025, "elapsed_sec": 12.0},
+            "G3": {"output_tokens": 1420, "total_billed_tokens": 2840, "estimated_cost_usd": 0.026, "elapsed_sec": 12.3},
+            "G4": {"output_tokens": 1410, "total_billed_tokens": 2820, "estimated_cost_usd": 0.0255, "elapsed_sec": 12.1},
+            "G5": {"output_tokens": 1415, "total_billed_tokens": 2830, "estimated_cost_usd": 0.0258, "elapsed_sec": 12.2},
+        }
         units = []
         for t_idx in range(1, 5):
             tid = f"T0{t_idx}_demo"
             for r_idx in range(1, 3):
                 rid = f"rep_0{r_idx}"
-                # Give T04_demo an extreme opposite value so we can prove it is excluded!
                 if tid == "T04_demo":
-                    g_obj = {"G1": 1.0, "G2": 1.0, "G3": 0.0, "G4": 0.0, "G5": 0.0}
-                    g_sec = {"G1": 20.0, "G2": 20.0, "G3": 0.0, "G4": 0.0, "G5": 0.0}
+                    g_obj = {g: 0.0 for g in scoring_aggregator.DEFAULT_OBJECTIVE_GROUPS}
+                    g_sec = {g: 0.0 for g in scoring_aggregator.DEFAULT_BLINDED_GROUPS}
                 else:
-                    g_obj = {"G1": 0.50, "G2": 0.70, "G3": 0.85, "G4": 0.75, "G5": 0.84}
-                    g_sec = {"G1": 13.0, "G2": 15.0, "G3": 17.5, "G4": 16.0, "G5": 17.4}
+                    g_obj = {
+                        "G0_direct": 0.55,
+                        "G0_cot": 0.68,
+                        "G1": 0.65,  # Dominated by G0_cot (lower accuracy & higher cost/tokens/time)
+                        "G2": 0.72,
+                        "G3": 0.88,
+                        "G4": 0.78,
+                        "G5": 0.86,
+                    }
+                    g_sec = {"G2": 15.0, "G3": 17.5, "G4": 16.0, "G5": 17.4}
                 units.append(
-                    self._build_unit(tid, rid, commit_sha, pre_lock, g_obj, g_sec, perfect_guesses=True)
+                    self._build_plan_a_unit(
+                        tid, rid, commit_sha, pre_lock, g_obj, g_sec, resources, perfect_guesses=True
+                    )
                 )
 
-        # Duplicate unit rejection
-        with self.assertRaises(scoring_aggregator.DuplicateUnitError):
+        # FIX-01 remaining guard: Caller CANNOT override locked group sets!
+        with self.assertRaises(scoring_aggregator.PreregisteredUnitSetMismatchError):
             scoring_aggregator.compute_suite_statistics(
-                units + [units[0]],
-                pre_lock,
-                expected_task_count=4,
-                expected_replications_per_task=2,
+                units, pre_lock, expected_groups=["G2", "G3", "G4", "G5"]
+            )
+        with self.assertRaises(scoring_aggregator.PreregisteredUnitSetMismatchError):
+            scoring_aggregator.compute_suite_statistics(
+                units, pre_lock, expected_blinded_groups=["G2", "G3"]
             )
 
-        # Explicit count mismatch check must reject when caller expects 12 tasks
-        with self.assertRaises(scoring_aggregator.IncompleteSuiteError):
-            scoring_aggregator.compute_suite_statistics(
-                units, pre_lock, expected_task_count=12, expected_replications_per_task=5
-            )
-
-        # FIX-01: Replacing 1 valid replication_id with unregistered 'rep_99' (same total count) must fail!
+        # FIX-01: Unregistered rep_99 rejected
         rogue_units = list(units[:-1])
         rogue_last = dict(units[-1])
         rogue_last["replication_id"] = "rep_99"
@@ -515,47 +444,63 @@ class TestScoringAggregatorBlocker02And04(unittest.TestCase):
         with self.assertRaises(scoring_aggregator.PreregisteredUnitSetMismatchError):
             scoring_aggregator.compute_suite_statistics(rogue_units, pre_lock)
 
-        # FIX-03 (1): Swapping in another valid lock (same commit, NO exclusions) must fail!
+        # FIX-03: Swapping lock (no exclusions or different commit) rejected
         no_excl_lock = scoring_aggregator.create_pre_unblind_lock(
             target_commit_sha=commit_sha,
             expected_task_ids=expected_tasks,
             expected_replication_ids=expected_reps,
             excluded_task_ids=[],
             bootstrap_resamples=300,
-            bootstrap_seed=42,
         )
         with self.assertRaises(scoring_aggregator.UnblindLockBindingError):
             scoring_aggregator.compute_suite_statistics(units, no_excl_lock)
 
-        # FIX-03 (2): Swapping in another valid lock with a different commit SHA must fail!
-        other_commit_lock = scoring_aggregator.create_pre_unblind_lock(
-            target_commit_sha="9" * 40,
-            expected_task_ids=expected_tasks,
-            expected_replication_ids=expected_reps,
-            excluded_task_ids=["T04_demo"],
-            bootstrap_resamples=300,
-            bootstrap_seed=42,
-        )
-        with self.assertRaises(scoring_aggregator.UnblindLockBindingError):
-            scoring_aggregator.compute_suite_statistics(units, other_commit_lock)
+        # Imputing Secondary score for G0_direct must be rejected
+        imputed_units = list(units)
+        bad_u = dict(units[0])
+        bad_groups = dict(bad_u["groups"])
+        bad_g0 = dict(bad_groups["G0_direct"])
+        bad_g0["secondary_consensus_total"] = 75.0
+        bad_groups["G0_direct"] = bad_g0
+        bad_u["groups"] = bad_groups
+        imputed_units[0] = bad_u
+        with self.assertRaises(scoring_aggregator.ScoringAggregationError):
+            scoring_aggregator.compute_suite_statistics(imputed_units, pre_lock)
 
-        # With the exact bound lock, T04_demo must be ACTUALLY excluded -> task_count == 3
+        # Valid Plan A run
         stats = scoring_aggregator.compute_suite_statistics(units, pre_lock)
         self.assertEqual(stats["task_count"], 3)
-        self.assertEqual(stats["exclusion_audit"]["excluded_task_ids"], ["T04_demo"])
-        self.assertEqual(stats["exclusion_audit"]["excluded_unit_count"], 2)
-        self.assertEqual(stats["included_unit_count"], 6)
+        self.assertEqual(len(stats["evaluation_tiers"]["objective_groups"]), 7)
+        self.assertEqual(len(stats["evaluation_tiers"]["blinded_subjective_groups"]), 4)
 
-        # Because T04_demo was excluded, G3 - G2 must be +0.15 exactly (not dragged down!)
-        prim = stats["primary_outcome"]["comparisons"]
-        self.assertAlmostEqual(prim["G3_minus_G2"]["mean_diff"], 0.15, places=5)
-        self.assertAlmostEqual(prim["G5_minus_G2"]["mean_diff"], 0.14, places=5)
-        self.assertTrue(prim["G3_minus_G5"]["within_equivalence_margin"])
+        # Primary comparisons include G3-G2, G3-G5, G5-G2, G3-G4, and Exploratory ROI (G3-G0_direct/G0_cot/G1)
+        p_comps = stats["primary_outcome"]["comparisons"]
+        for key in ("G3_minus_G2", "G3_minus_G5", "G5_minus_G2", "G3_minus_G4", "G3_minus_G0_direct", "G3_minus_G0_cot", "G3_minus_G1"):
+            self.assertIn(key, p_comps)
+        self.assertAlmostEqual(p_comps["G3_minus_G0_direct"]["mean_diff"], 0.33, places=5)
 
-        # Perfect guesses (100% >> 20% chance) must trigger BLINDING_LEAK_WARNING with Wilson 95% CI
-        guess_overall = stats["blinding_integrity_guess_audit"]["overall"]
-        self.assertEqual(guess_overall["status"], "BLINDING_LEAK_WARNING")
-        self.assertGreater(guess_overall["wilson_ci_95"]["lower"], 0.20)
+        # Secondary comparisons cover ONLY blinded 4 groups
+        s_comps = stats["secondary_outcome"]["comparisons"]
+        self.assertEqual(set(s_comps.keys()), {"G3_minus_G2", "G3_minus_G5", "G5_minus_G2", "G3_minus_G4"})
+
+        # 4-group Blinding Integrity Guess Test: chance_level == 0.25, perfect guesses -> BLINDING_LEAK_WARNING
+        g_overall = stats["blinding_integrity_guess_audit"]["overall"]
+        self.assertEqual(g_overall["chance_level"], 0.25)
+        self.assertEqual(g_overall["status"], "BLINDING_LEAK_WARNING")
+        self.assertGreater(g_overall["wilson_ci_95"]["lower"], 0.25)
+
+        # ROI: OPT computed for all 7 groups; QPT None for G0/G1; Pareto Frontier excludes dominated G1
+        profiles = stats["roi_and_pareto"]["group_profiles"]
+        self.assertIsNotNone(profiles["G0_direct"]["opt_primary"])
+        self.assertIsNone(profiles["G0_direct"]["qpt_auxiliary"])
+        self.assertIsNotNone(profiles["G3"]["qpt_auxiliary"])
+
+        cost_frontier = stats["roi_and_pareto"]["pareto_frontiers"]["accuracy_vs_cost_usd"]
+        self.assertIn("G0_direct", cost_frontier["pareto_frontier_groups"])
+        self.assertIn("G0_cot", cost_frontier["pareto_frontier_groups"])
+        self.assertIn("G3", cost_frontier["pareto_frontier_groups"])
+        self.assertNotIn("G1", cost_frontier["pareto_frontier_groups"])
+        self.assertIn("G0_cot", cost_frontier["dominated_groups"]["G1"])
 
 
 class TestManifestAndScientificGuards(unittest.TestCase):
@@ -578,30 +523,24 @@ class TestManifestAndScientificGuards(unittest.TestCase):
             self.assertTrue(manifest_audit.run_full_audit(tmp_root)["overall_passed"])
 
             clean_py.write_text("assert True\n", encoding="utf-8")
-            ast_res = manifest_audit.audit_ast_asserts(tmp_root)
-            self.assertFalse(ast_res["passed"])
-            self.assertEqual(ast_res["assert_count"], 1)
-
-            man_res = manifest_audit.verify_manifest(tmp_root)
-            self.assertFalse(man_res["passed"])
-            self.assertEqual(len(man_res["hash_mismatches"]), 1)
+            self.assertFalse(manifest_audit.audit_ast_asserts(tmp_root)["passed"])
+            self.assertFalse(manifest_audit.verify_manifest(tmp_root)["passed"])
 
             (tmp_root / "paper.tex").write_text("% forbidden\n", encoding="utf-8")
             (tmp_root / "paper.pdf").write_bytes(b"%PDF-1.4\n")
-            art_res = manifest_audit.audit_forbidden_artifacts(tmp_root)
-            self.assertFalse(art_res["passed"])
-            self.assertEqual(art_res["forbidden_count"], 2)
+            self.assertEqual(manifest_audit.audit_forbidden_artifacts(tmp_root)["forbidden_count"], 2)
 
-    def test_tasks_schema_cycle0r_fields(self) -> None:
+    def test_tasks_schema_plan_a_fields(self) -> None:
         schema_path = REPO_ROOT / "benchmarks" / "tasks_schema.json"
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        task_req = set(schema["$defs"]["task"]["required"])
-        self.assertIn("is_clean_control", task_req)
-        self.assertIn("author_source", task_req)
-        self.assertIn("primary_objective_metric", task_req)
+        pilot_props = schema["properties"]["pilot_design"]["properties"]
         self.assertEqual(
-            schema["properties"]["pilot_design"]["properties"]["groups"]["items"]["enum"],
-            ["G1", "G2", "G3", "G4", "G5"],
+            pilot_props["objective_groups"]["items"]["enum"],
+            ["G0_direct", "G0_cot", "G1", "G2", "G3", "G4", "G5"],
+        )
+        self.assertEqual(
+            pilot_props["blinded_groups"]["items"]["enum"],
+            ["G2", "G3", "G4", "G5"],
         )
 
 

@@ -51,21 +51,43 @@
     "pilot_design": {
       "type": "object",
       "required": [
-        "groups",
+        "objective_groups",
+        "blinded_groups",
+        "unmatched_baseline_groups",
         "tasks_per_category",
         "replications_per_task",
         "min_external_unseen_ratio"
       ],
       "additionalProperties": false,
       "properties": {
-        "groups": {
+        "objective_groups": {
           "type": "array",
-          "minItems": 5,
-          "maxItems": 5,
+          "minItems": 7,
+          "maxItems": 7,
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "enum": ["G1", "G2", "G3", "G4", "G5"]
+            "enum": ["G0_direct", "G0_cot", "G1", "G2", "G3", "G4", "G5"]
+          }
+        },
+        "blinded_groups": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["G2", "G3", "G4", "G5"]
+          }
+        },
+        "unmatched_baseline_groups": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["G0_direct", "G0_cot", "G1"]
           }
         },
         "tasks_per_category": {

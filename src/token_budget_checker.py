@@ -1,22 +1,14 @@
-"""Token budget, full-compute accounting, and separated deliberation/final-answer auditor (Cycle 0R2 / BLOCKER-01).
+"""Token budget, cost/latency accounting, and separated 4-group audit (Commit 5 / Plan A).
 
-Responsibilities:
-1. Require full multi-turn accounting fields without imputation:
-   - input_tokens, history_reinjection_tokens, output_tokens, reasoning_tokens (nullable),
-     internal_deliberation_tokens, final_answer_tokens, api_calls
-   - fixed condition metadata: model_id, reasoning_config, temperature, tool_config
-2. Enforce internal accounting consistency (prevent double-counting / impossible breakdowns):
-   - internal_deliberation_tokens + final_answer_tokens <= output_tokens
-   - history_reinjection_tokens <= input_tokens
-   - no negative counts
-3. Enforce exact api_calls equality across matched groups (even 1 call difference -> FAIL).
-4. Audit ALL token fields at <= 5% relative spread across matched groups (G2..G5):
-   - input_tokens, history_reinjection_tokens, output_tokens,
-     internal_deliberation_tokens, final_answer_tokens, and reasoning_tokens (when non-null).
-5. Automatically classify claim_scope:
-   - Compute-Matched-Eligible ONLY if PASS across ALL fields + exact api_calls + non-null reasoning_tokens
-   - Token-Budget-Matched-Only if PASS across all observable fields + exact api_calls, with null reasoning_tokens
-   - BUDGET_AUDIT_FAILED on any violation (status == "FAIL")
+Plan A Architecture:
+1. Strict 5% full-field drift audit & exact api_calls equality apply ONLY to the
+   4 budget-matched groups: G2, G3, G4, G5.
+2. G0_direct, G0_cot, and G1 are audited as 'Unmatched Efficiency Baselines':
+   they must satisfy token accounting inequalities, fixed condition metadata equality
+   (model_id, reasoning_config, temperature, tool_config), and cost/latency logging,
+   but are EXEMPT from 5% budget matching and api_calls equality.
+3. All 7 groups MUST record actual billed cost ('estimated_cost_usd') and wall-clock
+   processing latency ('elapsed_sec') without imputation.
 
 Scientific Guards:
 - AST assert == 0
@@ -28,11 +20,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 
 MATCHED_GROUPS: Tuple[str, ...] = ("G2", "G3", "G4", "G5")
+UNMATCHED_BASELINE_GROUPS: Tuple[str, ...] = ("G0_direct", "G0_cot", "G1")
+ALL_SEVEN_GROUPS: Tuple[str, ...] = UNMATCHED_BASELINE_GROUPS + MATCHED_GROUPS
+
 FIXED_METADATA_FIELDS: Tuple[str, ...] = (
     "model_id",
     "reasoning_config",
@@ -51,11 +47,11 @@ AUDITED_ALWAYS_TOKEN_FIELDS: Tuple[Tuple[str, str], ...] = (
 
 
 class TokenBudgetError(ValueError):
-    """Raised when required token/metadata fields are missing, invalid, or mismatched."""
+    """Raised when required token/cost/latency/metadata fields are missing, invalid, or mismatched."""
 
 
 class BudgetConditionMismatchError(TokenBudgetError):
-    """Raised when fixed experimental conditions differ across matched groups."""
+    """Raised when fixed experimental conditions differ across groups."""
 
 
 class TokenAccountingInconsistencyError(TokenBudgetError):
@@ -80,6 +76,29 @@ def _require_int(
         if val <= 0:
             raise TokenBudgetError(f"Metric '{key}' in {context} must be > 0, got: {val}")
     return val
+
+
+def _require_float(
+    record: Mapping[str, Any],
+    key: str,
+    context: str,
+    allow_zero: bool = False,
+) -> float:
+    if key not in record or record[key] is None:
+        raise TokenBudgetError(f"Missing required metric '{key}' in {context} (imputation forbidden).")
+    val = record[key]
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        raise TokenBudgetError(f"Metric '{key}' in {context} must be numeric, got: {val!r}")
+    fval = float(val)
+    if math.isnan(fval) or math.isinf(fval):
+        raise TokenBudgetError(f"Metric '{key}' in {context} must be finite, got: {val!r}")
+    if allow_zero:
+        if fval < 0.0:
+            raise TokenBudgetError(f"Metric '{key}' in {context} must be >= 0.0, got: {fval}")
+    else:
+        if fval <= 0.0:
+            raise TokenBudgetError(f"Metric '{key}' in {context} must be > 0.0, got: {fval}")
+    return fval
 
 
 def _require_optional_nonneg_int(
@@ -118,7 +137,7 @@ def _require_fixed_metadata(record: Mapping[str, Any], context: str) -> Dict[str
 
 
 def validate_group_budget_record(record: Mapping[str, Any], context: str) -> Dict[str, Any]:
-    """Validate all mandatory MUST-02 / BLOCKER-01 fields and accounting consistency."""
+    """Validate all mandatory fields (tokens, cost, latency, metadata) and accounting inequalities."""
     if not isinstance(record, Mapping):
         raise TokenBudgetError(f"Budget record for {context} must be a mapping.")
 
@@ -133,9 +152,10 @@ def validate_group_budget_record(record: Mapping[str, Any], context: str) -> Dic
     )
     final_answer_tokens = _require_int(record, "final_answer_tokens", context, allow_zero=False)
     api_calls = _require_int(record, "api_calls", context, allow_zero=False)
+    estimated_cost_usd = _require_float(record, "estimated_cost_usd", context, allow_zero=True)
+    elapsed_sec = _require_float(record, "elapsed_sec", context, allow_zero=False)
     fixed_meta = _require_fixed_metadata(record, context)
 
-    # Accounting consistency checks (prevent double counting or impossible subsets)
     if internal_deliberation_tokens + final_answer_tokens > output_tokens:
         raise TokenAccountingInconsistencyError(
             f"Accounting inconsistency in {context}: "
@@ -148,6 +168,8 @@ def validate_group_budget_record(record: Mapping[str, Any], context: str) -> Dic
             f"history_reinjection_tokens ({history_reinjection_tokens}) > input_tokens ({input_tokens})."
         )
 
+    total_billed_tokens = input_tokens + output_tokens + (reasoning_tokens or 0)
+
     return {
         "input_tokens": input_tokens,
         "history_reinjection_tokens": history_reinjection_tokens,
@@ -155,7 +177,10 @@ def validate_group_budget_record(record: Mapping[str, Any], context: str) -> Dic
         "reasoning_tokens": reasoning_tokens,
         "internal_deliberation_tokens": internal_deliberation_tokens,
         "final_answer_tokens": final_answer_tokens,
+        "total_billed_tokens": total_billed_tokens,
         "api_calls": api_calls,
+        "estimated_cost_usd": round(estimated_cost_usd, 8),
+        "elapsed_sec": round(elapsed_sec, 4),
         "fixed_metadata": fixed_meta,
     }
 
@@ -185,30 +210,43 @@ def audit_task_budget(
     task_id: str,
     group_metrics: Mapping[str, Mapping[str, Any]],
     matched_groups: Sequence[str] = MATCHED_GROUPS,
+    unmatched_baselines: Sequence[str] = UNMATCHED_BASELINE_GROUPS,
+    require_unmatched_baselines: bool = False,
     drift_threshold: float = DEFAULT_DRIFT_THRESHOLD,
     replication_id: str = "rep_01",
 ) -> Dict[str, Any]:
-    """Perform full-field compute/token budget audit for a (task_id, replication_id) unit."""
+    """Audit strict 5% budget matching on G2..G5 and accounting/metadata-only on G0_direct/G0_cot/G1."""
     if not task_id or not isinstance(task_id, str):
         raise TokenBudgetError("task_id must be a non-empty string.")
     if drift_threshold <= 0.0:
         raise TokenBudgetError("drift_threshold must be > 0.")
 
-    validated: Dict[str, Dict[str, Any]] = {}
+    validated_matched: Dict[str, Dict[str, Any]] = {}
     for gid in matched_groups:
         if gid not in group_metrics:
             raise TokenBudgetError(
                 f"Missing matched group '{gid}' in ({task_id}, {replication_id}) (imputation forbidden)."
             )
-        validated[gid] = validate_group_budget_record(
+        validated_matched[gid] = validate_group_budget_record(
             group_metrics[gid], context=f"{task_id}.{replication_id}.{gid}"
         )
 
-    # Verify fixed experimental metadata match across all matched groups
+    validated_baselines: Dict[str, Dict[str, Any]] = {}
+    for gid in unmatched_baselines:
+        if gid in group_metrics:
+            validated_baselines[gid] = validate_group_budget_record(
+                group_metrics[gid], context=f"{task_id}.{replication_id}.{gid}"
+            )
+        elif require_unmatched_baselines:
+            raise TokenBudgetError(
+                f"Missing unmatched efficiency baseline '{gid}' in ({task_id}, {replication_id}) (imputation forbidden)."
+            )
+
+    # Verify fixed experimental metadata match across ALL present groups (matched + baselines)
     ref_group = matched_groups[0]
-    ref_meta = validated[ref_group]["fixed_metadata"]
-    for gid in matched_groups[1:]:
-        cur_meta = validated[gid]["fixed_metadata"]
+    ref_meta = validated_matched[ref_group]["fixed_metadata"]
+    for gid, rec in list(validated_matched.items())[1:] + list(validated_baselines.items()):
+        cur_meta = rec["fixed_metadata"]
         if cur_meta != ref_meta:
             raise BudgetConditionMismatchError(
                 f"Fixed condition mismatch in ({task_id}, {replication_id}) between "
@@ -217,28 +255,28 @@ def audit_task_budget(
 
     violation_flags: List[str] = []
 
-    # 1. Exact API call count equality enforcement
-    api_calls_by_group = {g: validated[g]["api_calls"] for g in matched_groups}
+    # 1. Exact API call count equality enforcement ONLY on matched_groups (G2..G5)
+    api_calls_by_group = {g: validated_matched[g]["api_calls"] for g in matched_groups}
     api_calls_exact_match = len(set(api_calls_by_group.values())) == 1
     if not api_calls_exact_match:
         violation_flags.append("API_CALL_COUNT_MISMATCH")
 
-    # 2. Full-field token drift audit (<= 5% across ALL fields)
+    # 2. Full-field token drift audit (<= 5%) ONLY on matched_groups (G2..G5)
     separated_audit: Dict[str, Dict[str, Any]] = {}
     for field_name, flag_name in AUDITED_ALWAYS_TOKEN_FIELDS:
-        vals = [validated[g][field_name] for g in matched_groups]
+        vals = [validated_matched[g][field_name] for g in matched_groups]
         spread = compute_spread_relative_diff(vals)
         field_pass = spread <= drift_threshold
         if not field_pass:
             violation_flags.append(flag_name)
         separated_audit[field_name] = {
-            "by_group": {g: validated[g][field_name] for g in matched_groups},
+            "by_group": {g: validated_matched[g][field_name] for g in matched_groups},
             "spread_rel_diff": round(spread, 6),
             "status": "PASS" if field_pass else "FAIL",
         }
 
-    # 3. Reasoning tokens audit (all null -> Token-Budget-Matched-Only; mixed -> FAIL; all int -> 5% check)
-    reasoning_vals = [validated[g]["reasoning_tokens"] for g in matched_groups]
+    # 3. Reasoning tokens audit on matched_groups (G2..G5)
+    reasoning_vals = [validated_matched[g]["reasoning_tokens"] for g in matched_groups]
     all_reasoning_null = all(v is None for v in reasoning_vals)
     all_reasoning_present = all(v is not None for v in reasoning_vals)
 
@@ -249,7 +287,7 @@ def audit_task_budget(
         if not r_pass:
             violation_flags.append("REASONING_TOKENS_DRIFT_VIOLATION")
         separated_audit["reasoning_tokens"] = {
-            "by_group": {g: validated[g]["reasoning_tokens"] for g in matched_groups},
+            "by_group": {g: validated_matched[g]["reasoning_tokens"] for g in matched_groups},
             "spread_rel_diff": round(r_spread, 6),
             "status": "PASS" if r_pass else "FAIL",
         }
@@ -262,25 +300,25 @@ def audit_task_budget(
     else:
         violation_flags.append("REASONING_TOKENS_OBSERVABILITY_MISMATCH")
         separated_audit["reasoning_tokens"] = {
-            "by_group": {g: validated[g]["reasoning_tokens"] for g in matched_groups},
+            "by_group": {g: validated_matched[g]["reasoning_tokens"] for g in matched_groups},
             "spread_rel_diff": None,
             "status": "FAIL",
         }
 
-    # 4. Pairwise G3 vs G2 / G5 / G4 breakdowns when present
+    # 4. Pairwise G3 vs G2 / G5 / G4 breakdowns
     pairwise: Dict[str, Dict[str, Any]] = {}
-    if "G3" in validated:
+    if "G3" in validated_matched:
         for ref in ("G2", "G5", "G4"):
-            if ref in validated:
+            if ref in validated_matched:
                 pair_diffs: Dict[str, Optional[float]] = {}
-                pair_violated = validated["G3"]["api_calls"] != validated[ref]["api_calls"]
+                pair_violated = validated_matched["G3"]["api_calls"] != validated_matched[ref]["api_calls"]
                 for field_name, _ in AUDITED_ALWAYS_TOKEN_FIELDS:
-                    d = compute_relative_diff(validated[ref][field_name], validated["G3"][field_name])
+                    d = compute_relative_diff(validated_matched[ref][field_name], validated_matched["G3"][field_name])
                     pair_diffs[f"{field_name}_rel_diff"] = round(d, 6)
                     if d > drift_threshold:
                         pair_violated = True
-                r_g3 = validated["G3"]["reasoning_tokens"]
-                r_ref = validated[ref]["reasoning_tokens"]
+                r_g3 = validated_matched["G3"]["reasoning_tokens"]
+                r_ref = validated_matched[ref]["reasoning_tokens"]
                 if r_g3 is not None and r_ref is not None:
                     rd = compute_relative_diff(r_ref, r_g3)
                     pair_diffs["reasoning_tokens_rel_diff"] = round(rd, 6)
@@ -293,7 +331,7 @@ def audit_task_budget(
                     pair_violated = True
                 pairwise[f"G3_vs_{ref}"] = {
                     **pair_diffs,
-                    "api_calls_match": validated["G3"]["api_calls"] == validated[ref]["api_calls"],
+                    "api_calls_match": validated_matched["G3"]["api_calls"] == validated_matched[ref]["api_calls"],
                     "status": "PASS" if not pair_violated else "FAIL",
                 }
 
@@ -306,6 +344,22 @@ def audit_task_budget(
     else:
         claim_scope = "Token-Budget-Matched-Only"
 
+    all_accounting: Dict[str, Dict[str, Any]] = {}
+    for g, rec in {**validated_baselines, **validated_matched}.items():
+        all_accounting[g] = {
+            "group_role": "unmatched_efficiency_baseline" if g in validated_baselines else "budget_matched",
+            "input_tokens": rec["input_tokens"],
+            "history_reinjection_tokens": rec["history_reinjection_tokens"],
+            "output_tokens": rec["output_tokens"],
+            "reasoning_tokens": rec["reasoning_tokens"],
+            "internal_deliberation_tokens": rec["internal_deliberation_tokens"],
+            "final_answer_tokens": rec["final_answer_tokens"],
+            "total_billed_tokens": rec["total_billed_tokens"],
+            "api_calls": rec["api_calls"],
+            "estimated_cost_usd": rec["estimated_cost_usd"],
+            "elapsed_sec": rec["elapsed_sec"],
+        }
+
     return {
         "task_id": task_id,
         "replication_id": replication_id,
@@ -314,6 +368,12 @@ def audit_task_budget(
         "violation_flags": violation_flags,
         "drift_threshold": drift_threshold,
         "claim_scope": claim_scope,
+        "audited_matched_groups": list(matched_groups),
+        "unmatched_efficiency_baselines": {
+            "groups": sorted(validated_baselines.keys()),
+            "exempt_from_5pct_and_api_match": True,
+            "accounting_and_metadata_verified": True,
+        },
         "api_calls_audit": {
             "by_group": api_calls_by_group,
             "exact_match": api_calls_exact_match,
@@ -324,24 +384,14 @@ def audit_task_budget(
         "fixed_metadata": ref_meta,
         "separated_audit": separated_audit,
         "pairwise": pairwise,
-        "accounting": {
-            g: {
-                "input_tokens": validated[g]["input_tokens"],
-                "history_reinjection_tokens": validated[g]["history_reinjection_tokens"],
-                "output_tokens": validated[g]["output_tokens"],
-                "reasoning_tokens": validated[g]["reasoning_tokens"],
-                "internal_deliberation_tokens": validated[g]["internal_deliberation_tokens"],
-                "final_answer_tokens": validated[g]["final_answer_tokens"],
-                "api_calls": validated[g]["api_calls"],
-            }
-            for g in matched_groups
-        },
+        "accounting": all_accounting,
     }
 
 
 def audit_suite_budget(
     records: Sequence[Mapping[str, Any]],
     matched_groups: Sequence[str] = MATCHED_GROUPS,
+    require_unmatched_baselines: bool = False,
     drift_threshold: float = DEFAULT_DRIFT_THRESHOLD,
 ) -> Dict[str, Any]:
     """Audit budget balance across a full suite of (task_id, replication_id) runs."""
@@ -358,6 +408,8 @@ def audit_suite_budget(
     }
     totals_reasoning: Dict[str, int] = {g: 0 for g in matched_groups}
     totals_api_calls: Dict[str, int] = {g: 0 for g in matched_groups}
+    totals_cost_usd: Dict[str, float] = {}
+    totals_elapsed_sec: Dict[str, float] = {}
 
     for rec in records:
         task_id = rec.get("task_id")
@@ -367,6 +419,7 @@ def audit_suite_budget(
             task_id=str(task_id) if task_id is not None else "",
             group_metrics=groups_payload,
             matched_groups=matched_groups,
+            require_unmatched_baselines=require_unmatched_baselines,
             drift_threshold=drift_threshold,
             replication_id=rep_id,
         )
@@ -375,6 +428,9 @@ def audit_suite_budget(
             failed_units += 1
         if not unit_res["reasoning_tokens_observable"]:
             all_units_reasoning_observable = False
+        for g, acc in unit_res["accounting"].items():
+            totals_cost_usd[g] = round(totals_cost_usd.get(g, 0.0) + acc["estimated_cost_usd"], 8)
+            totals_elapsed_sec[g] = round(totals_elapsed_sec.get(g, 0.0) + acc["elapsed_sec"], 4)
         for g in matched_groups:
             acc = unit_res["accounting"][g]
             for fname, _ in AUDITED_ALWAYS_TOKEN_FIELDS:
@@ -429,6 +485,8 @@ def audit_suite_budget(
         "aggregate": {
             "violation_flags": agg_flags,
             "api_calls": totals_api_calls,
+            "estimated_cost_usd_by_group": dict(sorted(totals_cost_usd.items())),
+            "elapsed_sec_by_group": dict(sorted(totals_elapsed_sec.items())),
             **agg_fields,
         },
         "units": per_unit,
@@ -437,15 +495,20 @@ def audit_suite_budget(
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Audit G2..G5 compute/token budget with strict 5% full-field checks."
+        description="Audit Plan A 7-group cost/latency & strict 5% budget matching on G2..G5."
     )
     parser.add_argument("--input", required=True, help="JSON file containing budget unit records.")
     parser.add_argument("--drift-threshold", type=float, default=DEFAULT_DRIFT_THRESHOLD)
+    parser.add_argument("--require-baselines", action="store_true")
     args = parser.parse_args(argv)
 
     payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
     records = payload["units"] if isinstance(payload, dict) and "units" in payload else payload
-    report = audit_suite_budget(records=records, drift_threshold=args.drift_threshold)
+    report = audit_suite_budget(
+        records=records,
+        require_unmatched_baselines=args.require_baselines,
+        drift_threshold=args.drift_threshold,
+    )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["overall_status"] == "PASS" else 1
 
