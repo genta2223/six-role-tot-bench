@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 26,
+  "file_count": 28,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -12,16 +12,24 @@
       "bytes": 215
     },
     "README.md": {
-      "sha256": "7bf5b6476f1d3a4ae5c38ea7b55a68fa75c00a0b21529e19d095d1c13660c507",
-      "bytes": 6869
+      "sha256": "137ba272d69aba80c4d6da9b6a3924f03d471ffbce9fb914c6e3a44a59ba40dc",
+      "bytes": 7251
     },
     "benchmarks/tasks_schema.json": {
       "sha256": "cd0da7256d7764711d6e96b0e9fff69370e9f3cd62b376972a0c3deab54c9883",
       "bytes": 9476
     },
+    "colab/colab_verify_pilot.py": {
+      "sha256": "6fd5bce114b7621a09489458e73f20be22db522952f92fc949f0d5920217e110",
+      "bytes": 16054
+    },
     "docs/EVALUATION_RUBRIC.md": {
       "sha256": "7e6e955d560a67b4f7ec9225f94d97f4d215b3aef56d46d38edf52c78fe062c2",
       "bytes": 12149
+    },
+    "docs/MASTER_SPECIFICATION.md": {
+      "sha256": "dcbee6b64f4f37848704cb6020080dcb6b935ba039454f6e147bbcbd862ef3b0",
+      "bytes": 8040
     },
     "docs/PROMPT_DESIGN_NOTES.md": {
       "sha256": "fd90b65bdbf1459cc619fc5ce5b8064f7d165d66521799a8fb5a1f313520d18c",
@@ -104,8 +112,8 @@
       "bytes": 27946
     },
     "tests/test_pipeline_integrity.py": {
-      "sha256": "8339a9e92710ef03c782eea1a32bcb058cd484593e4dcd5c2a2c8c53b0de9ea1",
-      "bytes": 24467
+      "sha256": "8f585aa12d3eed2d88ef15fcba9d66077fa431ddb8d5110cf885b2df30bf9bca",
+      "bytes": 31196
     }
   }
 }

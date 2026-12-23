@@ -4,7 +4,8 @@
 
 - **研究フェーズ**: `PURE DISCOVERY`（論文化 `.tex` / `.pdf` の生成・コミット禁止）
 - **対象リポジトリ**: `genta2223/six-role-tot-bench`
-- **現在サイクル**: Commit 6（`PLAN_A_PILOT_V1`・`C5-FIX-01`〜`06`・`C1-A`〜`C` 事前登録コード完全化）
+- **現在サイクル**: Commit 6（`PLAN_A_PILOT_V1`・`C5-FIX-01`〜`06`・`C1-A`〜`D` 事前登録コード完全化・SSOT マスター仕様書整備）
+- **単一正本（SSOT）**: [docs/MASTER_SPECIFICATION.md](docs/MASTER_SPECIFICATION.md)
 
 ## 1. 研究目的と案A 7群比較設計
 
@@ -36,9 +37,12 @@
 six-role-tot-bench/
 ├── README.md
 ├── docs/
+│   ├── MASTER_SPECIFICATION.md        # 全員共有マスター仕様書（Single Source of Truth / SSOT）
 │   ├── WORKFLOW_PROTOCOL.md           # 実行・分離予算監査・独立評価・統計・前ロックプロトコル
 │   ├── EVALUATION_RUBRIC.md           # 客観主軸・対称5軸ルーブリック・SESOI・同等性マージン
 │   └── PROMPT_DESIGN_NOTES.md         # 5群設計メタデータ（prompts/*.md からの完全分離先）
+├── colab/
+│   └── colab_verify_pilot.py          # Colab CPU クリーンルーム封印・監査・開示照合（C1-D）
 ├── prompts/
 │   ├── templates/
 │   │   └── g3_g5_shared_template.md   # G3/G5 共通テンプレート（スロット外差分0を強制）

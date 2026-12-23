@@ -1,0 +1,96 @@
+# six-role-tot-bench — マスター仕様書（Single Source of Truth / SSOT）
+
+- **リポジトリ**: `https://github.com/genta2223/six-role-tot-bench`（公開設定: `PUBLIC` / ブランチ: `main`）
+- **ローカル正本**: `C:\Users\genta\six-role-tot-bench`
+- **非公開隔離フォルダ**: `G:\マイドライブ\six-role-tot-bench-sealed`（Colab マウント先: `/content/drive/MyDrive/six-role-tot-bench-sealed`）
+- **プロファイルID**: `PLAN_A_PILOT_V1`（設計範囲凍結: `design_scope_freeze: true`）
+- **目的**: 6人ToT（Expert 3名＋助手3名）が勝った場合の説明力と、敗北した場合にも原因を識別できる比較構造を両立するメタ・ベンチマーク研究。
+
+---
+
+## 1. 実験デザイン（Plan A：客観7群・盲検4群）
+
+3つの問い（①同一予算での性能、②役割付与固有の機序、③単発回答に対する経済性・ROI）を独立に検証する。
+
+| 群ID | 正式名称（論文化表記） | 論理ターン | 客観評価 (420) | 盲検100点 (240) | 5%予算監査 |
+|---|---|---:|:---:|:---:|:---:|
+| `G0_direct` | Format-Controlled Direct Prompting | 1 | ○ | — | — |
+| `G0_cot` | Format-Controlled CoT Prompting | 1 | ○ | — | — |
+| `G1` | Standard ToT（素朴版） | 可変 | ○ | — | — |
+| `G2` | Matched 4-Turn Standard ToT（最重要対照） | 4 | ○ | ○ | ○ |
+| `G3` | 6-Role ToT（守り50%・攻め50% 指示配分） | 4 | ○ | ○ | ○ |
+| `G4` | 6-Role ToT Ablation（助手C抜き・5人版） | 4 | ○ | ○ | ○ |
+| `G5` | Role-Free Instruction-Matched ToT（G3とスロット外差分0） | 4 | ○ | ○ | ○ |
+
+### 比較階層と解釈境界
+- **Primary Contrast（主要比較）**: `G3 - G2`（構造化全体の効果）
+- **Mechanism Contrast（機序比較）**: `G3 - G5`（役割付与固有の効果、同等性マージン Primary ±0.05 / Secondary ±3 点）および `G5 - G2`（チェックリスト効果。95% CI が 0 を跨ぐ場合は確定回避、Pilot では方向性確認に限定）
+- **Ablation Contrast（副次比較）**: `G3 - G4`
+- **Exploratory ROI（探索的副次解析）**: `G3 - G0_direct`, `G3 - G0_cot`, `G3 - G1`
+- **規模**: 12課題 × 5独立反復 ＝ 60ユニット（客観 420回答 / 盲検 240回答 × 3評価者 ＝ 720評価記録）
+- **主張スコープ**: `Compute-Matched-Eligible` はトークン・API呼出回数ベースの必要条件であり、実 FLOPs 一致までは主張しない。`reasoning_tokens` 欠測時は `Token-Budget-Matched-Only` に自動限定。
+
+---
+
+## 2. 評価・統計・ROI仕様
+
+- **主要評価項目（Primary）**: 客観正答率（`0 <= O <= 1`：数値照合・自動検証・未見予測・隠しテスト）。
+- **副次評価項目（Secondary）**: 対称5軸100点ルーブリック（盲検4群のみ。非盲検3群への欠測補完は禁止）。
+- **集計単位**: 課題内反復平均 → **課題均等重み（Task-Equal Weighting）** ＋ **95% 課題単位 Cluster Bootstrap CI**（反復を独立課題として水増ししない）。
+- **ROI 指標**:
+  - 全7群共通の客観トークン効率: `OPT_g = 1000 * O_bar_g / T_bar_g`（課題均等重み）
+  - **3本の2次元 Pareto 前線**（推定費用・総課金トークン・処理時間 vs 客観正答率）。支配判定は丸め前浮動小数点で実施し、資源1件でも欠測・非有限値があれば正式 ROI 集計を拒否。
+- **必須3評価者**: `human`, `neon`, `chatgpt`（全員必須、提出時 `raw_scores_sha256` と `packet_sha256` 照合）。評価者間一致度は `ICC(2,1)`, `ICC(3,1)`, `Kendall's W`, `Kendall's tau-b`。
+- **盲検性検証**: 採点固定後に実施。チャンスレベル 25% の Wilson 95% CI（運用警告：下限 > 25% または正答率 > 40%）に加え、正式検証として **10,000回パケット内置換検定**（全体・評価者別・G3単独識別率）を算出。
+
+---
+
+## 3. パイロット12課題：3層作問・交差配置（方針B）
+
+4カテゴリ × 3問 ＝ 12問。各カテゴリ正常問題（`is_clean_control: true`、誤反証を減点）を1問配置。
+
+| カテゴリ | 外部 (`external`) | ChatGPT (`chatgpt`) | Neon (`neon`) | 合計 |
+|---|---:|---:|---:|---:|
+| 実測解剖 (`empirical_anatomy`) | 2 (1) | 1 (0) | 0 | 3 |
+| 数理論理 (`logic_trap`) | 2 (1) | 0 | 1 (0) | 3 |
+| 構造発見 (`structural_discovery`) | 1 (0) | 1 (1) | 1 (0) | 3 |
+| 軽量実装 (`lightweight_implementation`) | 1 (0) | 1 (0) | 1 (1) | 3 |
+| **合計** | **6 (2)** | **3 (1)** | **3 (1)** | **12 (4)** |
+
+- `external` の位置づけ：`previously_used_in_project: false`、`model_training_exposure: "unknown"`（モデル学習履歴上の未見性とは分離）。候補プール凍結ハッシュ確定後の決定的無作為抽出（補欠順位全件保存）。
+- `chatgpt` / `neon` の独立作問：共通作問仕様書に基づき、正解・許容規則・自動採点器・正常例/境界例/誤答例を一括納品。G3優位を狙った設問や役割名要求は禁止。
+
+---
+
+## 4. 隔離・Colab CPU クリーンルーム・二段階ロック（方針A & C1-D）
+
+- **アクセス制御**: `G:\マイドライブ\six-role-tot-bench-sealed`（`external_6/`, `chatgpt_3/`, `neon_3/`）は**完全非公開（自分のみ・リンク共有禁止）**。
+- **Anti パス隔離ガード**: ローカル実装エージェント（Anti）の参照・操作範囲は `C:\Users\genta\six-role-tot-bench` のみとし、隔離フォルダの読み取り・走査を禁止。
+- **Colab CPU クリーンルーム**: 隔離フォルダへのアクセス（`--mode seal` / `--mode audit-run` / `--mode reveal-verify`）は、Anti から分離された Colab CPU ランタイム上の `colab/colab_verify_pilot.py` からのみ実行。
+- **Commit-and-Reveal**:
+  - 方式：`SHA256_DOMAIN_NONCE_RAW_BYTES`（32バイト独立 nonce 付き）
+  - 公開 GitHub には不透明 ID（`A0001` 等）とコミットメントハッシュのみを `preregistered_sealed_hashes.json` として登録し、全試行完了・原得点ロック後に実体と nonce を開示照合。
+- **二段階ロック**:
+  - 実験前：`preregistration_lock.json`（統計方針・抽出規則・プロファイル・公開コミットメント固定）
+  - 実験後：`pre_unblind_lock.json`（除外判定・実行ログハッシュ固定、`preregistration_lock_sha256` を必須参照・各 unit へ刻印して差替え防止）
+- **異常試行の扱い**: 事前登録前の試運転では修正・破棄可。本番 420 回答実行後は**削除・上書き禁止**（自動フラグ付けし、全試行解析＋事前登録済み感度分析を併記）。
+
+---
+
+## 5. Claude 抜き打ち敵対的監査官（方針C）
+
+- **原則**: 解答者（G0〜G5）および正式3評価者（`human`, `neon`, `chatgpt`）には Claude を一切参加させない（`audit_only` 混入はコードで即拒否）。
+- **投入枠（推奨4回・上限5回）**:
+  1. 事前登録前：数理・実測 6 問の採点器監査
+  2. 事前登録前：構造発見・実装 6 問の採点器監査
+  3. 回答固定後：層別無作為抽出 8 パケット（32回答）の敵対的リーク監査
+  4. 原得点固定後：評価者間乖離（総得点差15点以上または単一軸差8点以上）の参考裁定
+  5. 予備：重大欠陥の再確認
+- **修正境界**: 登録前のみ修正可。実行開始後は凍結維持（結果に応じた個別修正や Claude 判断による勝者変更は禁止）。
+
+---
+
+## 6. 不変の科学ガード ＆ 進捗ゲート
+
+- **科学ガード**: `AST assert == 0` / `.tex,.pdf == 0`（PURE DISCOVERY） / LF 改行統一・SHA-256 マニフェスト 100% 一致 / 欠損補完禁止 / G3-G5 テンプレートスロット外差分 0。
+- **ゲート**: Commit 6 完了 → `CYCLE_1_SEALED_PREREGISTRATION_AUDIT` → Cycle 1 作問・Colab 封印 → 本番実行。

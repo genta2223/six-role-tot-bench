@@ -31,6 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from colab import colab_verify_pilot
 from src import (
     anonymizer,
     manifest_audit,
@@ -481,6 +482,130 @@ class TestFull60UnitPlanAScoringAndRegressions(unittest.TestCase):
         self.assertTrue(
             stats1["roi_and_pareto"]["two_dimensional_pareto_frontiers"]["accuracy_vs_cost_usd_2d"]["dominance_computed_unrounded"]
         )
+
+
+class TestC1DColabCleanRoomVerifier(unittest.TestCase):
+    def test_seal_audit_run_and_reveal_verify_modes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed_mock"
+            # Build a valid 12-task 3-tier cross-allocated suite with isolated files
+            spec_rows = [
+                ("T01", "empirical_anatomy", "numeric_match", "external", True, "external_6/t01.json"),
+                ("T02", "empirical_anatomy", "numeric_match", "external", False, "external_6/t02.json"),
+                ("T03", "empirical_anatomy", "numeric_match", "chatgpt", False, "chatgpt_3/t03.json"),
+                ("T04", "logic_trap", "auto_verify", "external", True, "external_6/t04.json"),
+                ("T05", "logic_trap", "auto_verify", "external", False, "external_6/t05.json"),
+                ("T06", "logic_trap", "auto_verify", "neon", False, "neon_3/t06.json"),
+                ("T07", "structural_discovery", "unseen_prediction", "external", False, "external_6/t07.json"),
+                ("T08", "structural_discovery", "unseen_prediction", "chatgpt", True, "chatgpt_3/t08.json"),
+                ("T09", "structural_discovery", "unseen_prediction", "neon", False, "neon_3/t09.json"),
+                ("T10", "lightweight_implementation", "hidden_tests", "external", False, "external_6/t10.json"),
+                ("T11", "lightweight_implementation", "hidden_tests", "chatgpt", False, "chatgpt_3/t11.json"),
+                ("T12", "lightweight_implementation", "hidden_tests", "neon", True, "neon_3/t12.json"),
+            ]
+            tasks = []
+            for rank, (tid, cat, metric, src, is_clean, rel_path) in enumerate(spec_rows, start=1):
+                fpath = sealed_dir / rel_path
+                fpath.parent.mkdir(parents=True, exist_ok=True)
+                fpath.write_bytes(f'{{"task_id": "{tid}", "clean": {str(is_clean).lower()}}}\n'.encode("utf-8"))
+                tasks.append(
+                    {
+                        "task_id": tid,
+                        "category": cat,
+                        "primary_objective_metric": metric,
+                        "author_source": src,
+                        "is_clean_control": is_clean,
+                        "previously_used_in_project": False,
+                        "model_training_exposure": "unknown",
+                        "source_family_id": f"fam_{tid}",
+                        "selection_rank": rank,
+                        "artifact_relative_path": rel_path,
+                    }
+                )
+
+            suite_path = sealed_dir / "pilot_tasks_suite.json"
+            suite_path.write_bytes((json.dumps({"tasks": tasks}, indent=2) + "\n").encode("utf-8"))
+            pub_out = root / "public" / "preregistered_sealed_hashes.json"
+            priv_out = sealed_dir / "private_sealed_manifest.json"
+
+            # 1. --mode seal (valid)
+            seal_rep = colab_verify_pilot.run_seal_mode(
+                sealed_dir=sealed_dir,
+                suite_path=suite_path,
+                public_out=pub_out,
+                private_out=priv_out,
+            )
+            self.assertTrue(seal_rep["passed"], msg=str(seal_rep))
+            self.assertEqual(seal_rep["artifact_count"], 12)
+            pub_data = json.loads(pub_out.read_text(encoding="utf-8"))
+            self.assertEqual(set(pub_data["artifacts"][0].keys()), {"artifact_id", "commitment_sha256"})
+
+            # 2. --mode reveal-verify with matching preregistration_lock.json
+            commit_sha = "f" * 40
+            prereg = scoring_aggregator.create_preregistration_lock(
+                target_commit_sha=commit_sha,
+                public_sealed_manifest_sha256=seal_rep["public_manifest_sha256"],
+                expected_task_ids=PILOT_12_TASKS,
+                bootstrap_resamples=100,
+                permutation_iterations=10000,
+            )
+            prereg_path = root / "preregistration_lock.json"
+            prereg_path.write_bytes((json.dumps(prereg, indent=2) + "\n").encode("utf-8"))
+
+            rev_ok = colab_verify_pilot.run_reveal_verify_mode(
+                sealed_dir=sealed_dir,
+                public_manifest_path=pub_out,
+                private_manifest_path=priv_out,
+                prereg_lock_path=prereg_path,
+            )
+            self.assertTrue(rev_ok["passed"], msg=str(rev_ok))
+            self.assertTrue(rev_ok["prereg_lock_match"])
+
+            # Tamper 1 sealed artifact -> reveal-verify must FAIL
+            (sealed_dir / "external_6/t01.json").write_bytes(b'{"tampered": true}\n')
+            rev_bad = colab_verify_pilot.run_reveal_verify_mode(
+                sealed_dir=sealed_dir,
+                public_manifest_path=pub_out,
+                private_manifest_path=priv_out,
+                prereg_lock_path=prereg_path,
+            )
+            self.assertFalse(rev_bad["passed"])
+
+            # 3. --mode audit-run on full 60-unit / 420-record / 720-eval synthetic bundle
+            pre_lock = scoring_aggregator.create_pre_unblind_lock(
+                target_commit_sha=commit_sha,
+                expected_task_ids=PILOT_12_TASKS,
+                preregistration_lock_sha256=prereg["preregistration_lock_sha256"],
+                bootstrap_resamples=100,
+                permutation_iterations=10000,
+                permutation_seed=123,
+            )
+            pre_lock_path = root / "pre_unblind_lock.json"
+            pre_lock_path.write_bytes((json.dumps(pre_lock, indent=2) + "\n").encode("utf-8"))
+
+            budget_units = [
+                _make_full_7group_budget_unit(tid, rid)
+                for tid in PILOT_12_TASKS
+                for rid in PILOT_5_REPS
+            ]
+            budget_path = root / "budget_420.json"
+            budget_path.write_bytes((json.dumps({"units": budget_units}) + "\n").encode("utf-8"))
+
+            unblinded_units = _build_synthetic_60_units(commit_sha, prereg, pre_lock, perfect_guesses=False)
+            units_path = root / "unblinded_60.json"
+            units_path.write_bytes((json.dumps({"units": unblinded_units}) + "\n").encode("utf-8"))
+
+            audit_rep = colab_verify_pilot.run_audit_run_mode(
+                budget_path=budget_path,
+                unblinded_units_path=units_path,
+                pre_unblind_lock_path=pre_lock_path,
+                prereg_lock_path=prereg_path,
+                repo_root=None,
+            )
+            self.assertTrue(audit_rep["passed"], msg=str(audit_rep.get("errors")))
+            self.assertEqual(audit_rep["budget_audit"]["total_resource_records"], 420)
+            self.assertEqual(audit_rep["scoring_audit"]["pre_exclusion_eval_records"], 720)
 
 
 class TestManifestPromptAndScientificGuards(unittest.TestCase):
