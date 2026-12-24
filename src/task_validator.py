@@ -348,16 +348,25 @@ def _evaluate_declarative_grader(
 def _verify_file_grader_sha256_before_launch(
     grader_file: Path,
     expected_sha256: Optional[str],
-) -> None:
-    """C10-B01: Re-verify file-based Python grader SHA-256 immediately before launching subprocess."""
+) -> str:
+    """C10-B01 & C11-B01: Enforce valid 64-char hex expected_sha256 and verify file SHA-256 before launch."""
+    if (
+        not isinstance(expected_sha256, str)
+        or len(expected_sha256) != 64
+        or any(ch not in "0123456789abcdef" for ch in expected_sha256.lower())
+    ):
+        raise TaskSuiteValidationError(
+            "Valid 64-char hex expected_sha256 is mandatory for file-based grader execution."
+        )
     if not grader_file.is_file():
         raise TaskSuiteValidationError(f"File-based grader missing before execution: {grader_file.name}.")
-    if expected_sha256 is not None:
-        actual_sha = hashlib.sha256(grader_file.read_bytes()).hexdigest()
-        if actual_sha != str(expected_sha256).lower():
-            raise TaskSuiteValidationError(
-                f"File-based grader SHA-256 mismatch immediately prior to execution ({actual_sha} != {expected_sha256})."
-            )
+    expected_lower = expected_sha256.lower()
+    actual_sha = hashlib.sha256(grader_file.read_bytes()).hexdigest()
+    if actual_sha != expected_lower:
+        raise TaskSuiteValidationError(
+            f"File-based grader SHA-256 mismatch immediately prior to execution ({actual_sha} != {expected_lower})."
+        )
+    return expected_lower
 
 
 def _evaluate_file_grader(
@@ -368,14 +377,24 @@ def _evaluate_file_grader(
     timeout_sec: float = 5.0,
     expected_sha256: Optional[str] = None,
 ) -> float:
-    """Execute a file-based Python grader in an isolated subprocess with -B / PYTHONDONTWRITEBYTECODE=1."""
-    _verify_file_grader_sha256_before_launch(grader_file, expected_sha256)
+    """C11-B01: Execute a file-based Python grader by compiling & executing verified source bytes directly."""
+    verified_sha = _verify_file_grader_sha256_before_launch(grader_file, expected_sha256)
     runner = (
-        "import importlib.util, json, sys\n"
-        "spec = importlib.util.spec_from_file_location('sealed_grader', sys.argv[1])\n"
+        "import hashlib, importlib.util, json, pathlib, sys\n"
+        "grader_path = pathlib.Path(sys.argv[1])\n"
+        "entrypoint = sys.argv[2]\n"
+        "expected_sha = sys.argv[3].lower()\n"
+        "if len(expected_sha) != 64 or any(c not in '0123456789abcdef' for c in expected_sha):\n"
+        "    raise ValueError('Invalid expected_sha256 passed to grader subprocess.')\n"
+        "source_bytes = grader_path.read_bytes()\n"
+        "actual_sha = hashlib.sha256(source_bytes).hexdigest()\n"
+        "if actual_sha != expected_sha:\n"
+        "    raise ValueError(f'Child SHA-256 mismatch: {actual_sha} != {expected_sha}')\n"
+        "spec = importlib.util.spec_from_file_location('sealed_grader', str(grader_path))\n"
         "mod = importlib.util.module_from_spec(spec)\n"
-        "spec.loader.exec_module(mod)\n"
-        "fn = getattr(mod, sys.argv[2])\n"
+        "code = compile(source_bytes, str(grader_path), 'exec', dont_inherit=True)\n"
+        "exec(code, mod.__dict__)\n"
+        "fn = getattr(mod, entrypoint)\n"
         "payload = json.loads(sys.stdin.read())\n"
         "res = fn(payload['input'], payload['reference_answer'])\n"
         "print(json.dumps({'score': float(res)}))\n"
@@ -383,7 +402,7 @@ def _evaluate_file_grader(
     sub_env = dict(os.environ)
     sub_env["PYTHONDONTWRITEBYTECODE"] = "1"
     proc = subprocess.run(
-        [sys.executable, "-B", "-c", runner, str(grader_file), entrypoint],
+        [sys.executable, "-B", "-c", runner, str(grader_file), entrypoint, verified_sha],
         input=json.dumps({"input": case_input, "reference_answer": reference_answer}),
         capture_output=True,
         text=True,
@@ -408,14 +427,24 @@ def _evaluate_file_grader_batch(
     timeout_sec: float = 15.0,
     expected_sha256: Optional[str] = None,
 ) -> List[float]:
-    """Execute a file-based Python grader over a batch of inputs in one isolated subprocess (-B / no bytecode)."""
-    _verify_file_grader_sha256_before_launch(grader_file, expected_sha256)
+    """C11-B01: Batch-execute a file-based Python grader by compiling & executing verified source bytes directly."""
+    verified_sha = _verify_file_grader_sha256_before_launch(grader_file, expected_sha256)
     runner = (
-        "import importlib.util, json, sys\n"
-        "spec = importlib.util.spec_from_file_location('sealed_grader', sys.argv[1])\n"
+        "import hashlib, importlib.util, json, pathlib, sys\n"
+        "grader_path = pathlib.Path(sys.argv[1])\n"
+        "entrypoint = sys.argv[2]\n"
+        "expected_sha = sys.argv[3].lower()\n"
+        "if len(expected_sha) != 64 or any(c not in '0123456789abcdef' for c in expected_sha):\n"
+        "    raise ValueError('Invalid expected_sha256 passed to grader subprocess.')\n"
+        "source_bytes = grader_path.read_bytes()\n"
+        "actual_sha = hashlib.sha256(source_bytes).hexdigest()\n"
+        "if actual_sha != expected_sha:\n"
+        "    raise ValueError(f'Child SHA-256 mismatch: {actual_sha} != {expected_sha}')\n"
+        "spec = importlib.util.spec_from_file_location('sealed_grader', str(grader_path))\n"
         "mod = importlib.util.module_from_spec(spec)\n"
-        "spec.loader.exec_module(mod)\n"
-        "fn = getattr(mod, sys.argv[2])\n"
+        "code = compile(source_bytes, str(grader_path), 'exec', dont_inherit=True)\n"
+        "exec(code, mod.__dict__)\n"
+        "fn = getattr(mod, entrypoint)\n"
         "payload = json.loads(sys.stdin.read())\n"
         "ref = payload['reference_answer']\n"
         "scores = [float(fn(inp, ref)) for inp in payload['inputs']]\n"
@@ -424,7 +453,7 @@ def _evaluate_file_grader_batch(
     sub_env = dict(os.environ)
     sub_env["PYTHONDONTWRITEBYTECODE"] = "1"
     proc = subprocess.run(
-        [sys.executable, "-B", "-c", runner, str(grader_file), entrypoint],
+        [sys.executable, "-B", "-c", runner, str(grader_file), entrypoint, verified_sha],
         input=json.dumps({"inputs": list(case_inputs), "reference_answer": reference_answer}),
         capture_output=True,
         text=True,

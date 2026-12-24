@@ -25,6 +25,9 @@ import hashlib
 import io
 import json
 import math
+import os
+import py_compile
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -3966,6 +3969,287 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
             self.assertEqual(audit_rep["sensitivity_preregistered"]["included_eval_records"], 696)
             self.assertEqual(list(sealed_dir.rglob("__pycache__")), [])
             self._assert_bytes_unchanged(snap)
+
+    @staticmethod
+    def _plant_stale_pyc_matching_stat(
+        grader_file: Path,
+        stale_source: str,
+        current_source: str,
+    ) -> Path:
+        """Plant a TIMESTAMP .pyc for stale_source whose recorded size & mtime exactly match current_source."""
+        stale_b = stale_source.encode("utf-8")
+        curr_b = current_source.encode("utf-8")
+        target_len = max(len(stale_b), len(curr_b)) + 4
+        if len(stale_b) < target_len:
+            stale_b = stale_b + b"\n#" + (b"a" * (target_len - len(stale_b) - 2))
+        if len(curr_b) < target_len:
+            curr_b = curr_b + b"\n#" + (b"b" * (target_len - len(curr_b) - 2))
+
+        grader_file.write_bytes(stale_b)
+        pyc_path = Path(
+            py_compile.compile(
+                str(grader_file),
+                doraise=True,
+                invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+            )
+        )
+        st = grader_file.stat()
+        grader_file.write_bytes(curr_b)
+        os.utime(grader_file, ns=(st.st_atime_ns, st.st_mtime_ns))
+        return pyc_path
+
+    def test_e2e_65_stale_pyc_passing_cache_cannot_hide_failing_grader_on_seal(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, created_files = _make_schema_valid_12_task_suite(sealed_dir, include_file_grader=True)
+            grader_file = sealed_dir / "graders" / "grade_t10.py"
+            old_a_marker = root / "old_version_a_executed.marker"
+
+            # Version A: passes self-test AND writes marker if executed
+            stale_passing_a = (
+                f"from pathlib import Path\n"
+                f"Path({str(old_a_marker)!r}).write_text('A_LOADED', encoding='utf-8')\n"
+                f"def grade_T10_imp(case_input, reference_answer):\n"
+                f"    if case_input in ('valid_sample', 'x'):\n"
+                f"        return 1.0\n"
+                f"    if case_input == 'wrong_sample':\n"
+                f"        return 0.0\n"
+                f"    if case_input == 'edge_sample':\n"
+                f"        return 0.5\n"
+                f"    return 0.0\n"
+            )
+            # Version B: fails self-test (returns 0.0 for valid_sample)
+            current_failing_b = (
+                "def grade_T10_imp(case_input, reference_answer):\n"
+                "    return 0.0\n"
+            )
+            pyc_path = self._plant_stale_pyc_matching_stat(grader_file, stale_passing_a, current_failing_b)
+            self.assertTrue(pyc_path.is_file())
+
+            # Update T10_imp bundle's file_sha256 to match current_failing_b on disk
+            b9 = json.loads(created_files[9].read_text(encoding="utf-8"))
+            b9["grader"]["file_sha256"] = manifest_audit.compute_file_sha256(grader_file)
+            created_files[9].write_bytes((json.dumps(b9, indent=2) + "\n").encode("utf-8"))
+
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            pool_path = sealed_dir / "candidate_pool.json"
+            pub_out = root / "pub.json"
+            priv_out = sealed_dir / "priv.json"
+
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(pool_path),
+                    "--public-out", str(pub_out),
+                    "--private-out", str(priv_out),
+                ]
+            )
+            self.assertEqual(rc, 1, msg=str(rep))
+            self.assertIs(rep["passed"], False)
+            self.assertIs(rep["formal_release_allowed"], False)
+            self.assertIn("GRADER_SELF_TEST_FAILED", rep["error_codes"])
+            self.assertFalse(old_a_marker.exists(), msg="Stale .pyc version A MUST NOT be executed!")
+            self.assertFalse(pub_out.exists())
+            self.assertFalse(priv_out.exists())
+
+    def test_e2e_66_stale_pyc_cache_does_not_affect_finalize_replay_or_statistics(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(
+                root, include_file_grader=True
+            )
+            grader_file = sealed_dir / "graders" / "grade_t10.py"
+            sealed_b_bytes = grader_file.read_bytes()
+            old_a_marker = root / "stale_a_finalize.marker"
+
+            # Build stale version A with EXACT same byte length as sealed version B
+            stale_a_code = (
+                f"from pathlib import Path\n"
+                f"Path({str(old_a_marker)!r}).write_text('A_EXEC', encoding='utf-8')\n"
+                f"def grade_T10_imp(case_input, reference_answer):\n"
+                f"    return 0.11\n"
+            ).encode("utf-8")
+            self.assertLessEqual(len(stale_a_code) + 2, len(sealed_b_bytes))
+            stale_a_padded = stale_a_code + b"\n#" + (b"x" * (len(sealed_b_bytes) - len(stale_a_code) - 2))
+            self.assertEqual(len(stale_a_padded), len(sealed_b_bytes))
+
+            grader_file.write_bytes(stale_a_padded)
+            pyc_path = Path(
+                py_compile.compile(
+                    str(grader_file),
+                    doraise=True,
+                    invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+                )
+            )
+            st = grader_file.stat()
+            grader_file.write_bytes(sealed_b_bytes)
+            os.utime(grader_file, ns=(st.st_atime_ns, st.st_mtime_ns))
+            self.assertTrue(pyc_path.is_file())
+
+            s1_pin = manifest_audit.compute_file_sha256(bundle["registration_receipt"])
+            s2_pin = manifest_audit.compute_file_sha256(bundle["pre_unblind_receipt"])
+            overrides = {
+                "expected_stage1_receipt_sha256": s1_pin,
+                "expected_stage2_receipt_sha256": s2_pin,
+            }
+
+            rc_with_pyc, rep_with_pyc = _run_colab_subprocess(
+                self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out, overrides=overrides)
+            )
+            self.assertEqual(rc_with_pyc, 0, msg=str(rep_with_pyc))
+            self.assertTrue(rep_with_pyc["passed"])
+            self.assertTrue(rep_with_pyc["publication_authorized"])
+            self.assertEqual(rep_with_pyc["error_codes"], [])
+            self.assertEqual(len(rep_with_pyc["release_gate_checks"]), 13)
+            self.assertTrue(all(rep_with_pyc["release_gate_checks"].values()))
+            self.assertEqual(rep_with_pyc["objective_score_replay"]["verified_count"], 420)
+            self.assertEqual(rep_with_pyc["blind_response_replay"]["verified_count"], 240)
+            self.assertFalse(old_a_marker.exists(), msg="Stale .pyc version A MUST NOT be executed!")
+
+            # Remove __pycache__ and verify identical replay & primary statistics
+            shutil.rmtree(pyc_path.parent)
+            rc_no_pyc, rep_no_pyc = _run_colab_subprocess(
+                self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out, overrides=overrides)
+            )
+            self.assertEqual(rc_no_pyc, 0, msg=str(rep_no_pyc))
+            self.assertEqual(rep_with_pyc["objective_score_replay"], rep_no_pyc["objective_score_replay"])
+            self.assertEqual(rep_with_pyc["blind_response_replay"], rep_no_pyc["blind_response_replay"])
+            self.assertEqual(
+                rep_with_pyc["audit_run_report"]["primary_all_attempts"],
+                rep_no_pyc["audit_run_report"]["primary_all_attempts"],
+            )
+
+    def test_e2e_67_old_grader_recorded_scores_with_stale_pyc_rejected_on_finalize(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(
+                root, include_file_grader=True
+            )
+            grader_file = sealed_dir / "graders" / "grade_t10.py"
+            sealed_b_bytes = grader_file.read_bytes()
+
+            # Plant stale .pyc for old version A that returns 0.33 for all T10_imp responses
+            stale_a_code = (
+                "def grade_T10_imp(case_input, reference_answer):\n"
+                "    return 0.33\n"
+            ).encode("utf-8")
+            stale_a_padded = stale_a_code + b"\n#" + (b"y" * (len(sealed_b_bytes) - len(stale_a_code) - 2))
+            grader_file.write_bytes(stale_a_padded)
+            pyc_path = Path(
+                py_compile.compile(
+                    str(grader_file),
+                    doraise=True,
+                    invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+                )
+            )
+            st = grader_file.stat()
+            grader_file.write_bytes(sealed_b_bytes)
+            os.utime(grader_file, ns=(st.st_atime_ns, st.st_mtime_ns))
+            self.assertTrue(pyc_path.is_file())
+
+            # Record old version A's scores (0.33) for T10_imp and rebind Stage 2
+            obj_units = json.loads(bundle["objective"].read_text(encoding="utf-8"))["units"]
+            for u in obj_units:
+                if u["task_id"] == "T10_imp":
+                    for g_rec in u["groups"].values():
+                        g_rec["primary_objective_score"] = 0.33
+            overrides = self._rebind_stage2_for_replay_test(root / "rebind", bundle, objective_units=obj_units)
+            overrides["expected_stage1_receipt_sha256"] = manifest_audit.compute_file_sha256(
+                bundle["registration_receipt"]
+            )
+            overrides["expected_stage2_receipt_sha256"] = manifest_audit.compute_file_sha256(
+                overrides["pre_unblind_receipt"]
+            )
+
+            rc, rep = _run_colab_subprocess(
+                self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out, overrides=overrides)
+            )
+            self.assertEqual(rc, 1, msg=str(rep))
+            self.assertIs(rep["passed"], False)
+            self.assertIs(rep["publication_authorized"], False)
+            self.assertIn("OBJECTIVE_SCORE_REPLAY_MISMATCH", rep["error_codes"])
+            self.assertEqual(rep["objective_score_replay"]["mismatch_count"], 35)
+            self.assertEqual(rep["objective_score_replay"]["verified_count"], 385)
+
+    def test_e2e_68_subprocess_verified_bytes_rejects_hash_mismatch_and_invalid_hash_across_all_3_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            grader_file = sealed_dir / "graders" / "spy_grader.py"
+            grader_file.parent.mkdir(parents=True, exist_ok=True)
+            load_marker = root / "module_loaded.marker"
+            call_marker = root / "function_called.marker"
+
+            spy_code = (
+                f"from pathlib import Path\n"
+                f"Path({str(load_marker)!r}).write_text('LOADED', encoding='utf-8')\n"
+                f"def grade_spy(case_input, reference_answer):\n"
+                f"    Path({str(call_marker)!r}).write_text('CALLED', encoding='utf-8')\n"
+                f"    return 1.0\n"
+            )
+            grader_file.write_bytes(spy_code.encode("utf-8"))
+
+            driver = (
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "from src import task_validator\n"
+                "sealed_root = Path(sys.argv[2])\n"
+                "results = {}\n"
+                "for label, bad_sha in [('mismatch', '0' * 64), ('missing', None), ('invalid', 'not-a-hex-sha')]:\n"
+                "    bundle = {\n"
+                "        'task_id': 'T10_imp',\n"
+                "        'reference_answer': 'ref',\n"
+                "        'grader': {\n"
+                "            'type': 'hidden_tests',\n"
+                "            'entrypoint': 'grade_spy',\n"
+                "            'file_relative_path': 'graders/spy_grader.py',\n"
+                "            'file_sha256': bad_sha,\n"
+                "        },\n"
+                "        'validation_cases': {\n"
+                "            'correct': [{'input': 'ok', 'expected_score': 1.0}],\n"
+                "            'incorrect': [{'input': 'no', 'expected_score': 0.0}],\n"
+                "            'boundary': [{'input': 'edge', 'expected_score': 0.5}],\n"
+                "        },\n"
+                "        'hidden_tests': [{'test_id': 'h1', 'input': 'ok', 'expected_score': 1.0}],\n"
+                "    }\n"
+                "    single_rejected = False\n"
+                "    try:\n"
+                "        task_validator.grade_saved_response(bundle, 'ok', sealed_root=sealed_root, expected_grader_sha256=bad_sha)\n"
+                "    except task_validator.TaskSuiteValidationError:\n"
+                "        single_rejected = True\n"
+                "    batch_rejected = False\n"
+                "    try:\n"
+                "        task_validator.grade_saved_responses_batch(bundle, ['ok', 'no'], sealed_root=sealed_root, expected_grader_sha256=bad_sha)\n"
+                "    except task_validator.TaskSuiteValidationError:\n"
+                "        batch_rejected = True\n"
+                "    st_rep = task_validator.run_grader_self_test(bundle, sealed_root=sealed_root)\n"
+                "    selftest_rejected = (st_rep['passed'] is False)\n"
+                "    results[label] = {\n"
+                "        'single_rejected': single_rejected,\n"
+                "        'batch_rejected': batch_rejected,\n"
+                "        'selftest_rejected': selftest_rejected,\n"
+                "    }\n"
+                "print(json.dumps(results))\n"
+            )
+            proc = subprocess.run(
+                [sys.executable, "-B", "-c", driver, str(REPO_ROOT), str(sealed_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            res = json.loads(proc.stdout)
+            for label in ("mismatch", "missing", "invalid"):
+                self.assertTrue(res[label]["single_rejected"], msg=f"{label}: single not rejected")
+                self.assertTrue(res[label]["batch_rejected"], msg=f"{label}: batch not rejected")
+                self.assertTrue(res[label]["selftest_rejected"], msg=f"{label}: self-test not rejected")
+            self.assertFalse(load_marker.exists(), msg="Grader module MUST NOT be loaded when SHA-256 fails!")
+            self.assertFalse(call_marker.exists(), msg="Grader function MUST NOT be called when SHA-256 fails!")
 
 
 if __name__ == "__main__":
