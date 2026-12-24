@@ -26,13 +26,18 @@ Scientific Guards:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 
 DEFAULT_TASKS_SCHEMA_PATH = Path(__file__).resolve().parents[1] / "benchmarks" / "tasks_schema.json"
+DEFAULT_TASK_BUNDLE_SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "task_bundle_schema.json"
 
 
 REQUIRED_CATEGORIES = (
@@ -82,8 +87,11 @@ def validate_task_bundle_file(
     bundle_payload: Any,
     suite_task: Mapping[str, Any],
     context: str = "task_bundle",
+    sealed_root: Optional[Path] = None,
+    bundle_schema_path: Optional[Path] = None,
+    require_draft202012: bool = True,
 ) -> Dict[str, Any]:
-    """C7-B03: Validate that a sealed artifact file is a substantive task bundle matching suite.json."""
+    """C7-B03 & C8-B02: Validate that a sealed artifact file is a substantive task bundle matching suite.json."""
     violations: List[str] = []
     error_codes: List[str] = []
 
@@ -100,50 +108,139 @@ def validate_task_bundle_file(
     b_tid = bundle_payload.get("task_id")
     if not isinstance(b_tid, str) or not b_tid.strip():
         violations.append(f"{context}: missing non-empty 'task_id'.")
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
     elif b_tid != expected_tid:
         violations.append(f"{context}: task_id mismatch vs suite.json ({b_tid!r} != {expected_tid!r}).")
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
 
     b_prompt = bundle_payload.get("prompt")
     if not isinstance(b_prompt, str) or len(b_prompt.strip()) < 20:
         violations.append(f"{context}: missing non-empty 'prompt' (min 20 chars).")
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
     elif b_prompt != expected_prompt:
         violations.append(f"{context}: prompt mismatch vs suite.json.")
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
 
     b_mode = bundle_payload.get("grading_mode")
     if not isinstance(b_mode, str) or b_mode not in set(CATEGORY_TO_METRIC.values()):
         violations.append(f"{context}: invalid or missing 'grading_mode'.")
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
     elif b_mode != expected_metric:
         violations.append(
             f"{context}: grading_mode ({b_mode!r}) does not match suite primary_objective_metric ({expected_metric!r})."
         )
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
 
     if not _is_non_empty_value(bundle_payload.get("reference_answer")):
         violations.append(f"{context}: missing non-empty 'reference_answer'.")
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
 
     b_criteria = bundle_payload.get("objective_criteria")
     if not isinstance(b_criteria, Mapping) or len(b_criteria) == 0:
         violations.append(f"{context}: missing non-empty 'objective_criteria'.")
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
     elif b_criteria != expected_criteria:
         violations.append(f"{context}: objective_criteria mismatch vs suite.json.")
+        error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
 
-    if not _is_non_empty_value(bundle_payload.get("grader")):
-        violations.append(f"{context}: missing non-empty 'grader'.")
+    # C8-B02: Strict object-only grader validation (forbids integer 1, empty string, empty dict)
+    grader = bundle_payload.get("grader")
+    if not isinstance(grader, Mapping) or len(grader) == 0:
+        violations.append(f"{context}: 'grader' must be a structured object with 'type' and 'entrypoint'.")
+        error_codes.append("INVALID_GRADER_SPEC")
+    else:
+        g_type = grader.get("type")
+        g_entry = grader.get("entrypoint")
+        if not isinstance(g_type, str) or g_type not in set(CATEGORY_TO_METRIC.values()):
+            violations.append(f"{context}: grader.type invalid: {g_type!r}.")
+            error_codes.append("INVALID_GRADER_SPEC")
+        elif b_mode in set(CATEGORY_TO_METRIC.values()) and g_type != b_mode:
+            violations.append(f"{context}: grader.type ({g_type!r}) != grading_mode ({b_mode!r}).")
+            error_codes.append("INVALID_GRADER_SPEC")
+        if not isinstance(g_entry, str) or not g_entry.strip():
+            violations.append(f"{context}: grader.entrypoint must be a non-empty string.")
+            error_codes.append("INVALID_GRADER_SPEC")
+        if "file_relative_path" in grader:
+            g_rel = grader.get("file_relative_path")
+            g_sha = grader.get("file_sha256")
+            if not isinstance(g_rel, str) or not g_rel.strip():
+                violations.append(f"{context}: grader.file_relative_path must be a non-empty string.")
+                error_codes.append("INVALID_GRADER_SPEC")
+            elif not isinstance(g_sha, str) or len(g_sha) != 64 or not all(
+                c in "0123456789abcdef" for c in g_sha.lower()
+            ):
+                violations.append(f"{context}: grader.file_sha256 must be a 64-char hex SHA-256.")
+                error_codes.append("INVALID_GRADER_SPEC")
+            elif sealed_root is not None:
+                g_full = (sealed_root.resolve() / g_rel).resolve()
+                try:
+                    g_full.relative_to(sealed_root.resolve())
+                    within = True
+                except ValueError:
+                    within = False
+                if not within or not g_full.is_file():
+                    violations.append(f"{context}: referenced grader file missing or outside sealed_root.")
+                    error_codes.append("INVALID_GRADER_SPEC")
+                else:
+                    actual_g_sha = hashlib.sha256(g_full.read_bytes()).hexdigest()
+                    if actual_g_sha != g_sha:
+                        violations.append(f"{context}: referenced grader file SHA-256 mismatch.")
+                        error_codes.append("INVALID_GRADER_SPEC")
 
+    # C8-B02: Strict object-only validation_cases (forbids [null], out-of-range expected_score, unreasoned null input)
     vcases = bundle_payload.get("validation_cases")
     if not isinstance(vcases, Mapping):
         violations.append(f"{context}: missing 'validation_cases' mapping.")
+        error_codes.append("INVALID_VALIDATION_CASE")
     else:
         for case_key in ("correct", "incorrect", "boundary"):
             case_val = vcases.get(case_key)
             if not isinstance(case_val, list) or len(case_val) == 0:
                 violations.append(f"{context}: validation_cases['{case_key}'] must be a non-empty list.")
+                error_codes.append("INVALID_VALIDATION_CASE")
+                continue
+            for c_idx, c_item in enumerate(case_val):
+                if not isinstance(c_item, Mapping):
+                    violations.append(
+                        f"{context}: validation_cases.{case_key}[{c_idx}] must be an object (null/primitive forbidden)."
+                    )
+                    error_codes.append("INVALID_VALIDATION_CASE")
+                    continue
+                if "input" not in c_item:
+                    violations.append(f"{context}: validation_cases.{case_key}[{c_idx}] missing 'input'.")
+                    error_codes.append("INVALID_VALIDATION_CASE")
+                elif c_item["input"] is None:
+                    c_reason = c_item.get("case_reason")
+                    if not isinstance(c_reason, str) or not c_reason.strip():
+                        violations.append(
+                            f"{context}: validation_cases.{case_key}[{c_idx}] with input=null requires non-empty 'case_reason'."
+                        )
+                        error_codes.append("INVALID_VALIDATION_CASE")
+                exp_score = c_item.get("expected_score")
+                if (
+                    isinstance(exp_score, bool)
+                    or not isinstance(exp_score, (int, float))
+                    or not math.isfinite(float(exp_score))
+                    or not (0.0 <= float(exp_score) <= 1.0)
+                ):
+                    violations.append(
+                        f"{context}: validation_cases.{case_key}[{c_idx}].expected_score must be finite in [0, 1]."
+                    )
+                    error_codes.append("INVALID_VALIDATION_CASE")
 
+    # C8-B02: Strict hidden_tests validation (forbids [null] and invalid elements)
     hidden_tests = bundle_payload.get("hidden_tests")
     if b_mode == "hidden_tests":
-        if not isinstance(hidden_tests, (list, Mapping)) or len(hidden_tests) == 0:
-            violations.append(f"{context}: grading_mode='hidden_tests' requires non-empty 'hidden_tests'.")
-        elif isinstance(hidden_tests, Mapping) and hidden_tests.get("status") == "not_applicable":
-            violations.append(f"{context}: hidden_tests cannot be 'not_applicable' for grading_mode='hidden_tests'.")
+        if not isinstance(hidden_tests, list) or len(hidden_tests) == 0:
+            violations.append(f"{context}: grading_mode='hidden_tests' requires a non-empty list of hidden_tests.")
+            error_codes.append("INVALID_HIDDEN_TEST")
+        else:
+            for h_idx, h_item in enumerate(hidden_tests):
+                if not isinstance(h_item, Mapping) or not isinstance(h_item.get("test_id"), str) or not h_item["test_id"].strip() or "input" not in h_item:
+                    violations.append(
+                        f"{context}: hidden_tests[{h_idx}] must be an object with non-empty 'test_id' and 'input'."
+                    )
+                    error_codes.append("INVALID_HIDDEN_TEST")
     elif hidden_tests is not None:
         if isinstance(hidden_tests, Mapping) and hidden_tests.get("status") == "not_applicable":
             reason = hidden_tests.get("reason_code")
@@ -151,16 +248,192 @@ def validate_task_bundle_file(
                 violations.append(
                     f"{context}: hidden_tests not_applicable requires predefined reason_code, got {reason!r}."
                 )
-        elif not _is_non_empty_value(hidden_tests):
-            violations.append(f"{context}: hidden_tests must be non-empty or predefined not_applicable.")
+                error_codes.append("INVALID_HIDDEN_TEST")
+        elif isinstance(hidden_tests, list) and len(hidden_tests) > 0:
+            for h_idx, h_item in enumerate(hidden_tests):
+                if not isinstance(h_item, Mapping) or not isinstance(h_item.get("test_id"), str) or not h_item["test_id"].strip() or "input" not in h_item:
+                    violations.append(
+                        f"{context}: hidden_tests[{h_idx}] must be an object with non-empty 'test_id' and 'input'."
+                    )
+                    error_codes.append("INVALID_HIDDEN_TEST")
+        else:
+            violations.append(f"{context}: hidden_tests must be a non-empty list of objects or predefined not_applicable.")
+            error_codes.append("INVALID_HIDDEN_TEST")
 
-    if violations:
+    # Validate against schemas/task_bundle_schema.json via Draft 2020-12
+    s_path = DEFAULT_TASK_BUNDLE_SCHEMA_PATH if bundle_schema_path is None else Path(bundle_schema_path)
+    if s_path.is_file():
+        b_schema = json.loads(s_path.read_text(encoding="utf-8"))
+        try:
+            from jsonschema import Draft202012Validator  # type: ignore
+
+            validator = Draft202012Validator(b_schema)
+            for err in sorted(validator.iter_errors(bundle_payload), key=lambda e: list(e.path)):
+                loc = ".".join(str(p) for p in err.path) or "$"
+                violations.append(f"{context}.schema.{loc}: {err.message}")
+                if not error_codes:
+                    error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
+        except ImportError:
+            if require_draft202012:
+                violations.append("jsonschema.Draft202012Validator is required for task bundle validation.")
+                error_codes.append("JSONSCHEMA_VALIDATOR_MISSING")
+
+    if violations and not error_codes:
         error_codes.append("INVALID_TASK_BUNDLE_SCHEMA")
     return {
         "passed": len(violations) == 0,
         "task_id": b_tid if isinstance(b_tid, str) else None,
         "violations": violations,
-        "error_codes": error_codes,
+        "error_codes": sorted(set(error_codes)),
+    }
+
+
+def _evaluate_declarative_grader(
+    grader: Mapping[str, Any],
+    case_input: Any,
+    reference_answer: Any,
+) -> float:
+    """Deterministic built-in evaluator for declarative grader specs."""
+    rules = grader.get("rules")
+    if isinstance(rules, Mapping):
+        score_table = rules.get("score_table")
+        if isinstance(score_table, Mapping):
+            key = "__NULL__" if case_input is None else str(case_input)
+            if key in score_table:
+                return float(score_table[key])
+            return float(rules.get("default_score", 0.0))
+        if "numeric_target" in rules:
+            tol = float(rules.get("tolerance", 1e-6))
+            try:
+                val = float(case_input)
+                target = float(rules["numeric_target"])
+                return 1.0 if abs(val - target) <= tol else 0.0
+            except (TypeError, ValueError):
+                return 0.0
+    if case_input == reference_answer:
+        return 1.0
+    return 0.0
+
+
+def _evaluate_file_grader(
+    grader_file: Path,
+    entrypoint: str,
+    case_input: Any,
+    reference_answer: Any,
+    timeout_sec: float = 5.0,
+) -> float:
+    """Execute a file-based Python grader in an isolated subprocess with timeout."""
+    runner = (
+        "import importlib.util, json, sys\n"
+        "spec = importlib.util.spec_from_file_location('sealed_grader', sys.argv[1])\n"
+        "mod = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(mod)\n"
+        "fn = getattr(mod, sys.argv[2])\n"
+        "payload = json.loads(sys.stdin.read())\n"
+        "res = fn(payload['input'], payload['reference_answer'])\n"
+        "print(json.dumps({'score': float(res)}))\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", runner, str(grader_file), entrypoint],
+        input=json.dumps({"input": case_input, "reference_answer": reference_answer}),
+        capture_output=True,
+        text=True,
+        timeout=timeout_sec,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise TaskSuiteValidationError(f"Grader subprocess exited with code {proc.returncode}.")
+    parsed = json.loads(proc.stdout)
+    score = float(parsed["score"])
+    if not math.isfinite(score) or not (0.0 <= score <= 1.0):
+        raise TaskSuiteValidationError(f"Grader returned out-of-range score: {score!r}.")
+    return score
+
+
+def run_grader_self_test(
+    bundle_payload: Mapping[str, Any],
+    context: str = "task_bundle",
+    sealed_root: Optional[Path] = None,
+    timeout_sec: float = 5.0,
+) -> Dict[str, Any]:
+    """C8-B02: Execute deterministic grader self-test over correct/incorrect/boundary cases and concrete hidden_tests."""
+    violations: List[str] = []
+    grader = bundle_payload.get("grader")
+    vcases = bundle_payload.get("validation_cases")
+    ref_answer = bundle_payload.get("reference_answer")
+
+    if not isinstance(grader, Mapping) or not isinstance(vcases, Mapping):
+        return {
+            "passed": False,
+            "checked_cases": 0,
+            "violations": [f"{context}: missing grader or validation_cases for self-test."],
+            "error_codes": ["GRADER_SELF_TEST_FAILED"],
+        }
+
+    grader_file: Optional[Path] = None
+    if isinstance(grader.get("file_relative_path"), str) and sealed_root is not None:
+        grader_file = (sealed_root.resolve() / grader["file_relative_path"]).resolve()
+
+    def _run_once(inp: Any) -> float:
+        if grader_file is not None:
+            return _evaluate_file_grader(
+                grader_file=grader_file,
+                entrypoint=str(grader["entrypoint"]),
+                case_input=inp,
+                reference_answer=ref_answer,
+                timeout_sec=timeout_sec,
+            )
+        return _evaluate_declarative_grader(grader=grader, case_input=inp, reference_answer=ref_answer)
+
+    checked_cases = 0
+    for bucket in ("correct", "incorrect", "boundary"):
+        for c_idx, c_item in enumerate(vcases.get(bucket) or []):
+            if not isinstance(c_item, Mapping):
+                violations.append(f"{context}.validation_cases.{bucket}[{c_idx}]: invalid case object.")
+                continue
+            expected = float(c_item["expected_score"])
+            try:
+                score_1 = _run_once(c_item["input"])
+                score_2 = _run_once(c_item["input"])
+            except (OSError, ValueError, subprocess.TimeoutExpired, TaskSuiteValidationError) as exc:
+                violations.append(f"{context}.validation_cases.{bucket}[{c_idx}]: grader execution error ({exc}).")
+                continue
+            checked_cases += 1
+            if not math.isclose(score_1, score_2, rel_tol=0.0, abs_tol=1e-12):
+                violations.append(
+                    f"{context}.validation_cases.{bucket}[{c_idx}]: non-deterministic grader output ({score_1} != {score_2})."
+                )
+            elif not math.isclose(score_1, expected, rel_tol=0.0, abs_tol=1e-9):
+                violations.append(
+                    f"{context}.validation_cases.{bucket}[{c_idx}]: grader score {score_1} != expected_score {expected}."
+                )
+
+    hidden_tests = bundle_payload.get("hidden_tests")
+    if isinstance(hidden_tests, list):
+        for h_idx, h_item in enumerate(hidden_tests):
+            if not isinstance(h_item, Mapping):
+                continue
+            if "expected_score" in h_item and h_item["expected_score"] is not None:
+                expected_h = float(h_item["expected_score"])
+                try:
+                    h_s1 = _run_once(h_item["input"])
+                    h_s2 = _run_once(h_item["input"])
+                except (OSError, ValueError, subprocess.TimeoutExpired, TaskSuiteValidationError) as exc:
+                    violations.append(f"{context}.hidden_tests[{h_idx}]: grader execution error ({exc}).")
+                    continue
+                checked_cases += 1
+                if not math.isclose(h_s1, h_s2, rel_tol=0.0, abs_tol=1e-12):
+                    violations.append(f"{context}.hidden_tests[{h_idx}]: non-deterministic grader output.")
+                elif not math.isclose(h_s1, expected_h, rel_tol=0.0, abs_tol=1e-9):
+                    violations.append(
+                        f"{context}.hidden_tests[{h_idx}]: grader score {h_s1} != expected_score {expected_h}."
+                    )
+
+    return {
+        "passed": len(violations) == 0 and checked_cases > 0,
+        "checked_cases": checked_cases,
+        "violations": violations,
+        "error_codes": ["GRADER_SELF_TEST_FAILED"] if violations or checked_cases == 0 else [],
     }
 
 
@@ -431,6 +704,7 @@ def validate_task_suite(
                 selected_fams: List[str] = []
                 selected_rank_by_fam: Dict[str, int] = {}
                 seen_cand_ids: set[str] = set()
+                seen_selection_ranks: set[tuple[str, int]] = set()
                 for c_idx, crec in enumerate(cand_recs):
                     if not isinstance(crec, Mapping):
                         violations.append(f"external_sampling_history.candidate_records[{c_idx}] must be a mapping.")
@@ -446,9 +720,25 @@ def validate_task_suite(
                     else:
                         seen_cand_ids.add(cid)
 
+                    crank = crec.get("selection_rank")
+                    stratum = str(crec.get("sampling_stratum_id") or "__GLOBAL__")
+                    if isinstance(crank, int) and not isinstance(crank, bool) and crank >= 1:
+                        rank_key = (stratum, crank)
+                        if rank_key in seen_selection_ranks:
+                            violations.append(
+                                f"Duplicate selection_rank {crank} in stratum '{stratum}' of external_sampling_history."
+                            )
+                            error_codes.append("DUPLICATE_SELECTION_RANK")
+                        else:
+                            seen_selection_ranks.add(rank_key)
+                    else:
+                        violations.append(
+                            f"candidate_records[{c_idx}] invalid selection_rank: {crank!r}."
+                        )
+                        error_codes.append("SELECTION_RANK_MISMATCH")
+
                     if crec.get("status") == "selected":
                         cfam = crec.get("source_family_id")
-                        crank = crec.get("selection_rank")
                         if not isinstance(cfam, str) or len(cfam.strip()) < 2:
                             violations.append(f"Selected candidate_records[{c_idx}] missing valid source_family_id.")
                             error_codes.append("INVALID_SAMPLING_HISTORY")
@@ -457,11 +747,6 @@ def validate_task_suite(
                             selected_fams.append(cfam_norm)
                             if isinstance(crank, int) and not isinstance(crank, bool) and crank >= 1:
                                 selected_rank_by_fam[cfam_norm] = crank
-                            else:
-                                violations.append(
-                                    f"Selected candidate_records[{c_idx}] invalid selection_rank: {crank!r}."
-                                )
-                                error_codes.append("SELECTION_RANK_MISMATCH")
 
                 if len(selected_fams) != 6:
                     violations.append(

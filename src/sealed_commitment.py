@@ -49,39 +49,28 @@ def _canonical_private_index_bytes(private_index: Sequence[Mapping[str, Any]]) -
     return json.dumps(ordered, ensure_ascii=False, sort_keys=True).encode("utf-8")
 
 
-def normalize_private_suite(suite_payload: Mapping[str, Any]) -> Dict[str, Any]:
-    """C7-B03: Extract deterministic normalized private_suite covering prompts, criteria, budgets, hashes, and sampling history."""
-    tasks = suite_payload.get("tasks") or []
-    norm_tasks: List[Dict[str, Any]] = []
-    for task in sorted(tasks, key=lambda t: str(t.get("task_id", ""))):
-        entry: Dict[str, Any] = {
-            "task_id": task.get("task_id"),
-            "category": task.get("category"),
-            "is_clean_control": task.get("is_clean_control"),
-            "author_source": task.get("author_source"),
-            "source_family_id": task.get("source_family_id"),
-            "selection_rank": task.get("selection_rank"),
-            "primary_objective_metric": task.get("primary_objective_metric"),
-            "artifact_relative_path": task.get("artifact_relative_path"),
-            "prompt": task.get("prompt"),
-            "objective_criteria": task.get("objective_criteria"),
-            "expected_output_sections": task.get("expected_output_sections"),
-            "token_budget": task.get("token_budget"),
-        }
-        if "primary_data_refs" in task:
-            entry["primary_data_refs"] = task.get("primary_data_refs")
-        for k, v in sorted(task.items()):
-            if isinstance(k, str) and k.endswith("_sha256"):
-                entry[k] = v
-        norm_tasks.append(entry)
+SUITE_DYNAMIC_EXCLUDED_KEYS: frozenset[str] = frozenset()
 
-    return {
-        "schema_version": suite_payload.get("schema_version"),
-        "pilot_design": suite_payload.get("pilot_design"),
-        "categories": suite_payload.get("categories"),
-        "external_sampling_history": suite_payload.get("external_sampling_history"),
-        "tasks": norm_tasks,
-    }
+
+def normalize_private_suite(suite_payload: Mapping[str, Any]) -> Dict[str, Any]:
+    """C8-B02: Deterministically normalize the ENTIRE validated suite (all attributes, tasks sorted by task_id).
+
+    Covers previously_used_in_project, model_training_exposure, forbidden_leak_terms_extra,
+    title, difficulty, prompts, objective_criteria, budgets, and external_sampling_history.
+    """
+    normalized: Dict[str, Any] = {}
+    for key in sorted(suite_payload.keys()):
+        if key in SUITE_DYNAMIC_EXCLUDED_KEYS:
+            continue
+        val = suite_payload[key]
+        if key == "tasks" and isinstance(val, list):
+            normalized["tasks"] = [
+                json.loads(json.dumps(t, ensure_ascii=False, sort_keys=True))
+                for t in sorted(val, key=lambda item: str(item.get("task_id", "")) if isinstance(item, Mapping) else "")
+            ]
+        else:
+            normalized[key] = json.loads(json.dumps(val, ensure_ascii=False, sort_keys=True))
+    return normalized
 
 
 def _canonical_private_suite_bytes(private_suite: Mapping[str, Any]) -> bytes:

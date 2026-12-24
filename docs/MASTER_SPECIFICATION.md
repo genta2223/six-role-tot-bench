@@ -39,7 +39,7 @@
 - **集計単位**: 課題内反復平均 → **課題均等重み（Task-Equal Weighting）** ＋ **95% 課題単位 Cluster Bootstrap CI**（反復を独立課題として水増ししない）。
 - **ROI 指標**:
   - 全7群共通の客観トークン効率: `OPT_g = 1000 * O_bar_g / T_bar_g`（課題均等重み）
-  - **3本の2次元 Pareto 前線**（推定費用・総課金トークン・処理時間 vs 客観正答率）。支配判定は丸め前浮動小数点で実施し、資源1件でも欠測・非有限値があれば正式 ROI 集計を拒否。
+  - **3本の2次元 Pareto 前線**（推定費用・総課金トークン・処理時間 vs 客観正答率）。支配判定および実行・予算・評価の三者数値資源照合は丸め前浮動小数点（`rounding_before_comparison: false`, `rel_tol: 0.0`, `abs_tol: 1e-12`）で実施し、資源1件でも欠測・非有限値があれば正式 ROI 集計を拒否。
 - **必須3評価者**: `human`, `neon`, `chatgpt`（全員必須、提出時 `raw_scores_sha256` と `packet_sha256` 照合）。評価者間一致度は `ICC(2,1)`, `ICC(3,1)`, `Kendall's W`, `Kendall's tau-b`。
 - **盲検性検証**: 採点固定後に実施。チャンスレベル 25% の Wilson 95% CI（運用警告：下限 > 25% または正答率 > 40%）に加え、正式検証として **10,000回パケット内置換検定**（全体・評価者別・G3単独識別率）を算出。
 
@@ -67,14 +67,14 @@
 
 - **アクセス制御**: `G:\マイドライブ\six-role-tot-bench-sealed`（`external_6/`, `chatgpt_3/`, `neon_3/`）は**完全非公開（自分のみ・リンク共有禁止）**。
 - **Anti パス隔離ガード**: ローカル実装エージェント（Anti）の参照・操作範囲は `C:\Users\genta\six-role-tot-bench` のみとし、隔離フォルダの読み取り・走査を禁止。
-- **Colab CPU クリーンルーム**: 隔離フォルダへのアクセス（`--mode seal` / `--mode audit-run` / `--mode reveal-verify`）は、Anti から分離された Colab CPU ランタイム上の `colab/colab_verify_pilot.py` からのみ実行。
+- **Colab CPU クリーンルーム**: 隔離フォルダへのアクセス（`--mode seal` / `--mode audit-run` / `--mode reveal-verify` / `--mode finalize`）は、Anti から分離された Colab CPU ランタイム上の `colab/colab_verify_pilot.py` からのみ実行。
 - **Commit-and-Reveal**:
   - 方式：`SHA256_DOMAIN_NONCE_RAW_BYTES`（32バイト独立 nonce 付き）
   - 公開 GitHub には不透明 ID（`A0001` 等）とコミットメントハッシュのみを `preregistered_sealed_hashes.json` として登録し、全試行完了・原得点ロック後に実体と nonce を開示照合。
-- **二段階ロック**:
-  - 実験前：`preregistration_lock.json`（本番 `PLAN_A_PILOT_V1` では固定タグ既定値禁止。`code_commit_sha`, `code_manifest_sha256`, `public_sealed_manifest_sha256`, `private_index_commitment`, `task_suite_commitment`, `analysis_plan_sha256`, `sampling_protocol_sha256`, `exclusion_policy_sha256`, `claude_audit_policy`, 任意の `preregistration_commit_sha`, `locked: true` を固定）
-  - 実験後：`pre_unblind_lock.json`（`preregistration_lock_sha256` を必須参照し、循環参照を避けた順序で全段階の一次証拠ハッシュ `execution_manifest_sha256`, `budget_manifest_sha256`, `objective_scores_manifest_sha256`, `packet_manifest_sha256`, `raw_scores_manifest_sha256`, `guess_manifest_sha256`, `blind_mapping_commitment`, `exclusion_decisions_sha256`, `locked: true` を固定・署名）
-  - **`formal_release_allowed: true` が保証する証拠範囲**：(1) Stage 1・Stage 2 ロックの実体ハッシュ整合、(2) 一次証拠（実行・予算・客観得点・匿名パケット・3評価者原得点・所属群推定・開示済み対応表）から再構築した 60 ユニットと提出ユニットの 100% 一致、(3) 実行・予算・評価の 420 件三者完全一致および `response_sha256 == objective_score_source_sha256`、(4) 予算 5% 監査・正式 OPT/Pareto の成立、(5) Claude 監査ログ（`audit_only`・上限5回・実行後修正禁止）の適合、(6) ランタイム自身のコード同一性（`manifests/sha256_manifest.json` 照合・科学ガード PASS）、および (7) 全入力ファイルの実行前後バイト列非破壊保持（`all_attempts_preserved: true`）。
+- **二段階ロック（ハッシュ固定・外部登録）**:
+  - 実験前：`preregistration_lock.json`（本番 `PLAN_A_PILOT_V1` では固定タグ既定値禁止。`code_commit_sha`, `code_manifest_sha256`, `public_sealed_manifest_sha256`, `private_index_commitment`, `task_suite_commitment`, `analysis_plan_sha256`, `sampling_protocol_sha256`, `exclusion_policy_sha256`, `claude_audit_policy`［`round_plan`, `reserve_round: 5`, `allowed_not_performed_reasons`］, `prereg_claude_audit_manifest_sha256`, 任意の `preregistration_commit_sha`, `locked: true` をハッシュ固定・外部登録し、`registration_receipt` で外部正本照合）
+  - 実験後：`pre_unblind_lock.json`（`preregistration_lock_sha256` を必須参照し、循環参照を避けた順序で全段階の一次証拠ハッシュ `execution_manifest_sha256`, `budget_manifest_sha256`, `objective_scores_manifest_sha256`, `packet_manifest_sha256`, `raw_scores_manifest_sha256`, `guess_manifest_sha256`, `blind_mapping_commitment`, `exclusion_decisions_sha256`, `claude_audit_manifest_sha256`, `locked: true` をハッシュ固定・外部登録し、`pre_unblind_receipt` で外部正本照合）
+  - **各モードの `passed` と最終公開許可 `formal_release_allowed` の完全分離**：`--mode seal`（`sealing_allowed`）・`--mode audit-run`（`analysis_integrity_passed`）・`--mode reveal-verify`（`reveal_verified`）の単独実行では常に `formal_release_allowed: false` とする。統合ゲート **`--mode finalize`** にて、(1) Stage 1/2 外部 receipt 照合、(2) 3 実ポリシーファイル SHA-256 照合、(3) 封印済み全課題・全属性の開示再検証、(4) 一次証拠再構築と提出ユニット完全一致（`target_commit_sha`・`blinded` 含む）、(5) 420 件保存回答実体・実行・客観採点の三者ハッシュ一致および資源数値照合（`rounding_before_comparison: false`, `rel_tol: 0.0`, `abs_tol: 1e-12`）、(6) 予算 5% 監査・正式 OPT/Pareto、(7) Claude 予定 4 ラウンド完全性・登録済み未実施理由・マニフェストハッシュ整合、(8) ランタイム自己コード同一性、(9) 全入力ファイル前後バイト列非破壊保持の **全 11 条件が PASS したときのみ** `formal_release_allowed: true` を許可する。
 - **異常試行の扱い**: 事前登録前の試運転では修正・破棄可。本番 420 回答実行後は**削除・上書き禁止**（自動フラグ付けし、全試行解析＋事前登録済み感度分析を併記）。
 
 ---
@@ -95,4 +95,4 @@
 ## 6. 不変の科学ガード ＆ 進捗ゲート
 
 - **科学ガード**: `AST assert == 0` / `.tex,.pdf == 0`（PURE DISCOVERY） / LF 改行統一・SHA-256 マニフェスト 100% 一致 / 欠損補完禁止 / G3-G5 テンプレートスロット外差分 0。
-- **ゲート**: Commit 8 完了 → `CYCLE_1_FINAL_EVIDENCE_BINDING_AUDIT` → Cycle 1 作問・Colab 封印 → 本番実行。
+- **ゲート**: Commit 9 完了 → `CYCLE_1_FINAL_PROVENANCE_AND_SEALING_CLOSURE_AUDIT` → Cycle 1 作問・Colab 封印 → 本番実行。

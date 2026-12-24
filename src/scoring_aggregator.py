@@ -120,11 +120,28 @@ CLAUDE_POST_EXECUTION_STAGES: FrozenSet[str] = frozenset(
 CLAUDE_VALID_STAGES: FrozenSet[str] = frozenset({"prereg_grader_audit"}) | CLAUDE_POST_EXECUTION_STAGES
 CLAUDE_MAX_ALLOWED_ROUNDS = 5
 
+DEFAULT_CLAUDE_ROUND_PLAN: Dict[str, str] = {
+    "1": "prereg_grader_audit",
+    "2": "prereg_grader_audit",
+    "3": "post_generation_leak_spot_check",
+    "4": "post_score_lock_discrepancy_audit",
+}
+
+DEFAULT_CLAUDE_ALLOWED_NOT_PERFORMED_REASONS: Tuple[str, ...] = (
+    "NO_DISCREPANCY_TRIGGER",
+    "CLAUDE_QUOTA_UNAVAILABLE",
+    "SERVICE_UNAVAILABLE",
+    "RESERVE_NOT_TRIGGERED",
+)
+
 DEFAULT_CLAUDE_AUDIT_POLICY: Dict[str, Any] = {
     "enabled": True,
     "mode": "audit_only",
     "maximum_rounds": 5,
     "planned_rounds": 4,
+    "reserve_round": 5,
+    "round_plan": dict(DEFAULT_CLAUDE_ROUND_PLAN),
+    "allowed_not_performed_reasons": list(DEFAULT_CLAUDE_ALLOWED_NOT_PERFORMED_REASONS),
     "post_execution_modification": False,
     "winner_override": False,
 }
@@ -138,6 +155,7 @@ STAGE2_EVIDENCE_HASH_FIELDS: Tuple[str, ...] = (
     "guess_manifest_sha256",
     "blind_mapping_commitment",
     "exclusion_decisions_sha256",
+    "claude_audit_manifest_sha256",
 )
 
 
@@ -153,6 +171,7 @@ FORBIDDEN_DEFAULT_POLICY_HASHES: FrozenSet[str] = frozenset(
         _default_policy_hash("sampling_protocol"),
         _default_policy_hash("exclusion_policy"),
         _default_policy_hash("code_manifest"),
+        _default_policy_hash("prereg_claude_audit_manifest"),
     }
 )
 
@@ -226,11 +245,40 @@ def _validate_claude_audit_policy(policy: Any, profile_id: str) -> Dict[str, Any
             "claude_audit_policy.winner_override must be False.",
             error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
         )
+    reserve_round = policy.get("reserve_round", 5)
+    if isinstance(reserve_round, bool) or not isinstance(reserve_round, int) or reserve_round != 5:
+        raise PreUnblindLockError(
+            f"claude_audit_policy.reserve_round must be 5, got {reserve_round!r}.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
+    round_plan = policy.get("round_plan", DEFAULT_CLAUDE_ROUND_PLAN)
+    if not isinstance(round_plan, Mapping) or len(round_plan) != planned_rounds:
+        raise PreUnblindLockError(
+            "claude_audit_policy.round_plan must be a mapping matching planned_rounds.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
+    norm_round_plan: Dict[str, str] = {}
+    for rk, rv in sorted(round_plan.items(), key=lambda kv: str(kv[0])):
+        if str(rk) not in {"1", "2", "3", "4", "5"} or rv not in CLAUDE_VALID_STAGES:
+            raise PreUnblindLockError(
+                f"Invalid claude_audit_policy.round_plan entry: {rk!r} -> {rv!r}.",
+                error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+            )
+        norm_round_plan[str(rk)] = str(rv)
+    allowed_reasons = policy.get("allowed_not_performed_reasons", list(DEFAULT_CLAUDE_ALLOWED_NOT_PERFORMED_REASONS))
+    if not isinstance(allowed_reasons, list) or not all(isinstance(r, str) and r.strip() for r in allowed_reasons):
+        raise PreUnblindLockError(
+            "claude_audit_policy.allowed_not_performed_reasons must be a list of non-empty strings.",
+            error_code="CLAUDE_AUDIT_POLICY_VIOLATION",
+        )
     return {
         "enabled": enabled,
         "mode": "audit_only",
         "maximum_rounds": max_rounds,
         "planned_rounds": planned_rounds,
+        "reserve_round": reserve_round,
+        "round_plan": norm_round_plan,
+        "allowed_not_performed_reasons": list(allowed_reasons),
         "post_execution_modification": False,
         "winner_override": False,
     }
@@ -843,6 +891,7 @@ def create_preregistration_lock(
     sampling_protocol_sha256: Optional[str] = None,
     exclusion_policy_sha256: Optional[str] = None,
     claude_audit_policy: Optional[Mapping[str, Any]] = None,
+    prereg_claude_audit_manifest_sha256: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Stage 1 lock (pre-execution): immutably freezes ALL statistical, design, rater, and commitment constants.
 
@@ -930,6 +979,18 @@ def create_preregistration_lock(
             if not _is_valid_hex(fval, 64):
                 raise PreUnblindLockError(f"{fname} must be a 64-char hex string.")
 
+    if prereg_claude_audit_manifest_sha256 is not None:
+        if not _is_valid_hex(prereg_claude_audit_manifest_sha256, 64):
+            raise PreUnblindLockError(
+                "prereg_claude_audit_manifest_sha256 must be a 64-char hex string.",
+                error_code="STAGE1_LOCK_INVALID",
+            )
+        if is_production and prereg_claude_audit_manifest_sha256 in FORBIDDEN_DEFAULT_POLICY_HASHES:
+            raise PreUnblindLockError(
+                "PLAN_A_PILOT_V1 forbids default tag hash for 'prereg_claude_audit_manifest_sha256'.",
+                error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
+            )
+
     validated_claude_policy = _validate_claude_audit_policy(
         DEFAULT_CLAUDE_AUDIT_POLICY if claude_audit_policy is None else claude_audit_policy,
         profile_id=profile_id,
@@ -990,6 +1051,7 @@ def create_preregistration_lock(
         "sampling_protocol_sha256": resolved_sampling_sha,
         "exclusion_policy_sha256": resolved_exclusion_sha,
         "claude_audit_policy": validated_claude_policy,
+        "prereg_claude_audit_manifest_sha256": prereg_claude_audit_manifest_sha256,
         "expected_task_ids": sorted({str(t) for t in expected_task_ids}),
         "expected_replication_ids": sorted({str(r) for r in expected_replication_ids}),
         "expected_objective_groups": sorted({str(g) for g in expected_objective_groups}),
@@ -1102,6 +1164,19 @@ def verify_preregistration_lock(
                 error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
             )
 
+    if lock_payload.get("prereg_claude_audit_manifest_sha256") is not None:
+        pc_sha = lock_payload["prereg_claude_audit_manifest_sha256"]
+        if not _is_valid_hex(pc_sha, 64):
+            raise PreUnblindLockError(
+                "preregistration_lock 'prereg_claude_audit_manifest_sha256' must be a 64-char hex string.",
+                error_code="STAGE1_LOCK_INVALID",
+            )
+        if profile_id in KNOWN_PRODUCTION_PROFILES and pc_sha in FORBIDDEN_DEFAULT_POLICY_HASHES:
+            raise PreUnblindLockError(
+                "PLAN_A_PILOT_V1 forbids default tag hash for 'prereg_claude_audit_manifest_sha256'.",
+                error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
+            )
+
     _validate_claude_audit_policy(lock_payload["claude_audit_policy"], profile_id=profile_id)
     _validate_rater_registry(lock_payload["rater_registry"])
     _validate_profile_constraints(
@@ -1203,6 +1278,7 @@ def create_pre_unblind_lock(
     guess_manifest_sha256: Optional[str] = None,
     blind_mapping_commitment: Optional[str] = None,
     exclusion_decisions_sha256: Optional[str] = None,
+    claude_audit_manifest_sha256: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Stage 2 lock (post-execution, pre-unblind): binds to preregistration_lock_sha256 and all pre-unblind evidence manifests."""
     if not isinstance(target_commit_sha, str) or len(target_commit_sha) != 40:
@@ -1244,6 +1320,7 @@ def create_pre_unblind_lock(
         "guess_manifest_sha256": guess_manifest_sha256,
         "blind_mapping_commitment": blind_mapping_commitment,
         "exclusion_decisions_sha256": computed_excl_sha,
+        "claude_audit_manifest_sha256": claude_audit_manifest_sha256,
     }
     for ef_name, ef_val in evidence_hashes.items():
         if ef_val is not None and not _is_valid_hex(ef_val, 64):
@@ -2229,6 +2306,20 @@ def _compare_submitted_against_rebuilt_units(
                 error_code="STAGE2_LOCK_MISMATCH",
             )
 
+        # C8-B01: Explicitly compare target_commit_sha and blinded state on submitted units
+        if su.get("target_commit_sha") != ru["target_commit_sha"]:
+            raise ScoreIntegrityError(
+                f"Submitted unit {ctx} target_commit_sha ({su.get('target_commit_sha')!r}) "
+                f"does not match locked evidence ({ru['target_commit_sha']!r}).",
+                error_code="SUBMITTED_UNIT_COMMIT_MISMATCH",
+            )
+        if su.get("blinded") != ru["blinded"]:
+            raise ScoreIntegrityError(
+                f"Submitted unit {ctx} blinded state ({su.get('blinded')!r}) "
+                f"does not match locked evidence ({ru['blinded']!r}).",
+                error_code="SUBMITTED_UNIT_STATE_MISMATCH",
+            )
+
         s_groups = su.get("groups")
         r_groups = ru["groups"]
         if not isinstance(s_groups, Mapping) or set(s_groups.keys()) != set(locked_obj_groups):
@@ -2530,18 +2621,120 @@ def rebuild_units_from_locked_evidence(
     return rebuilt_units
 
 
+def verify_saved_responses_against_execution(
+    saved_response_records: Sequence[Mapping[str, Any]],
+    execution_records: Sequence[Mapping[str, Any]],
+    objective_score_records: Sequence[Mapping[str, Any]],
+    preregistration_lock: Mapping[str, Any],
+) -> Dict[str, Any]:
+    """C8-B01: Recompute SHA-256 of all 420 saved response artifacts and enforce 3-way hash equality."""
+    exp_tasks = list(preregistration_lock["expected_task_ids"])
+    exp_reps = list(preregistration_lock["expected_replication_ids"])
+    exp_groups = list(preregistration_lock["expected_objective_groups"])
+    expected_keys = {
+        (str(t), str(r), str(g))
+        for t in exp_tasks
+        for r in exp_reps
+        for g in exp_groups
+    }
+    resp_index = build_unique_index(
+        saved_response_records, source_name="responses", duplicate_error_code="DUPLICATE_RESPONSE_RECORD"
+    )
+    exec_index = build_unique_index(
+        execution_records, source_name="execution", duplicate_error_code="DUPLICATE_EXECUTION_RECORD"
+    )
+    obj_index = build_unique_index(
+        objective_score_records, source_name="objective", duplicate_error_code="DUPLICATE_OBJECTIVE_RECORD"
+    )
+    if set(resp_index.keys()) != expected_keys:
+        raise PreregisteredUnitSetMismatchError(
+            f"Saved response records 420-key mismatch: missing={len(expected_keys - set(resp_index.keys()))}, "
+            f"unexpected={len(set(resp_index.keys()) - expected_keys)}.",
+            error_code="RESPONSE_ARTIFACT_HASH_MISMATCH",
+        )
+    for key in sorted(expected_keys):
+        r_rec = resp_index[key]
+        e_rec = exec_index[key]
+        o_rec = obj_index[key]
+        r_text = r_rec.get("response_text")
+        if not isinstance(r_text, str) or len(r_text) == 0:
+            raise ScoreIntegrityError(
+                f"Saved response {key} missing non-empty 'response_text'.",
+                error_code="RESPONSE_ARTIFACT_HASH_MISMATCH",
+            )
+        recomputed_sha = hashlib.sha256(r_text.encode("utf-8")).hexdigest()
+        exec_sha = e_rec.get("response_sha256")
+        obj_sha = o_rec.get("objective_score_source_sha256")
+        if recomputed_sha != exec_sha or recomputed_sha != obj_sha:
+            raise ScoreIntegrityError(
+                f"Saved response SHA-256 mismatch at {key}: saved={recomputed_sha}, "
+                f"execution={exec_sha}, objective_source={obj_sha}.",
+                error_code="RESPONSE_ARTIFACT_HASH_MISMATCH",
+            )
+    return {"passed": True, "verified_responses": len(expected_keys)}
+
+
+def _has_discrepancy_trigger_in_raw_scores(
+    raw_rater_scores: Sequence[Mapping[str, Any]],
+    total_threshold: float = 15.0,
+    axis_threshold: float = 8.0,
+) -> bool:
+    """Check whether any unit/candidate exhibits inter-rater discrepancy >= 15pt total or >= 8pt single axis."""
+    by_unit: Dict[Tuple[str, str], List[Mapping[str, Any]]] = {}
+    for rec in raw_rater_scores:
+        if not isinstance(rec, Mapping):
+            continue
+        ukey = (str(rec.get("task_id", "")), str(rec.get("replication_id", "")))
+        by_unit.setdefault(ukey, []).append(rec)
+
+    for _ukey, rlist in by_unit.items():
+        if len(rlist) < 2:
+            continue
+        first_scores = rlist[0].get("scores")
+        if not isinstance(first_scores, Mapping):
+            continue
+        for cand_id in first_scores.keys():
+            totals: List[float] = []
+            axis_vals: Dict[str, List[float]] = {ax: [] for ax in RUBRIC_AXES}
+            for r in rlist:
+                sc = (r.get("scores") or {}).get(cand_id)
+                if not isinstance(sc, Mapping):
+                    continue
+                row_tot = 0.0
+                for ax in RUBRIC_AXES:
+                    v = float(sc.get(ax, 0.0))
+                    axis_vals[ax].append(v)
+                    row_tot += v
+                totals.append(row_tot)
+            if len(totals) >= 2 and (max(totals) - min(totals)) >= total_threshold:
+                return True
+            for ax in RUBRIC_AXES:
+                if len(axis_vals[ax]) >= 2 and (max(axis_vals[ax]) - min(axis_vals[ax])) >= axis_threshold:
+                    return True
+    return False
+
+
 def validate_claude_spot_audit_logs(
     audit_logs: Sequence[Mapping[str, Any]],
     raise_on_error: bool = False,
     expected_commit_sha: Optional[str] = None,
     claude_audit_policy: Optional[Mapping[str, Any]] = None,
+    raw_rater_scores: Optional[Sequence[Mapping[str, Any]]] = None,
+    require_planned_rounds: bool = False,
 ) -> Dict[str, Any]:
-    """C6-B03 & C7-B05: Validate Claude spot-check audit logs against Stage 1 policy."""
+    """C6-B03, C7-B05 & C8-B03: Validate Claude spot-check audit logs against Stage 1 policy & planned rounds."""
     violations: List[str] = []
     error_codes: List[str] = []
     max_allowed = CLAUDE_MAX_ALLOWED_ROUNDS
-    if isinstance(claude_audit_policy, Mapping) and isinstance(claude_audit_policy.get("maximum_rounds"), int):
-        max_allowed = int(claude_audit_policy["maximum_rounds"])
+    round_plan: Dict[str, str] = dict(DEFAULT_CLAUDE_ROUND_PLAN)
+    allowed_not_performed: set[str] = set(DEFAULT_CLAUDE_ALLOWED_NOT_PERFORMED_REASONS)
+    if isinstance(claude_audit_policy, Mapping):
+        if isinstance(claude_audit_policy.get("maximum_rounds"), int):
+            max_allowed = int(claude_audit_policy["maximum_rounds"])
+        if isinstance(claude_audit_policy.get("round_plan"), Mapping):
+            round_plan = {str(k): str(v) for k, v in claude_audit_policy["round_plan"].items()}
+        if isinstance(claude_audit_policy.get("allowed_not_performed_reasons"), list):
+            allowed_not_performed = {str(r) for r in claude_audit_policy["allowed_not_performed_reasons"]}
 
     if not isinstance(audit_logs, Sequence) or isinstance(audit_logs, (str, bytes)):
         violations.append("audit_logs must be a sequence.")
@@ -2549,6 +2742,10 @@ def validate_claude_spot_audit_logs(
         if raise_on_error:
             raise AuditOnlyContaminationError("; ".join(violations), error_code="CLAUDE_AUDIT_POLICY_VIOLATION")
         return {"passed": False, "log_count": 0, "violations": violations, "error_codes": error_codes}
+
+    if require_planned_rounds and len(audit_logs) == 0:
+        violations.append("Claude spot-check audit_logs is empty (planned rounds 1..4 required).")
+        error_codes.append("CLAUDE_AUDIT_EMPTY")
 
     if len(audit_logs) > max_allowed:
         violations.append(
@@ -2591,6 +2788,17 @@ def validate_claude_spot_audit_logs(
         if stage not in CLAUDE_VALID_STAGES:
             violations.append(f"{ctx}: invalid audit_stage={stage!r}.")
             error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
+        elif (
+            require_planned_rounds
+            and isinstance(audit_round, int)
+            and str(audit_round) in round_plan
+            and stage != round_plan[str(audit_round)]
+        ):
+            violations.append(
+                f"{ctx}: audit_round={audit_round} requires audit_stage='{round_plan[str(audit_round)]}', got {stage!r}."
+            )
+            error_codes.append("CLAUDE_AUDIT_STAGE_MISMATCH")
+
         log_commit = log.get("target_commit_sha")
         if not _is_valid_hex(log_commit, 40):
             violations.append(f"{ctx}: invalid 40-char target_commit_sha.")
@@ -2607,22 +2815,37 @@ def validate_claude_spot_audit_logs(
             violations.append(f"{ctx}: winner_override_forbidden must be True.")
             error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
 
-        # C7-B05: Allow pre-registered unperformed rounds with explicit reason_code
-        status = log.get("status", "performed")
-        if status == "not_performed":
-            reason_code = log.get("not_performed_reason_code")
-            if not isinstance(reason_code, str) or not reason_code.strip():
-                violations.append(f"{ctx}: status='not_performed' requires non-empty not_performed_reason_code.")
-                error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
-        elif status != "performed":
-            violations.append(f"{ctx}: invalid status={status!r}.")
-            error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
-
         findings = log.get("findings")
         if not isinstance(findings, list):
             violations.append(f"{ctx}: findings must be a list.")
             error_codes.append("CLAUDE_AUDIT_POLICY_VIOLATION")
             continue
+
+        # C8-B03: Strict status & registered not_performed_reason_code verification
+        status = log.get("status", "performed")
+        if status == "not_performed":
+            reason_code = log.get("not_performed_reason_code")
+            if not isinstance(reason_code, str) or not reason_code.strip():
+                violations.append(f"{ctx}: status='not_performed' requires non-empty not_performed_reason_code.")
+                error_codes.append("CLAUDE_AUDIT_REASON_NOT_REGISTERED")
+            elif reason_code not in allowed_not_performed:
+                violations.append(
+                    f"{ctx}: not_performed_reason_code '{reason_code}' is not in Stage 1 allowed_not_performed_reasons."
+                )
+                error_codes.append("CLAUDE_AUDIT_REASON_NOT_REGISTERED")
+            elif reason_code == "NO_DISCREPANCY_TRIGGER" and raw_rater_scores is not None:
+                if _has_discrepancy_trigger_in_raw_scores(raw_rater_scores):
+                    violations.append(
+                        f"{ctx}: not_performed_reason_code='NO_DISCREPANCY_TRIGGER' contradicted by actual >=15pt/>=8pt rater discrepancy."
+                    )
+                    error_codes.append("CLAUDE_AUDIT_STATUS_MISMATCH")
+            if len(findings) > 0:
+                violations.append(f"{ctx}: status='not_performed' cannot contain non-empty findings.")
+                error_codes.append("CLAUDE_AUDIT_STATUS_MISMATCH")
+        elif status != "performed":
+            violations.append(f"{ctx}: invalid status={status!r}.")
+            error_codes.append("CLAUDE_AUDIT_STATUS_MISMATCH")
+
         for f_idx, finding in enumerate(findings):
             if not isinstance(finding, Mapping):
                 violations.append(f"{ctx}.findings[{f_idx}] must be a mapping.")
@@ -2637,6 +2860,15 @@ def validate_claude_spot_audit_logs(
                     f"{ctx}.findings[{f_idx}]: modifications_allowed=True is forbidden during post-execution stage '{stage}'."
                 )
                 error_codes.append("CLAUDE_POST_EXEC_MODIFICATION_FORBIDDEN")
+
+    if require_planned_rounds and len(audit_logs) > 0:
+        required_rounds = {int(k) for k in round_plan.keys()}
+        missing_rounds = sorted(required_rounds - seen_rounds)
+        if missing_rounds:
+            violations.append(
+                f"Missing required planned Claude audit round(s): {missing_rounds}."
+            )
+            error_codes.append("CLAUDE_AUDIT_PLANNED_ROUND_MISSING")
 
     sorted_codes = sorted(set(error_codes))
     report = {
