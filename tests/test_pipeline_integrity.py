@@ -2721,6 +2721,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
         self,
         root: Path,
         include_file_grader: bool = False,
+        excluded_units: list[str] | None = None,
     ) -> tuple[dict, Path, Path, Path, Path]:
         """Build a complete end-to-end fixture for --mode finalize (sealed suite + receipts + policies + responses)."""
         sealed_dir = root / "sealed"
@@ -2745,6 +2746,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
         bundle = _build_complete_locked_evidence_bundle(
             root / "run",
             task_ids=sealed_task_ids,
+            excluded_units=excluded_units,
             public_sealed_manifest_sha256=rep_s["public_manifest_sha256"],
             private_index_commitment=rep_s["private_index_commitment"],
             task_suite_commitment=rep_s["task_suite_commitment"],
@@ -3402,11 +3404,25 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
             self.assertEqual(rep["error_codes"], [])
             self.assertEqual(
                 rep["objective_score_replay"],
-                {"expected_count": 420, "verified_count": 420, "mismatch_count": 0, "missing_count": 0},
+                {
+                    "status": "PASSED",
+                    "expected_count": 420,
+                    "verified_count": 420,
+                    "mismatch_count": 0,
+                    "missing_count": 0,
+                    "not_run_count": 0,
+                },
             )
             self.assertEqual(
                 rep["blind_response_replay"],
-                {"expected_count": 240, "verified_count": 240, "mismatch_count": 0, "missing_count": 0},
+                {
+                    "status": "PASSED",
+                    "expected_count": 240,
+                    "verified_count": 240,
+                    "mismatch_count": 0,
+                    "missing_count": 0,
+                    "not_run_count": 0,
+                },
             )
             self.assertTrue(rep["release_gate_checks"]["objective_score_replay_verified"])
             self.assertTrue(rep["release_gate_checks"]["blind_response_replay_verified"])
@@ -3711,14 +3727,244 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
             self.assertTrue(all(rep["release_gate_checks"].values()), msg=str(rep["release_gate_checks"]))
             self.assertEqual(
                 rep["objective_score_replay"],
-                {"expected_count": 420, "verified_count": 420, "mismatch_count": 0, "missing_count": 0},
+                {
+                    "status": "PASSED",
+                    "expected_count": 420,
+                    "verified_count": 420,
+                    "mismatch_count": 0,
+                    "missing_count": 0,
+                    "not_run_count": 0,
+                },
             )
             self.assertEqual(
                 rep["blind_response_replay"],
-                {"expected_count": 240, "verified_count": 240, "mismatch_count": 0, "missing_count": 0},
+                {
+                    "status": "PASSED",
+                    "expected_count": 240,
+                    "verified_count": 240,
+                    "mismatch_count": 0,
+                    "missing_count": 0,
+                    "not_run_count": 0,
+                },
             )
             self.assertTrue(rep["reveal_verify_report"]["dependencies_verified"])
             self.assertEqual(rep["reveal_verify_report"]["reveal_report"]["dependencies_verified_count"], 2)
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_59_tampered_file_grader_never_executed_and_replay_not_run(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(
+                root, include_file_grader=True
+            )
+            marker_file = root / "tampered_grader_executed.marker"
+            grader_file = sealed_dir / "graders" / "grade_t10.py"
+            malicious_code = (
+                f"from pathlib import Path\n"
+                f"Path({str(marker_file)!r}).write_text('EXECUTED', encoding='utf-8')\n"
+                f"def grade_T10_imp(case_input, reference_answer):\n"
+                f"    Path({str(marker_file)!r}).write_text('CALLED', encoding='utf-8')\n"
+                f"    return 1.0\n"
+            )
+            grader_file.write_bytes(malicious_code.encode("utf-8"))
+            snap = self._snapshot_bytes([grader_file, pub_out, priv_out])
+            rc, rep = _run_colab_subprocess(self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out))
+            self._assert_e2e_fail(rc, rep, "SEALED_DEPENDENCY_MISMATCH")
+            self.assertFalse(rep["publication_authorized"])
+            self.assertEqual(rep["objective_score_replay"]["status"], "NOT_RUN")
+            self.assertEqual(rep["objective_score_replay"]["reason"], "SEALED_EVIDENCE_VERIFICATION_FAILED")
+            self.assertEqual(rep["objective_score_replay"]["not_run_count"], 420)
+            self.assertEqual(rep["objective_score_replay"]["mismatch_count"], 0)
+            self.assertEqual(rep["blind_response_replay"]["status"], "NOT_RUN")
+            self.assertEqual(rep["blind_response_replay"]["not_run_count"], 240)
+            self.assertFalse(marker_file.exists(), msg="Tampered file-based grader MUST NEVER be executed!")
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_60_missing_file_grader_stops_replay_with_not_run(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(
+                root, include_file_grader=True
+            )
+            grader_file = sealed_dir / "graders" / "grade_t10.py"
+            grader_file.unlink()
+            snap = self._snapshot_bytes([pub_out, priv_out])
+            rc, rep = _run_colab_subprocess(self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out))
+            self._assert_e2e_fail(rc, rep, "SEALED_DEPENDENCY_MISSING")
+            self.assertFalse(rep["publication_authorized"])
+            self.assertEqual(rep["objective_score_replay"]["status"], "NOT_RUN")
+            self.assertEqual(rep["objective_score_replay"]["reason"], "SEALED_EVIDENCE_VERIFICATION_FAILED")
+            self.assertEqual(rep["objective_score_replay"]["not_run_count"], 420)
+            self.assertEqual(rep["objective_score_replay"]["mismatch_count"], 0)
+            self.assertEqual(rep["blind_response_replay"]["status"], "NOT_RUN")
+            self.assertEqual(rep["blind_response_replay"]["not_run_count"], 240)
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_61_non_numeric_expected_without_expected_score_rejected(self) -> None:
+        for label, bad_expected in (
+            ("unrelated_string", "totally unrelated output"),
+            ("nonsense_dict", {"nonsense": False}),
+        ):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                sealed_dir = root / "sealed"
+                suite_payload, created_files = _make_schema_valid_12_task_suite(sealed_dir)
+                b9 = json.loads(created_files[9].read_text(encoding="utf-8"))
+                b9["hidden_tests"] = [{"test_id": f"ht_{label}", "input": "x", "expected": bad_expected}]
+                created_files[9].write_bytes((json.dumps(b9, indent=2) + "\n").encode("utf-8"))
+                suite_path = sealed_dir / "suite.json"
+                suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+                pool_path = sealed_dir / "candidate_pool.json"
+                snap = self._snapshot_bytes([suite_path, created_files[9], pool_path])
+                rc, rep = _run_colab_subprocess(
+                    [
+                        "--mode", "seal",
+                        "--sealed-dir", str(sealed_dir),
+                        "--suite-json", str(suite_path),
+                        "--candidate-pool-json", str(pool_path),
+                        "--public-out", str(root / "pub.json"),
+                        "--private-out", str(sealed_dir / "priv.json"),
+                    ]
+                )
+                self._assert_e2e_fail(rc, rep, "HIDDEN_TEST_EXPECTATION_UNVERIFIABLE")
+                self._assert_bytes_unchanged(snap)
+
+    def test_e2e_62_out_of_range_numeric_expected_without_expected_score_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, created_files = _make_schema_valid_12_task_suite(sealed_dir)
+            b9 = json.loads(created_files[9].read_text(encoding="utf-8"))
+            b9["hidden_tests"] = [{"test_id": "ht_oob_num", "input": "x", "expected": 12345}]
+            created_files[9].write_bytes((json.dumps(b9, indent=2) + "\n").encode("utf-8"))
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            pool_path = sealed_dir / "candidate_pool.json"
+            snap = self._snapshot_bytes([suite_path, created_files[9], pool_path])
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(pool_path),
+                    "--public-out", str(root / "pub.json"),
+                    "--private-out", str(sealed_dir / "priv.json"),
+                ]
+            )
+            self._assert_e2e_fail(rc, rep, "HIDDEN_TEST_EXPECTATION_UNVERIFIABLE")
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_63_explicit_expected_score_hidden_test_self_verification_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir, include_file_grader=True)
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            pool_path = sealed_dir / "candidate_pool.json"
+            pub_out = root / "pub.json"
+            priv_out = sealed_dir / "priv.json"
+            snap = self._snapshot_bytes([suite_path, pool_path, sealed_dir / "graders" / "grade_t10.py"])
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(pool_path),
+                    "--public-out", str(pub_out),
+                    "--private-out", str(priv_out),
+                ]
+            )
+            self.assertEqual(rc, 0, msg=str(rep))
+            self.assertTrue(rep["passed"])
+            self.assertTrue(rep["sealing_allowed"])
+            self.assertFalse(rep["formal_release_allowed"])
+            ht = rep["hidden_test_self_verification"]
+            self.assertEqual(ht["skipped_count"], 0)
+            self.assertEqual(ht["declared_count"], 3)
+            self.assertEqual(ht["executed_count"], 3)
+            self.assertEqual(ht["passed_count"], 3)
+            self.assertEqual(list(sealed_dir.rglob("__pycache__")), [])
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_64_full_final_integration_with_publication_authorized_and_dual_series_60_58(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, suite_path = self._build_full_finalize_fixture(
+                root,
+                include_file_grader=True,
+                excluded_units=["T01_emp::rep_01", "T01_emp::rep_02"],
+            )
+            s1_pin = manifest_audit.compute_file_sha256(bundle["registration_receipt"])
+            s2_pin = manifest_audit.compute_file_sha256(bundle["pre_unblind_receipt"])
+            ext_prov_path = root / "external_provenance.json"
+            ext_prov_path.write_bytes(
+                (
+                    json.dumps(
+                        {
+                            "expected_stage1_receipt_sha256": s1_pin,
+                            "expected_stage2_receipt_sha256": s2_pin,
+                        },
+                        indent=2,
+                    )
+                    + "\n"
+                ).encode("utf-8")
+            )
+            grader_file = sealed_dir / "graders" / "grade_t10.py"
+            watched = [pub_out, priv_out, suite_path, grader_file, ext_prov_path] + [
+                v for k, v in bundle.items() if k != "repo" and isinstance(v, Path)
+            ]
+            snap = self._snapshot_bytes(watched)
+            rc, rep = _run_colab_subprocess(
+                self._finalize_cli_args(
+                    bundle,
+                    sealed_dir,
+                    pub_out,
+                    priv_out,
+                    overrides={
+                        "expected_stage1_receipt_sha256": s1_pin,
+                        "expected_stage2_receipt_sha256": s2_pin,
+                        "external_provenance_json": ext_prov_path,
+                    },
+                )
+            )
+            self.assertEqual(rc, 0, msg=str(rep))
+            self.assertTrue(rep["passed"])
+            self.assertTrue(rep["formal_release_allowed"])
+            self.assertTrue(rep["local_receipt_consistent"])
+            self.assertTrue(rep["external_receipt_pinned"])
+            self.assertTrue(rep["publication_authorized"])
+            self.assertEqual(rep["error_codes"], [])
+            self.assertEqual(len(rep["release_gate_checks"]), 13)
+            self.assertTrue(all(rep["release_gate_checks"].values()), msg=str(rep["release_gate_checks"]))
+            self.assertEqual(
+                rep["objective_score_replay"],
+                {
+                    "status": "PASSED",
+                    "expected_count": 420,
+                    "verified_count": 420,
+                    "mismatch_count": 0,
+                    "missing_count": 0,
+                    "not_run_count": 0,
+                },
+            )
+            self.assertEqual(
+                rep["blind_response_replay"],
+                {
+                    "status": "PASSED",
+                    "expected_count": 240,
+                    "verified_count": 240,
+                    "mismatch_count": 0,
+                    "missing_count": 0,
+                    "not_run_count": 0,
+                },
+            )
+            audit_rep = rep["audit_run_report"]
+            self.assertEqual(audit_rep["primary_all_attempts"]["included_unit_count"], 60)
+            self.assertEqual(audit_rep["primary_all_attempts"]["included_eval_records"], 720)
+            self.assertEqual(audit_rep["sensitivity_preregistered"]["included_unit_count"], 58)
+            self.assertEqual(audit_rep["sensitivity_preregistered"]["included_eval_records"], 696)
+            self.assertEqual(list(sealed_dir.rglob("__pycache__")), [])
             self._assert_bytes_unchanged(snap)
 
 

@@ -1506,8 +1506,9 @@ def _replay_objective_scores(
     verified_bundles: Mapping[str, Mapping[str, Any]],
     saved_response_records: Sequence[Mapping[str, Any]],
     objective_score_records: Sequence[Mapping[str, Any]],
+    verified_dependency_shas: Optional[Mapping[str, str]] = None,
 ) -> tuple[bool, Dict[str, Any], List[str], List[str]]:
-    """C9-B01: Re-grade all 420 saved responses through verified task bundles & graders."""
+    """C9-B01 & C10-B01: Re-grade all 420 saved responses through verified task bundles & verified graders."""
     exp_tasks = [str(t) for t in prereg_lock.get("expected_task_ids") or []]
     exp_reps = [str(r) for r in prereg_lock.get("expected_replication_ids") or []]
     exp_groups = [str(g) for g in prereg_lock.get("expected_objective_groups") or []]
@@ -1525,10 +1526,12 @@ def _replay_objective_scores(
         return (
             False,
             {
+                "status": "FAILED",
                 "expected_count": expected_count,
                 "verified_count": 0,
                 "mismatch_count": 0,
                 "missing_count": expected_count,
+                "not_run_count": 0,
             },
             [f"Objective score replay index error: {exc}"],
             ["OBJECTIVE_SCORE_REPLAY_MISMATCH"],
@@ -1569,11 +1572,21 @@ def _replay_objective_scores(
         if not present_keys:
             continue
 
+        expected_grader_sha: Optional[str] = None
+        grader_cfg = bundle_obj.get("grader")
+        if isinstance(grader_cfg, Mapping) and isinstance(grader_cfg.get("file_relative_path"), str):
+            rel_posix = Path(grader_cfg["file_relative_path"]).as_posix()
+            if verified_dependency_shas and rel_posix in verified_dependency_shas:
+                expected_grader_sha = verified_dependency_shas[rel_posix]
+            elif grader_cfg.get("file_sha256") is not None:
+                expected_grader_sha = str(grader_cfg["file_sha256"])
+
         try:
             recomputed_scores = task_validator.grade_saved_responses_batch(
                 bundle_payload=bundle_obj,
                 response_texts=present_texts,
                 sealed_root=sealed_dir,
+                expected_grader_sha256=expected_grader_sha,
             )
         except (OSError, ValueError, task_validator.TaskSuiteValidationError) as exc:
             mismatch_count += len(present_keys)
@@ -1592,10 +1605,12 @@ def _replay_objective_scores(
 
     passed = verified_count == expected_count and mismatch_count == 0 and missing_count == 0
     summary = {
+        "status": "PASSED" if passed else "FAILED",
         "expected_count": expected_count,
         "verified_count": verified_count,
         "mismatch_count": mismatch_count,
         "missing_count": missing_count,
+        "not_run_count": 0,
     }
     return passed, summary, violations, ([] if passed else ["OBJECTIVE_SCORE_REPLAY_MISMATCH"])
 
@@ -1621,10 +1636,12 @@ def _replay_blind_responses(
         return (
             False,
             {
+                "status": "FAILED",
                 "expected_count": expected_count,
                 "verified_count": 0,
                 "mismatch_count": 0,
                 "missing_count": expected_count,
+                "not_run_count": 0,
             },
             [f"Blind response replay index error: {exc}"],
             ["BLIND_RESPONSE_REPLAY_MISMATCH"],
@@ -1703,10 +1720,12 @@ def _replay_blind_responses(
 
     passed = verified_count == expected_count and mismatch_count == 0 and missing_count == 0
     summary = {
+        "status": "PASSED" if passed else "FAILED",
         "expected_count": expected_count,
         "verified_count": verified_count,
         "mismatch_count": mismatch_count,
         "missing_count": missing_count,
+        "not_run_count": 0,
     }
     return passed, summary, violations, ([] if passed else ["BLIND_RESPONSE_REPLAY_MISMATCH"])
 
@@ -1798,63 +1817,98 @@ def run_finalize_mode(
         suite_path=suite_path,
     )
 
-    # C9-B01: Full 420 objective score replay & 240 blind response re-anonymization replay
+    # C9-B01 & C10-B01: Execute replay ONLY when reveal-verify and sealed suite/dependency verification PASS
+    sealed_evidence_verified = (
+        reveal_rep.get("passed") is True
+        and reveal_rep.get("sealed_suite_verified") is True
+        and reveal_rep.get("reveal_verified") is True
+    )
     obj_replay_ok = False
     obj_replay_summary: Dict[str, Any] = {
+        "status": "NOT_RUN",
+        "reason": "SEALED_EVIDENCE_VERIFICATION_FAILED",
         "expected_count": 420,
         "verified_count": 0,
         "mismatch_count": 0,
-        "missing_count": 420,
+        "missing_count": 0,
+        "not_run_count": 420,
     }
     blind_replay_ok = False
     blind_replay_summary: Dict[str, Any] = {
+        "status": "NOT_RUN",
+        "reason": "SEALED_EVIDENCE_VERIFICATION_FAILED",
         "expected_count": 240,
         "verified_count": 0,
         "mismatch_count": 0,
-        "missing_count": 240,
+        "missing_count": 0,
+        "not_run_count": 240,
     }
     replay_violations: List[str] = []
     replay_codes: List[str] = []
 
-    try:
-        prereg_obj = json.loads(prereg_lock_path.read_text(encoding="utf-8"))
-        verified_tasks, verified_bundles = _load_verified_suite_and_bundles(
-            sealed_dir=sealed_dir,
-            private_manifest_path=private_manifest_path,
-            suite_path=suite_path,
-        )
-        resp_raw = json.loads(responses_path.read_text(encoding="utf-8"))
-        saved_resps = (
-            _extract_list_payload(resp_raw, "responses")
-            if isinstance(resp_raw, Mapping) and "responses" in resp_raw
-            else _extract_list_payload(resp_raw, "units")
-        )
-        obj_units = _extract_list_payload(json.loads(objective_scores_path.read_text(encoding="utf-8")), "units")
-        pkt_list = _extract_list_payload(json.loads(packets_path.read_text(encoding="utf-8")), "packets")
-        bkey_list = _extract_list_payload(json.loads(blind_keys_path.read_text(encoding="utf-8")), "blind_keys")
+    if sealed_evidence_verified:
+        try:
+            prereg_obj = json.loads(prereg_lock_path.read_text(encoding="utf-8"))
+            priv_manifest_obj = json.loads(private_manifest_path.read_text(encoding="utf-8"))
+            verified_dep_shas = {
+                Path(str(d["relative_path"])).as_posix(): str(d["raw_sha256"])
+                for d in (priv_manifest_obj.get("dependencies") or [])
+                if isinstance(d, Mapping) and d.get("relative_path") and d.get("raw_sha256")
+            }
+            verified_tasks, verified_bundles = _load_verified_suite_and_bundles(
+                sealed_dir=sealed_dir,
+                private_manifest_path=private_manifest_path,
+                suite_path=suite_path,
+            )
+            resp_raw = json.loads(responses_path.read_text(encoding="utf-8"))
+            saved_resps = (
+                _extract_list_payload(resp_raw, "responses")
+                if isinstance(resp_raw, Mapping) and "responses" in resp_raw
+                else _extract_list_payload(resp_raw, "units")
+            )
+            obj_units = _extract_list_payload(json.loads(objective_scores_path.read_text(encoding="utf-8")), "units")
+            pkt_list = _extract_list_payload(json.loads(packets_path.read_text(encoding="utf-8")), "packets")
+            bkey_list = _extract_list_payload(json.loads(blind_keys_path.read_text(encoding="utf-8")), "blind_keys")
 
-        obj_replay_ok, obj_replay_summary, obj_v, obj_c = _replay_objective_scores(
-            sealed_dir=sealed_dir,
-            prereg_lock=prereg_obj,
-            verified_bundles=verified_bundles,
-            saved_response_records=saved_resps,
-            objective_score_records=obj_units,
-        )
-        replay_violations.extend(obj_v)
-        replay_codes.extend(obj_c)
+            obj_replay_ok, obj_replay_summary, obj_v, obj_c = _replay_objective_scores(
+                sealed_dir=sealed_dir,
+                prereg_lock=prereg_obj,
+                verified_bundles=verified_bundles,
+                saved_response_records=saved_resps,
+                objective_score_records=obj_units,
+                verified_dependency_shas=verified_dep_shas,
+            )
+            replay_violations.extend(obj_v)
+            replay_codes.extend(obj_c)
 
-        blind_replay_ok, blind_replay_summary, blind_v, blind_c = _replay_blind_responses(
-            prereg_lock=prereg_obj,
-            verified_tasks=verified_tasks,
-            saved_response_records=saved_resps,
-            blind_packets=pkt_list,
-            blind_key_maps=bkey_list,
-        )
-        replay_violations.extend(blind_v)
-        replay_codes.extend(blind_c)
-    except (OSError, ValueError) as exc:
-        replay_violations.append(f"Replay verification setup error: {exc}")
-        replay_codes.extend(["OBJECTIVE_SCORE_REPLAY_MISMATCH", "BLIND_RESPONSE_REPLAY_MISMATCH"])
+            blind_replay_ok, blind_replay_summary, blind_v, blind_c = _replay_blind_responses(
+                prereg_lock=prereg_obj,
+                verified_tasks=verified_tasks,
+                saved_response_records=saved_resps,
+                blind_packets=pkt_list,
+                blind_key_maps=bkey_list,
+            )
+            replay_violations.extend(blind_v)
+            replay_codes.extend(blind_c)
+        except (OSError, ValueError) as exc:
+            obj_replay_summary = {
+                "status": "FAILED",
+                "expected_count": 420,
+                "verified_count": 0,
+                "mismatch_count": 0,
+                "missing_count": 420,
+                "not_run_count": 0,
+            }
+            blind_replay_summary = {
+                "status": "FAILED",
+                "expected_count": 240,
+                "verified_count": 0,
+                "mismatch_count": 0,
+                "missing_count": 240,
+                "not_run_count": 0,
+            }
+            replay_violations.append(f"Replay verification setup error: {exc}")
+            replay_codes.extend(["OBJECTIVE_SCORE_REPLAY_MISMATCH", "BLIND_RESPONSE_REPLAY_MISMATCH"])
 
     after_hashes = _hash_existing_files(all_inputs)
     all_inputs_unchanged = bool(before_hashes) and (before_hashes == after_hashes)
@@ -1887,14 +1941,23 @@ def run_finalize_mode(
         + replay_violations
     )
     formal_release_allowed = all(release_gate_checks.values()) and len(combined_codes) == 0
+    local_receipt_consistent = bool(audit_rep.get("local_receipt_consistent"))
+    external_receipt_pinned = bool(audit_rep.get("external_receipt_pinned"))
+    publication_authorized = (
+        formal_release_allowed is True
+        and local_receipt_consistent is True
+        and external_receipt_pinned is True
+        and len(combined_codes) == 0
+    )
 
     return {
         "mode": "finalize",
         "passed": formal_release_allowed,
         "formal_release_allowed": formal_release_allowed,
+        "publication_authorized": publication_authorized,
         "profile_id": "PLAN_A_PILOT_V1",
-        "local_receipt_consistent": bool(audit_rep.get("local_receipt_consistent")),
-        "external_receipt_pinned": bool(audit_rep.get("external_receipt_pinned")),
+        "local_receipt_consistent": local_receipt_consistent,
+        "external_receipt_pinned": external_receipt_pinned,
         "release_gate_checks": release_gate_checks,
         "objective_score_replay": obj_replay_summary,
         "blind_response_replay": blind_replay_summary,

@@ -29,6 +29,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -228,7 +229,7 @@ def validate_task_bundle_file(
                     )
                     error_codes.append("INVALID_VALIDATION_CASE")
 
-    # C8-B02 & C9-B02: Strict hidden_tests validation (forbids [null], invalid elements, and missing expectations)
+    # C8-B02, C9-B02 & C10-B02: Strict hidden_tests validation (explicit expected_score in [0, 1] mandatory; no implicit fallback)
     def _validate_hidden_test_list(h_list: Sequence[Any]) -> None:
         for h_idx, h_item in enumerate(h_list):
             if (
@@ -242,24 +243,31 @@ def validate_task_bundle_file(
                 )
                 error_codes.append("INVALID_HIDDEN_TEST")
                 continue
+            exp_score_val = h_item.get("expected_score")
             has_valid_expected_score = (
                 "expected_score" in h_item
-                and not isinstance(h_item["expected_score"], bool)
-                and isinstance(h_item["expected_score"], (int, float))
-                and math.isfinite(float(h_item["expected_score"]))
-                and 0.0 <= float(h_item["expected_score"]) <= 1.0
+                and not isinstance(exp_score_val, bool)
+                and isinstance(exp_score_val, (int, float))
+                and math.isfinite(float(exp_score_val))
+                and 0.0 <= float(exp_score_val) <= 1.0
             )
-            has_valid_expected = "expected" in h_item and h_item["expected"] is not None
-            if "expected_score" in h_item and h_item["expected_score"] is not None and not has_valid_expected_score:
-                violations.append(
-                    f"{context}: hidden_tests[{h_idx}].expected_score must be finite in [0, 1]."
-                )
-                error_codes.append("INVALID_HIDDEN_TEST")
-            elif not has_valid_expected_score and not has_valid_expected:
-                violations.append(
-                    f"{context}: hidden_tests[{h_idx}] missing evaluable 'expected_score' (0..1) or non-null 'expected'."
-                )
-                error_codes.append("HIDDEN_TEST_EXPECTATION_MISSING")
+            if not has_valid_expected_score:
+                if "expected_score" not in h_item or exp_score_val is None:
+                    if "expected" in h_item and h_item["expected"] is not None:
+                        violations.append(
+                            f"{context}: hidden_tests[{h_idx}] provides 'expected' without explicit 'expected_score' in [0, 1] (implicit fallback forbidden)."
+                        )
+                        error_codes.append("HIDDEN_TEST_EXPECTATION_UNVERIFIABLE")
+                    else:
+                        violations.append(
+                            f"{context}: hidden_tests[{h_idx}] missing required 'expected_score' in [0, 1]."
+                        )
+                        error_codes.append("HIDDEN_TEST_EXPECTATION_MISSING")
+                else:
+                    violations.append(
+                        f"{context}: hidden_tests[{h_idx}].expected_score must be a finite number in [0, 1]."
+                    )
+                    error_codes.append("HIDDEN_TEST_EXPECTATION_UNVERIFIABLE")
 
     hidden_tests = bundle_payload.get("hidden_tests")
     if b_mode == "hidden_tests":
@@ -337,14 +345,31 @@ def _evaluate_declarative_grader(
     return 0.0
 
 
+def _verify_file_grader_sha256_before_launch(
+    grader_file: Path,
+    expected_sha256: Optional[str],
+) -> None:
+    """C10-B01: Re-verify file-based Python grader SHA-256 immediately before launching subprocess."""
+    if not grader_file.is_file():
+        raise TaskSuiteValidationError(f"File-based grader missing before execution: {grader_file.name}.")
+    if expected_sha256 is not None:
+        actual_sha = hashlib.sha256(grader_file.read_bytes()).hexdigest()
+        if actual_sha != str(expected_sha256).lower():
+            raise TaskSuiteValidationError(
+                f"File-based grader SHA-256 mismatch immediately prior to execution ({actual_sha} != {expected_sha256})."
+            )
+
+
 def _evaluate_file_grader(
     grader_file: Path,
     entrypoint: str,
     case_input: Any,
     reference_answer: Any,
     timeout_sec: float = 5.0,
+    expected_sha256: Optional[str] = None,
 ) -> float:
-    """Execute a file-based Python grader in an isolated subprocess with timeout."""
+    """Execute a file-based Python grader in an isolated subprocess with -B / PYTHONDONTWRITEBYTECODE=1."""
+    _verify_file_grader_sha256_before_launch(grader_file, expected_sha256)
     runner = (
         "import importlib.util, json, sys\n"
         "spec = importlib.util.spec_from_file_location('sealed_grader', sys.argv[1])\n"
@@ -355,13 +380,16 @@ def _evaluate_file_grader(
         "res = fn(payload['input'], payload['reference_answer'])\n"
         "print(json.dumps({'score': float(res)}))\n"
     )
+    sub_env = dict(os.environ)
+    sub_env["PYTHONDONTWRITEBYTECODE"] = "1"
     proc = subprocess.run(
-        [sys.executable, "-c", runner, str(grader_file), entrypoint],
+        [sys.executable, "-B", "-c", runner, str(grader_file), entrypoint],
         input=json.dumps({"input": case_input, "reference_answer": reference_answer}),
         capture_output=True,
         text=True,
         timeout=timeout_sec,
         check=False,
+        env=sub_env,
     )
     if proc.returncode != 0:
         raise TaskSuiteValidationError(f"Grader subprocess exited with code {proc.returncode}.")
@@ -378,8 +406,10 @@ def _evaluate_file_grader_batch(
     case_inputs: Sequence[Any],
     reference_answer: Any,
     timeout_sec: float = 15.0,
+    expected_sha256: Optional[str] = None,
 ) -> List[float]:
-    """Execute a file-based Python grader over a batch of inputs in one isolated subprocess."""
+    """Execute a file-based Python grader over a batch of inputs in one isolated subprocess (-B / no bytecode)."""
+    _verify_file_grader_sha256_before_launch(grader_file, expected_sha256)
     runner = (
         "import importlib.util, json, sys\n"
         "spec = importlib.util.spec_from_file_location('sealed_grader', sys.argv[1])\n"
@@ -391,13 +421,16 @@ def _evaluate_file_grader_batch(
         "scores = [float(fn(inp, ref)) for inp in payload['inputs']]\n"
         "print(json.dumps({'scores': scores}))\n"
     )
+    sub_env = dict(os.environ)
+    sub_env["PYTHONDONTWRITEBYTECODE"] = "1"
     proc = subprocess.run(
-        [sys.executable, "-c", runner, str(grader_file), entrypoint],
+        [sys.executable, "-B", "-c", runner, str(grader_file), entrypoint],
         input=json.dumps({"inputs": list(case_inputs), "reference_answer": reference_answer}),
         capture_output=True,
         text=True,
         timeout=timeout_sec,
         check=False,
+        env=sub_env,
     )
     if proc.returncode != 0:
         raise TaskSuiteValidationError(f"Grader subprocess exited with code {proc.returncode}.")
@@ -419,8 +452,9 @@ def grade_saved_response(
     response_text: Any,
     sealed_root: Optional[Path] = None,
     timeout_sec: float = 5.0,
+    expected_grader_sha256: Optional[str] = None,
 ) -> float:
-    """C9-B01: Re-grade a saved response through the verified task bundle's declarative or file-based Python grader."""
+    """C9-B01 & C10-B01: Re-grade a saved response through the verified task bundle's declarative or file-based Python grader."""
     grader = bundle_payload.get("grader")
     if not isinstance(grader, Mapping):
         raise TaskSuiteValidationError("Task bundle missing structured 'grader' object.")
@@ -436,12 +470,14 @@ def grade_saved_response(
             raise TaskSuiteValidationError("File-based grader escapes sealed_root.") from exc
         if not g_full.is_file():
             raise TaskSuiteValidationError(f"File-based grader missing: {grader['file_relative_path']}.")
+        exp_sha = expected_grader_sha256 if expected_grader_sha256 is not None else grader.get("file_sha256")
         score = _evaluate_file_grader(
             grader_file=g_full,
             entrypoint=str(grader["entrypoint"]),
             case_input=response_text,
             reference_answer=ref_answer,
             timeout_sec=timeout_sec,
+            expected_sha256=str(exp_sha) if exp_sha is not None else None,
         )
     else:
         score = _evaluate_declarative_grader(
@@ -460,8 +496,9 @@ def grade_saved_responses_batch(
     response_texts: Sequence[Any],
     sealed_root: Optional[Path] = None,
     timeout_sec: float = 15.0,
+    expected_grader_sha256: Optional[str] = None,
 ) -> List[float]:
-    """C9-B01: Batch replay grading for a single task bundle (declarative or file-based Python grader)."""
+    """C9-B01 & C10-B01: Batch replay grading for a single task bundle (declarative or file-based Python grader)."""
     grader = bundle_payload.get("grader")
     if not isinstance(grader, Mapping):
         raise TaskSuiteValidationError("Task bundle missing structured 'grader' object.")
@@ -475,12 +512,14 @@ def grade_saved_responses_batch(
             raise TaskSuiteValidationError("File-based grader escapes sealed_root.") from exc
         if not g_full.is_file():
             raise TaskSuiteValidationError(f"File-based grader missing: {grader['file_relative_path']}.")
+        exp_sha = expected_grader_sha256 if expected_grader_sha256 is not None else grader.get("file_sha256")
         return _evaluate_file_grader_batch(
             grader_file=g_full,
             entrypoint=str(grader["entrypoint"]),
             case_inputs=response_texts,
             reference_answer=bundle_payload.get("reference_answer"),
             timeout_sec=timeout_sec,
+            expected_sha256=str(exp_sha) if exp_sha is not None else None,
         )
     return [
         grade_saved_response(bundle_payload, txt, sealed_root=sealed_root, timeout_sec=timeout_sec)
@@ -527,6 +566,7 @@ def run_grader_self_test(
                 case_input=inp,
                 reference_answer=ref_answer,
                 timeout_sec=timeout_sec,
+                expected_sha256=str(grader["file_sha256"]) if grader.get("file_sha256") is not None else None,
             )
         return _evaluate_declarative_grader(grader=grader, case_input=inp, reference_answer=ref_answer)
 
@@ -570,32 +610,30 @@ def run_grader_self_test(
                 violations.append(f"{context}.hidden_tests[{h_idx}]: invalid hidden test object.")
                 self_test_error_codes.append("INVALID_HIDDEN_TEST")
                 continue
+            exp_score_val = h_item.get("expected_score")
             has_exp_score = (
                 "expected_score" in h_item
-                and not isinstance(h_item["expected_score"], bool)
-                and isinstance(h_item["expected_score"], (int, float))
-                and math.isfinite(float(h_item["expected_score"]))
-                and 0.0 <= float(h_item["expected_score"]) <= 1.0
+                and not isinstance(exp_score_val, bool)
+                and isinstance(exp_score_val, (int, float))
+                and math.isfinite(float(exp_score_val))
+                and 0.0 <= float(exp_score_val) <= 1.0
             )
-            has_expected = "expected" in h_item and h_item["expected"] is not None
-            if not has_exp_score and not has_expected:
+            if not has_exp_score:
                 hidden_skipped += 1
-                violations.append(
-                    f"{context}.hidden_tests[{h_idx}]: missing expected_score/expected (skipped hidden test forbidden)."
-                )
-                self_test_error_codes.append("HIDDEN_TEST_EXPECTATION_MISSING")
+                if ("expected_score" not in h_item or exp_score_val is None) and (
+                    "expected" not in h_item or h_item["expected"] is None
+                ):
+                    violations.append(
+                        f"{context}.hidden_tests[{h_idx}]: missing expected_score (skipped hidden test forbidden)."
+                    )
+                    self_test_error_codes.append("HIDDEN_TEST_EXPECTATION_MISSING")
+                else:
+                    violations.append(
+                        f"{context}.hidden_tests[{h_idx}]: missing or invalid explicit expected_score in [0, 1] (implicit fallback forbidden)."
+                    )
+                    self_test_error_codes.append("HIDDEN_TEST_EXPECTATION_UNVERIFIABLE")
                 continue
-            if has_exp_score:
-                expected_h = float(h_item["expected_score"])
-            elif (
-                not isinstance(h_item["expected"], bool)
-                and isinstance(h_item["expected"], (int, float))
-                and math.isfinite(float(h_item["expected"]))
-                and 0.0 <= float(h_item["expected"]) <= 1.0
-            ):
-                expected_h = float(h_item["expected"])
-            else:
-                expected_h = 1.0
+            expected_h = float(exp_score_val)
             try:
                 h_s1 = _run_once(h_item["input"])
                 h_s2 = _run_once(h_item["input"])
