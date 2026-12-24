@@ -979,7 +979,23 @@ def create_preregistration_lock(
             if not _is_valid_hex(fval, 64):
                 raise PreUnblindLockError(f"{fname} must be a 64-char hex string.")
 
-    if prereg_claude_audit_manifest_sha256 is not None:
+    validated_claude_policy = _validate_claude_audit_policy(
+        DEFAULT_CLAUDE_AUDIT_POLICY if claude_audit_policy is None else claude_audit_policy,
+        profile_id=profile_id,
+    )
+
+    if is_production and validated_claude_policy["enabled"] is True:
+        if prereg_claude_audit_manifest_sha256 is None or not _is_valid_hex(prereg_claude_audit_manifest_sha256, 64):
+            raise PreUnblindLockError(
+                "PLAN_A_PILOT_V1 with claude_audit_policy.enabled=True requires a valid 64-char hex 'prereg_claude_audit_manifest_sha256'.",
+                error_code="PREREG_CLAUDE_MANIFEST_MISSING",
+            )
+        if prereg_claude_audit_manifest_sha256 in FORBIDDEN_DEFAULT_POLICY_HASHES:
+            raise PreUnblindLockError(
+                "PLAN_A_PILOT_V1 forbids default tag hash for 'prereg_claude_audit_manifest_sha256'.",
+                error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
+            )
+    elif prereg_claude_audit_manifest_sha256 is not None:
         if not _is_valid_hex(prereg_claude_audit_manifest_sha256, 64):
             raise PreUnblindLockError(
                 "prereg_claude_audit_manifest_sha256 must be a 64-char hex string.",
@@ -990,11 +1006,6 @@ def create_preregistration_lock(
                 "PLAN_A_PILOT_V1 forbids default tag hash for 'prereg_claude_audit_manifest_sha256'.",
                 error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
             )
-
-    validated_claude_policy = _validate_claude_audit_policy(
-        DEFAULT_CLAUDE_AUDIT_POLICY if claude_audit_policy is None else claude_audit_policy,
-        profile_id=profile_id,
-    )
 
     if bootstrap_resamples < 100:
         raise PreUnblindLockError("bootstrap_resamples must be >= 100.")
@@ -1164,8 +1175,22 @@ def verify_preregistration_lock(
                 error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
             )
 
-    if lock_payload.get("prereg_claude_audit_manifest_sha256") is not None:
-        pc_sha = lock_payload["prereg_claude_audit_manifest_sha256"]
+    validated_claude_policy = _validate_claude_audit_policy(
+        lock_payload["claude_audit_policy"], profile_id=profile_id
+    )
+    pc_sha = lock_payload.get("prereg_claude_audit_manifest_sha256")
+    if profile_id in KNOWN_PRODUCTION_PROFILES and validated_claude_policy["enabled"] is True:
+        if pc_sha is None or not _is_valid_hex(pc_sha, 64):
+            raise PreUnblindLockError(
+                "PLAN_A_PILOT_V1 with claude_audit_policy.enabled=True requires a valid 64-char hex 'prereg_claude_audit_manifest_sha256'.",
+                error_code="PREREG_CLAUDE_MANIFEST_MISSING",
+            )
+        if pc_sha in FORBIDDEN_DEFAULT_POLICY_HASHES:
+            raise PreUnblindLockError(
+                "PLAN_A_PILOT_V1 forbids default tag hash for 'prereg_claude_audit_manifest_sha256'.",
+                error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
+            )
+    elif pc_sha is not None:
         if not _is_valid_hex(pc_sha, 64):
             raise PreUnblindLockError(
                 "preregistration_lock 'prereg_claude_audit_manifest_sha256' must be a 64-char hex string.",
@@ -1177,7 +1202,6 @@ def verify_preregistration_lock(
                 error_code="STAGE1_DEFAULT_POLICY_HASH_FORBIDDEN",
             )
 
-    _validate_claude_audit_policy(lock_payload["claude_audit_policy"], profile_id=profile_id)
     _validate_rater_registry(lock_payload["rater_registry"])
     _validate_profile_constraints(
         profile_id=profile_id,

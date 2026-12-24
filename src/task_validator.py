@@ -228,19 +228,46 @@ def validate_task_bundle_file(
                     )
                     error_codes.append("INVALID_VALIDATION_CASE")
 
-    # C8-B02: Strict hidden_tests validation (forbids [null] and invalid elements)
+    # C8-B02 & C9-B02: Strict hidden_tests validation (forbids [null], invalid elements, and missing expectations)
+    def _validate_hidden_test_list(h_list: Sequence[Any]) -> None:
+        for h_idx, h_item in enumerate(h_list):
+            if (
+                not isinstance(h_item, Mapping)
+                or not isinstance(h_item.get("test_id"), str)
+                or not h_item["test_id"].strip()
+                or "input" not in h_item
+            ):
+                violations.append(
+                    f"{context}: hidden_tests[{h_idx}] must be an object with non-empty 'test_id' and 'input'."
+                )
+                error_codes.append("INVALID_HIDDEN_TEST")
+                continue
+            has_valid_expected_score = (
+                "expected_score" in h_item
+                and not isinstance(h_item["expected_score"], bool)
+                and isinstance(h_item["expected_score"], (int, float))
+                and math.isfinite(float(h_item["expected_score"]))
+                and 0.0 <= float(h_item["expected_score"]) <= 1.0
+            )
+            has_valid_expected = "expected" in h_item and h_item["expected"] is not None
+            if "expected_score" in h_item and h_item["expected_score"] is not None and not has_valid_expected_score:
+                violations.append(
+                    f"{context}: hidden_tests[{h_idx}].expected_score must be finite in [0, 1]."
+                )
+                error_codes.append("INVALID_HIDDEN_TEST")
+            elif not has_valid_expected_score and not has_valid_expected:
+                violations.append(
+                    f"{context}: hidden_tests[{h_idx}] missing evaluable 'expected_score' (0..1) or non-null 'expected'."
+                )
+                error_codes.append("HIDDEN_TEST_EXPECTATION_MISSING")
+
     hidden_tests = bundle_payload.get("hidden_tests")
     if b_mode == "hidden_tests":
         if not isinstance(hidden_tests, list) or len(hidden_tests) == 0:
             violations.append(f"{context}: grading_mode='hidden_tests' requires a non-empty list of hidden_tests.")
             error_codes.append("INVALID_HIDDEN_TEST")
         else:
-            for h_idx, h_item in enumerate(hidden_tests):
-                if not isinstance(h_item, Mapping) or not isinstance(h_item.get("test_id"), str) or not h_item["test_id"].strip() or "input" not in h_item:
-                    violations.append(
-                        f"{context}: hidden_tests[{h_idx}] must be an object with non-empty 'test_id' and 'input'."
-                    )
-                    error_codes.append("INVALID_HIDDEN_TEST")
+            _validate_hidden_test_list(hidden_tests)
     elif hidden_tests is not None:
         if isinstance(hidden_tests, Mapping) and hidden_tests.get("status") == "not_applicable":
             reason = hidden_tests.get("reason_code")
@@ -250,12 +277,7 @@ def validate_task_bundle_file(
                 )
                 error_codes.append("INVALID_HIDDEN_TEST")
         elif isinstance(hidden_tests, list) and len(hidden_tests) > 0:
-            for h_idx, h_item in enumerate(hidden_tests):
-                if not isinstance(h_item, Mapping) or not isinstance(h_item.get("test_id"), str) or not h_item["test_id"].strip() or "input" not in h_item:
-                    violations.append(
-                        f"{context}: hidden_tests[{h_idx}] must be an object with non-empty 'test_id' and 'input'."
-                    )
-                    error_codes.append("INVALID_HIDDEN_TEST")
+            _validate_hidden_test_list(hidden_tests)
         else:
             violations.append(f"{context}: hidden_tests must be a non-empty list of objects or predefined not_applicable.")
             error_codes.append("INVALID_HIDDEN_TEST")
@@ -350,14 +372,131 @@ def _evaluate_file_grader(
     return score
 
 
+def _evaluate_file_grader_batch(
+    grader_file: Path,
+    entrypoint: str,
+    case_inputs: Sequence[Any],
+    reference_answer: Any,
+    timeout_sec: float = 15.0,
+) -> List[float]:
+    """Execute a file-based Python grader over a batch of inputs in one isolated subprocess."""
+    runner = (
+        "import importlib.util, json, sys\n"
+        "spec = importlib.util.spec_from_file_location('sealed_grader', sys.argv[1])\n"
+        "mod = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(mod)\n"
+        "fn = getattr(mod, sys.argv[2])\n"
+        "payload = json.loads(sys.stdin.read())\n"
+        "ref = payload['reference_answer']\n"
+        "scores = [float(fn(inp, ref)) for inp in payload['inputs']]\n"
+        "print(json.dumps({'scores': scores}))\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", runner, str(grader_file), entrypoint],
+        input=json.dumps({"inputs": list(case_inputs), "reference_answer": reference_answer}),
+        capture_output=True,
+        text=True,
+        timeout=timeout_sec,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise TaskSuiteValidationError(f"Grader subprocess exited with code {proc.returncode}.")
+    parsed = json.loads(proc.stdout)
+    raw_scores = parsed.get("scores")
+    if not isinstance(raw_scores, list) or len(raw_scores) != len(case_inputs):
+        raise TaskSuiteValidationError("Grader batch output length mismatch.")
+    out_scores: List[float] = []
+    for score_val in raw_scores:
+        score = float(score_val)
+        if not math.isfinite(score) or not (0.0 <= score <= 1.0):
+            raise TaskSuiteValidationError(f"Grader returned out-of-range score: {score!r}.")
+        out_scores.append(score)
+    return out_scores
+
+
+def grade_saved_response(
+    bundle_payload: Mapping[str, Any],
+    response_text: Any,
+    sealed_root: Optional[Path] = None,
+    timeout_sec: float = 5.0,
+) -> float:
+    """C9-B01: Re-grade a saved response through the verified task bundle's declarative or file-based Python grader."""
+    grader = bundle_payload.get("grader")
+    if not isinstance(grader, Mapping):
+        raise TaskSuiteValidationError("Task bundle missing structured 'grader' object.")
+    ref_answer = bundle_payload.get("reference_answer")
+
+    if isinstance(grader.get("file_relative_path"), str) and grader["file_relative_path"].strip():
+        if sealed_root is None:
+            raise TaskSuiteValidationError("sealed_root is required for file-based grader execution.")
+        g_full = (sealed_root.resolve() / grader["file_relative_path"]).resolve()
+        try:
+            g_full.relative_to(sealed_root.resolve())
+        except ValueError as exc:
+            raise TaskSuiteValidationError("File-based grader escapes sealed_root.") from exc
+        if not g_full.is_file():
+            raise TaskSuiteValidationError(f"File-based grader missing: {grader['file_relative_path']}.")
+        score = _evaluate_file_grader(
+            grader_file=g_full,
+            entrypoint=str(grader["entrypoint"]),
+            case_input=response_text,
+            reference_answer=ref_answer,
+            timeout_sec=timeout_sec,
+        )
+    else:
+        score = _evaluate_declarative_grader(
+            grader=grader,
+            case_input=response_text,
+            reference_answer=ref_answer,
+        )
+
+    if not math.isfinite(score) or not (0.0 <= score <= 1.0):
+        raise TaskSuiteValidationError(f"Grader returned invalid score: {score!r}.")
+    return float(score)
+
+
+def grade_saved_responses_batch(
+    bundle_payload: Mapping[str, Any],
+    response_texts: Sequence[Any],
+    sealed_root: Optional[Path] = None,
+    timeout_sec: float = 15.0,
+) -> List[float]:
+    """C9-B01: Batch replay grading for a single task bundle (declarative or file-based Python grader)."""
+    grader = bundle_payload.get("grader")
+    if not isinstance(grader, Mapping):
+        raise TaskSuiteValidationError("Task bundle missing structured 'grader' object.")
+    if isinstance(grader.get("file_relative_path"), str) and grader["file_relative_path"].strip():
+        if sealed_root is None:
+            raise TaskSuiteValidationError("sealed_root is required for file-based grader execution.")
+        g_full = (sealed_root.resolve() / grader["file_relative_path"]).resolve()
+        try:
+            g_full.relative_to(sealed_root.resolve())
+        except ValueError as exc:
+            raise TaskSuiteValidationError("File-based grader escapes sealed_root.") from exc
+        if not g_full.is_file():
+            raise TaskSuiteValidationError(f"File-based grader missing: {grader['file_relative_path']}.")
+        return _evaluate_file_grader_batch(
+            grader_file=g_full,
+            entrypoint=str(grader["entrypoint"]),
+            case_inputs=response_texts,
+            reference_answer=bundle_payload.get("reference_answer"),
+            timeout_sec=timeout_sec,
+        )
+    return [
+        grade_saved_response(bundle_payload, txt, sealed_root=sealed_root, timeout_sec=timeout_sec)
+        for txt in response_texts
+    ]
+
+
 def run_grader_self_test(
     bundle_payload: Mapping[str, Any],
     context: str = "task_bundle",
     sealed_root: Optional[Path] = None,
     timeout_sec: float = 5.0,
 ) -> Dict[str, Any]:
-    """C8-B02: Execute deterministic grader self-test over correct/incorrect/boundary cases and concrete hidden_tests."""
+    """C8-B02 & C9-B02: Execute deterministic grader self-test over correct/incorrect/boundary cases and all hidden_tests."""
     violations: List[str] = []
+    self_test_error_codes: List[str] = []
     grader = bundle_payload.get("grader")
     vcases = bundle_payload.get("validation_cases")
     ref_answer = bundle_payload.get("reference_answer")
@@ -366,6 +505,12 @@ def run_grader_self_test(
         return {
             "passed": False,
             "checked_cases": 0,
+            "hidden_test_self_verification": {
+                "declared_count": 0,
+                "executed_count": 0,
+                "passed_count": 0,
+                "skipped_count": 0,
+            },
             "violations": [f"{context}: missing grader or validation_cases for self-test."],
             "error_codes": ["GRADER_SELF_TEST_FAILED"],
         }
@@ -390,6 +535,7 @@ def run_grader_self_test(
         for c_idx, c_item in enumerate(vcases.get(bucket) or []):
             if not isinstance(c_item, Mapping):
                 violations.append(f"{context}.validation_cases.{bucket}[{c_idx}]: invalid case object.")
+                self_test_error_codes.append("GRADER_SELF_TEST_FAILED")
                 continue
             expected = float(c_item["expected_score"])
             try:
@@ -397,43 +543,97 @@ def run_grader_self_test(
                 score_2 = _run_once(c_item["input"])
             except (OSError, ValueError, subprocess.TimeoutExpired, TaskSuiteValidationError) as exc:
                 violations.append(f"{context}.validation_cases.{bucket}[{c_idx}]: grader execution error ({exc}).")
+                self_test_error_codes.append("GRADER_SELF_TEST_FAILED")
                 continue
             checked_cases += 1
             if not math.isclose(score_1, score_2, rel_tol=0.0, abs_tol=1e-12):
                 violations.append(
                     f"{context}.validation_cases.{bucket}[{c_idx}]: non-deterministic grader output ({score_1} != {score_2})."
                 )
+                self_test_error_codes.append("GRADER_SELF_TEST_FAILED")
             elif not math.isclose(score_1, expected, rel_tol=0.0, abs_tol=1e-9):
                 violations.append(
                     f"{context}.validation_cases.{bucket}[{c_idx}]: grader score {score_1} != expected_score {expected}."
                 )
+                self_test_error_codes.append("GRADER_SELF_TEST_FAILED")
 
+    hidden_declared = 0
+    hidden_executed = 0
+    hidden_passed = 0
+    hidden_skipped = 0
     hidden_tests = bundle_payload.get("hidden_tests")
     if isinstance(hidden_tests, list):
         for h_idx, h_item in enumerate(hidden_tests):
+            hidden_declared += 1
             if not isinstance(h_item, Mapping):
+                hidden_skipped += 1
+                violations.append(f"{context}.hidden_tests[{h_idx}]: invalid hidden test object.")
+                self_test_error_codes.append("INVALID_HIDDEN_TEST")
                 continue
-            if "expected_score" in h_item and h_item["expected_score"] is not None:
+            has_exp_score = (
+                "expected_score" in h_item
+                and not isinstance(h_item["expected_score"], bool)
+                and isinstance(h_item["expected_score"], (int, float))
+                and math.isfinite(float(h_item["expected_score"]))
+                and 0.0 <= float(h_item["expected_score"]) <= 1.0
+            )
+            has_expected = "expected" in h_item and h_item["expected"] is not None
+            if not has_exp_score and not has_expected:
+                hidden_skipped += 1
+                violations.append(
+                    f"{context}.hidden_tests[{h_idx}]: missing expected_score/expected (skipped hidden test forbidden)."
+                )
+                self_test_error_codes.append("HIDDEN_TEST_EXPECTATION_MISSING")
+                continue
+            if has_exp_score:
                 expected_h = float(h_item["expected_score"])
-                try:
-                    h_s1 = _run_once(h_item["input"])
-                    h_s2 = _run_once(h_item["input"])
-                except (OSError, ValueError, subprocess.TimeoutExpired, TaskSuiteValidationError) as exc:
-                    violations.append(f"{context}.hidden_tests[{h_idx}]: grader execution error ({exc}).")
-                    continue
-                checked_cases += 1
-                if not math.isclose(h_s1, h_s2, rel_tol=0.0, abs_tol=1e-12):
-                    violations.append(f"{context}.hidden_tests[{h_idx}]: non-deterministic grader output.")
-                elif not math.isclose(h_s1, expected_h, rel_tol=0.0, abs_tol=1e-9):
-                    violations.append(
-                        f"{context}.hidden_tests[{h_idx}]: grader score {h_s1} != expected_score {expected_h}."
-                    )
+            elif (
+                not isinstance(h_item["expected"], bool)
+                and isinstance(h_item["expected"], (int, float))
+                and math.isfinite(float(h_item["expected"]))
+                and 0.0 <= float(h_item["expected"]) <= 1.0
+            ):
+                expected_h = float(h_item["expected"])
+            else:
+                expected_h = 1.0
+            try:
+                h_s1 = _run_once(h_item["input"])
+                h_s2 = _run_once(h_item["input"])
+            except (OSError, ValueError, subprocess.TimeoutExpired, TaskSuiteValidationError) as exc:
+                violations.append(f"{context}.hidden_tests[{h_idx}]: grader execution error ({exc}).")
+                self_test_error_codes.append("GRADER_SELF_TEST_FAILED")
+                continue
+            checked_cases += 1
+            hidden_executed += 1
+            if not math.isclose(h_s1, h_s2, rel_tol=0.0, abs_tol=1e-12):
+                violations.append(f"{context}.hidden_tests[{h_idx}]: non-deterministic grader output.")
+                self_test_error_codes.append("GRADER_SELF_TEST_FAILED")
+            elif not math.isclose(h_s1, expected_h, rel_tol=0.0, abs_tol=1e-9):
+                violations.append(
+                    f"{context}.hidden_tests[{h_idx}]: grader score {h_s1} != expected_score {expected_h}."
+                )
+                self_test_error_codes.append("GRADER_SELF_TEST_FAILED")
+            else:
+                hidden_passed += 1
+
+    if hidden_skipped > 0 and "HIDDEN_TEST_EXPECTATION_MISSING" not in self_test_error_codes:
+        self_test_error_codes.append("HIDDEN_TEST_EXPECTATION_MISSING")
+
+    passed = len(violations) == 0 and checked_cases > 0 and hidden_skipped == 0
+    if not passed and not self_test_error_codes:
+        self_test_error_codes.append("GRADER_SELF_TEST_FAILED")
 
     return {
-        "passed": len(violations) == 0 and checked_cases > 0,
+        "passed": passed,
         "checked_cases": checked_cases,
+        "hidden_test_self_verification": {
+            "declared_count": hidden_declared,
+            "executed_count": hidden_executed,
+            "passed_count": hidden_passed,
+            "skipped_count": hidden_skipped,
+        },
         "violations": violations,
-        "error_codes": ["GRADER_SELF_TEST_FAILED"] if violations or checked_cases == 0 else [],
+        "error_codes": sorted(set(self_test_error_codes)),
     }
 
 

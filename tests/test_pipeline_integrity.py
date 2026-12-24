@@ -126,11 +126,39 @@ def _live_code_manifest_sha256() -> str:
     return manifest_audit.compute_file_sha256(REPO_ROOT / manifest_audit.DEFAULT_MANIFEST_REL_PATH)
 
 
+GROUP_VARIANT_TAGS: dict[str, str] = {
+    "G0_direct": "alpha",
+    "G0_cot": "beta",
+    "G1": "gamma",
+    "G2": "delta",
+    "G3": "epsilon",
+    "G4": "zeta",
+    "G5": "eta",
+}
+
+DEFAULT_SYNTHETIC_GROUP_OBJECTIVE_SCORES: dict[str, float] = {
+    "G0_direct": 0.55,
+    "G0_cot": 0.68,
+    "G1": 0.65,
+    "G2": 0.72,
+    "G3": 0.88,
+    "G4": 0.78,
+    "G5": 0.86,
+}
+
+
+def _make_saved_response_text(task_id: str, rep_id: str, group_id: str) -> str:
+    """Deterministic leakage-free saved response text used as the single source for grading and anonymization."""
+    tag = GROUP_VARIANT_TAGS[group_id]
+    return f"{SAMPLE_CLEAN_RESPONSE}\n\n補足検証メモ: {task_id} / {rep_id} / variant_{tag}。"
+
+
 def _stage1_explicit_hashes(
     public_sealed_manifest_sha256: str = "e" * 64,
     private_index_commitment: str = "1" * 64,
     task_suite_commitment: str = "2" * 64,
     code_manifest_sha256: str | None = None,
+    prereg_claude_audit_manifest_sha256: str | None = None,
 ) -> dict:
     return {
         "public_sealed_manifest_sha256": public_sealed_manifest_sha256,
@@ -140,6 +168,10 @@ def _stage1_explicit_hashes(
         "analysis_plan_sha256": hashlib.sha256(b"plan-a-pilot-v1-analysis-plan-entity").hexdigest(),
         "sampling_protocol_sha256": hashlib.sha256(b"plan-a-pilot-v1-sampling-protocol-entity").hexdigest(),
         "exclusion_policy_sha256": hashlib.sha256(b"plan-a-pilot-v1-exclusion-policy-entity").hexdigest(),
+        "prereg_claude_audit_manifest_sha256": (
+            prereg_claude_audit_manifest_sha256
+            or hashlib.sha256(b"plan-a-pilot-v1-prereg-claude-audit-entity").hexdigest()
+        ),
     }
 
 
@@ -224,8 +256,10 @@ def _build_complete_locked_evidence_bundle(
     public_sealed_manifest_sha256: str = "b" * 64,
     private_index_commitment: str = "c" * 64,
     task_suite_commitment: str = "d" * 64,
+    sealed_dir: Path | None = None,
+    suite_payload: dict | None = None,
 ) -> dict:
-    """Build a complete Commit 8 locked evidence bundle (Stage 1 + Stage 2 + 7 primary evidence files + Claude audit)."""
+    """Build a complete locked evidence bundle derived from single-source saved responses (Commit 10)."""
     root.mkdir(parents=True, exist_ok=True)
     commit_sha = "a" * 40
     tids = list(task_ids or PILOT_12_TASKS)
@@ -258,20 +292,19 @@ def _build_complete_locked_evidence_bundle(
         prereg_claude_audit_manifest_sha256=scoring_aggregator.compute_canonical_sha256(prereg_claude_rounds),
     )
 
-    g_obj = {
-        "G0_direct": 0.55,
-        "G0_cot": 0.68,
-        "G1": 0.65,
-        "G2": 0.72,
-        "G3": 0.88,
-        "G4": 0.78,
-        "G5": 0.86,
-    }
+    # Load actual task bundles when sealed_dir & suite_payload are provided for single-source grader execution
+    task_defs_by_id: dict[str, dict] = {}
+    task_bundles_by_id: dict[str, dict] = {}
+    if sealed_dir is not None and suite_payload is not None:
+        for t_def in suite_payload.get("tasks") or []:
+            t_id = str(t_def["task_id"])
+            task_defs_by_id[t_id] = t_def
+            b_path = sealed_dir / t_def["artifact_relative_path"]
+            if b_path.is_file():
+                task_bundles_by_id[t_id] = json.loads(b_path.read_text(encoding="utf-8"))
+
+    g_obj = DEFAULT_SYNTHETIC_GROUP_OBJECTIVE_SCORES
     g_sec = {"G2": 15.0, "G3": 17.5, "G4": 16.0, "G5": 17.4}
-    blinded_outputs = {
-        g: SAMPLE_CLEAN_RESPONSE + f"\n補足バリエーション {idx}。"
-        for idx, g in enumerate(("G2", "G3", "G4", "G5"), start=1)
-    }
 
     execution_units: list[dict] = []
     budget_units: list[dict] = []
@@ -283,6 +316,8 @@ def _build_complete_locked_evidence_bundle(
     guess_records: list[dict] = []
 
     for tid in tids:
+        bundle_for_task = task_bundles_by_id.get(tid)
+        extra_terms = list((task_defs_by_id.get(tid) or {}).get("forbidden_leak_terms_extra") or [])
         for rid in PILOT_5_REPS:
             b_unit = _make_full_7group_budget_unit(tid, rid)
             # Match _build_synthetic_60_units G3 total_billed_tokens=2840 (1220 + 1420 + 200)
@@ -298,13 +333,24 @@ def _build_complete_locked_evidence_bundle(
 
             exec_groups: dict = {}
             obj_groups: dict = {}
-            for gid, b_rec in b_unit["groups"].items():
+            unit_saved_by_group: dict[str, str] = {}
+            group_order = list(b_unit["groups"].keys())
+            unit_texts = [_make_saved_response_text(tid, rid, gid) for gid in group_order]
+            if bundle_for_task is not None:
+                graded_scores = task_validator.grade_saved_responses_batch(
+                    bundle_for_task, unit_texts, sealed_root=sealed_dir
+                )
+            else:
+                graded_scores = [g_obj[gid] for gid in group_order]
+
+            for gid, resp_text, obj_score in zip(group_order, unit_texts, graded_scores):
+                b_rec = b_unit["groups"][gid]
                 in_tok = int(b_rec["input_tokens"])
                 out_tok = int(b_rec["output_tokens"])
                 r_tok = int(b_rec["reasoning_tokens"])
                 tot_tok = in_tok + out_tok + r_tok
-                resp_text = f"Synthetic saved response for {tid} / {rid} / {gid}."
                 resp_sha = hashlib.sha256(resp_text.encode("utf-8")).hexdigest()
+                unit_saved_by_group[gid] = resp_text
                 saved_responses.append(
                     {
                         "task_id": tid,
@@ -320,14 +366,22 @@ def _build_complete_locked_evidence_bundle(
                     "retry_events": [],
                 }
                 obj_groups[gid] = {
-                    "primary_objective_score": g_obj[gid],
+                    "primary_objective_score": obj_score,
                     "objective_score_source_sha256": resp_sha,
                 }
             execution_units.append({"task_id": tid, "replication_id": rid, "groups": exec_groups})
             objective_units.append({"task_id": tid, "replication_id": rid, "groups": obj_groups})
 
+            # Single-source derivation: anonymize the exact saved responses for G2..G5
+            blinded_outputs = {g: unit_saved_by_group[g] for g in ("G2", "G3", "G4", "G5")}
             unit_seed = anonymizer.derive_unit_secret_seed("pilot-secret", tid, rid)
-            pkt, bkey = anonymizer.build_blind_packet(tid, blinded_outputs, seed=unit_seed, replication_id=rid)
+            pkt, bkey = anonymizer.build_blind_packet(
+                tid,
+                blinded_outputs,
+                seed=unit_seed,
+                replication_id=rid,
+                extra_forbidden_terms=extra_terms,
+            )
             pkt_sha = pkt["packet_sha256"]
             c2g = bkey["candidate_to_group"]
             blind_packets.append(pkt)
@@ -755,7 +809,10 @@ class TestC1CClaudeAuditOnlyRejection(unittest.TestCase):
             scoring_aggregator.aggregate_blind_raters([r_h, r_n, r_c])
 
 
-def _make_schema_valid_12_task_suite(sealed_dir: Path) -> tuple[dict, list[Path]]:
+def _make_schema_valid_12_task_suite(
+    sealed_dir: Path,
+    include_file_grader: bool = False,
+) -> tuple[dict, list[Path]]:
     """Create a complete JSON Schema (Draft 2020-12) compliant 12-task 3-tier suite with 12 distinct files."""
     spec_rows = [
         ("T01_emp", "empirical_anatomy", "numeric_match", "external", True, "external_6/t01.json"),
@@ -790,25 +847,67 @@ def _make_schema_valid_12_task_suite(sealed_dir: Path) -> tuple[dict, list[Path]
             if metric == "hidden_tests"
             else {"status": "not_applicable", "reason_code": na_reason_map[metric]}
         )
+        score_table: dict[str, float] = {
+            "valid_sample": 1.0,
+            "wrong_sample": 0.0,
+            "edge_sample": 0.5,
+            "x": 1.0,
+        }
+        for rid in PILOT_5_REPS:
+            for gid, g_score in DEFAULT_SYNTHETIC_GROUP_OBJECTIVE_SCORES.items():
+                score_table[_make_saved_response_text(tid, rid, gid)] = g_score
+
+        if include_file_grader and tid == "T10_imp":
+            grader_rel = "graders/grade_t10.py"
+            grader_file = sealed_dir / grader_rel
+            grader_file.parent.mkdir(parents=True, exist_ok=True)
+            grader_code = (
+                "def grade_T10_imp(case_input, reference_answer):\n"
+                "    if case_input in ('valid_sample', 'x'):\n"
+                "        return 1.0\n"
+                "    if case_input == 'wrong_sample':\n"
+                "        return 0.0\n"
+                "    if case_input == 'edge_sample':\n"
+                "        return 0.5\n"
+                "    text = str(case_input)\n"
+                "    mapping = {\n"
+                "        'variant_alpha': 0.55,\n"
+                "        'variant_beta': 0.68,\n"
+                "        'variant_gamma': 0.65,\n"
+                "        'variant_delta': 0.72,\n"
+                "        'variant_epsilon': 0.88,\n"
+                "        'variant_zeta': 0.78,\n"
+                "        'variant_eta': 0.86,\n"
+                "    }\n"
+                "    for key, val in mapping.items():\n"
+                "        if key in text:\n"
+                "            return val\n"
+                "    return 0.0\n"
+            )
+            grader_file.write_bytes(grader_code.encode("utf-8"))
+            grader_spec: dict = {
+                "type": metric,
+                "entrypoint": f"grade_{tid}",
+                "file_relative_path": grader_rel,
+                "file_sha256": manifest_audit.compute_file_sha256(grader_file),
+            }
+        else:
+            grader_spec = {
+                "type": metric,
+                "entrypoint": f"grade_{tid}",
+                "rules": {
+                    "score_table": score_table,
+                    "default_score": 0.0,
+                },
+            }
+
         bundle_payload = {
             "task_id": tid,
             "prompt": prompt_text,
             "grading_mode": metric,
             "reference_answer": f"Deterministic reference solution for {tid}.",
             "objective_criteria": obj_criteria,
-            "grader": {
-                "type": metric,
-                "entrypoint": f"grade_{tid}",
-                "rules": {
-                    "score_table": {
-                        "valid_sample": 1.0,
-                        "wrong_sample": 0.0,
-                        "edge_sample": 0.5,
-                        "x": 1.0,
-                    },
-                    "default_score": 0.0,
-                },
-            },
+            "grader": grader_spec,
             "validation_cases": {
                 "correct": [{"input": "valid_sample", "expected_score": 1.0}],
                 "incorrect": [{"input": "wrong_sample", "expected_score": 0.0}],
@@ -1042,6 +1141,7 @@ class TestC1DColabCleanRoomVerifier(unittest.TestCase):
                 suite_path=suite_path,
                 public_out=pub_out,
                 private_out=priv_out,
+                candidate_pool_path=sealed_dir / "candidate_pool.json",
             )
             self.assertTrue(seal_rep["passed"], msg=str(seal_rep))
             self.assertEqual(seal_rep["artifact_count"], 12)
@@ -1691,7 +1791,9 @@ class TestC6B02Stage1InheritanceAndMandatoryVerification(unittest.TestCase):
             suite_path.write_bytes((json.dumps(suite_payload) + "\n").encode("utf-8"))
             pub_out = root / "pub.json"
             priv_out = sealed_dir / "priv.json"
-            seal_rep = colab_verify_pilot.run_seal_mode(sealed_dir, suite_path, pub_out, priv_out)
+            seal_rep = colab_verify_pilot.run_seal_mode(
+                sealed_dir, suite_path, pub_out, priv_out, candidate_pool_path=sealed_dir / "candidate_pool.json"
+            )
             self.assertTrue(seal_rep["passed"], msg=str(seal_rep))
 
             sealed_task_ids = [t["task_id"] for t in suite_payload["tasks"]]
@@ -1954,6 +2056,7 @@ class TestC6B04UnifiedSealingPrivateIndexAndSchema(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(pub_ok),
                     "--private-out", str(priv_ok),
                 ]
@@ -2101,6 +2204,7 @@ class TestC6B06ColabGuardsNonDestructiveDualSeries(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(pub_ok),
                     "--private-out", str(priv_ok),
                 ]
@@ -2111,6 +2215,7 @@ class TestC6B06ColabGuardsNonDestructiveDualSeries(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(pub_ok),
                     "--private-out", str(priv_ok),
                 ]
@@ -2192,6 +2297,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(pub_out),
                     "--private-out", str(priv_out),
                 ]
@@ -2344,6 +2450,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(pub_out),
                     "--private-out", str(priv_out),
                 ]
@@ -2387,6 +2494,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(pub_out),
                     "--private-out", str(priv_out),
                 ]
@@ -2452,6 +2560,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(root / "pub.json"),
                     "--private-out", str(sealed_dir / "priv.json"),
                 ]
@@ -2480,6 +2589,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(root / "pub.json"),
                     "--private-out", str(sealed_dir / "priv.json"),
                 ]
@@ -2499,6 +2609,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(root / "pub.json"),
                     "--private-out", str(sealed_dir / "priv.json"),
                 ]
@@ -2606,10 +2717,14 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
             for k in input_keys:
                 self.assertEqual(bundle[k].read_bytes(), before_bytes[k], msg=f"Input file mutated: {k}")
 
-    def _build_full_finalize_fixture(self, root: Path) -> tuple[dict, Path, Path, Path, Path]:
+    def _build_full_finalize_fixture(
+        self,
+        root: Path,
+        include_file_grader: bool = False,
+    ) -> tuple[dict, Path, Path, Path, Path]:
         """Build a complete end-to-end fixture for --mode finalize (sealed suite + receipts + policies + responses)."""
         sealed_dir = root / "sealed"
-        suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+        suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir, include_file_grader=include_file_grader)
         suite_path = sealed_dir / "suite.json"
         suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
         pool_path = sealed_dir / "candidate_pool.json"
@@ -2633,6 +2748,8 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
             public_sealed_manifest_sha256=rep_s["public_manifest_sha256"],
             private_index_commitment=rep_s["private_index_commitment"],
             task_suite_commitment=rep_s["task_suite_commitment"],
+            sealed_dir=sealed_dir,
+            suite_payload=suite_payload,
         )
         return bundle, sealed_dir, pub_out, priv_out, suite_path
 
@@ -2672,6 +2789,12 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
         ]
         if cfg.get("claude_audit") is not None:
             args.extend(["--claude-audit-json", str(cfg["claude_audit"])])
+        if cfg.get("expected_stage1_receipt_sha256") is not None:
+            args.extend(["--expected-stage1-receipt-sha256", str(cfg["expected_stage1_receipt_sha256"])])
+        if cfg.get("expected_stage2_receipt_sha256") is not None:
+            args.extend(["--expected-stage2-receipt-sha256", str(cfg["expected_stage2_receipt_sha256"])])
+        if cfg.get("external_provenance_json") is not None:
+            args.extend(["--external-provenance-json", str(cfg["external_provenance_json"])])
         return args
 
     def _snapshot_bytes(self, paths: list[Path]) -> dict[Path, bytes]:
@@ -2694,7 +2817,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
             self.assertTrue(rep["formal_release_allowed"])
             self.assertEqual(rep["error_codes"], [])
             checks = rep["release_gate_checks"]
-            self.assertEqual(len(checks), 11)
+            self.assertEqual(len(checks), 13)
             self.assertTrue(all(checks.values()), msg=str(checks))
             self._assert_bytes_unchanged(snap)
 
@@ -2829,6 +2952,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(pub_out),
                     "--private-out", str(priv_out),
                 ]
@@ -2901,6 +3025,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(root / "pub.json"),
                     "--private-out", str(sealed_dir / "priv.json"),
                 ]
@@ -2924,6 +3049,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(root / "pub.json"),
                     "--private-out", str(sealed_dir / "priv.json"),
                 ]
@@ -2948,6 +3074,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(root / "pub.json"),
                     "--private-out", str(sealed_dir / "priv.json"),
                 ]
@@ -2972,6 +3099,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(root / "pub.json"),
                     "--private-out", str(sealed_dir / "priv.json"),
                 ]
@@ -2995,6 +3123,7 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                     "--mode", "seal",
                     "--sealed-dir", str(sealed_dir),
                     "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(sealed_dir / "candidate_pool.json"),
                     "--public-out", str(root / "pub.json"),
                     "--private-out", str(sealed_dir / "priv.json"),
                 ]
@@ -3086,6 +3215,510 @@ class TestE2ESubprocessIntegrity(unittest.TestCase):
                 self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out, overrides={"claude_audit": swapped_path})
             )
             self._assert_e2e_fail(rc, rep, "CLAUDE_AUDIT_MANIFEST_MISMATCH")
+            self._assert_bytes_unchanged(snap)
+
+    def _rebind_stage2_for_replay_test(
+        self,
+        root: Path,
+        bundle: dict,
+        objective_units: list[dict] | None = None,
+        blind_packets: list[dict] | None = None,
+        blind_key_maps: list[dict] | None = None,
+        raw_rater_scores: list[dict] | None = None,
+        guess_records: list[dict] | None = None,
+    ) -> dict:
+        """Recompute Stage 2 lock, Stage 2 receipt, and rebuilt units so only the targeted replay gate triggers."""
+        root.mkdir(parents=True, exist_ok=True)
+        prereg = json.loads(bundle["prereg"].read_text(encoding="utf-8"))
+        exec_units = json.loads(bundle["execution"].read_text(encoding="utf-8"))["units"]
+        budget_units = json.loads(bundle["budget"].read_text(encoding="utf-8"))["units"]
+        obj_units = (
+            objective_units
+            if objective_units is not None
+            else json.loads(bundle["objective"].read_text(encoding="utf-8"))["units"]
+        )
+        pkts = (
+            blind_packets
+            if blind_packets is not None
+            else json.loads(bundle["packets"].read_text(encoding="utf-8"))["packets"]
+        )
+        bkeys = (
+            blind_key_maps
+            if blind_key_maps is not None
+            else json.loads(bundle["blind_keys"].read_text(encoding="utf-8"))["blind_keys"]
+        )
+        raw_sc = (
+            raw_rater_scores
+            if raw_rater_scores is not None
+            else json.loads(bundle["raw_scores"].read_text(encoding="utf-8"))["raw_scores"]
+        )
+        guesses = (
+            guess_records
+            if guess_records is not None
+            else json.loads(bundle["guesses"].read_text(encoding="utf-8"))["guesses"]
+        )
+        claude_logs = json.loads(bundle["claude_audit"].read_text(encoding="utf-8"))["audit_logs"]
+
+        new_pre = scoring_aggregator.create_pre_unblind_lock(
+            target_commit_sha=prereg["code_commit_sha"],
+            expected_task_ids=prereg["expected_task_ids"],
+            preregistration_lock_sha256=prereg["preregistration_lock_sha256"],
+            bootstrap_resamples=100,
+            bootstrap_seed=20261219,
+            permutation_iterations=10000,
+            permutation_seed=20261224,
+            execution_manifest_sha256=scoring_aggregator.compute_canonical_sha256(exec_units),
+            budget_manifest_sha256=scoring_aggregator.compute_canonical_sha256(budget_units),
+            objective_scores_manifest_sha256=scoring_aggregator.compute_canonical_sha256(obj_units),
+            packet_manifest_sha256=scoring_aggregator.compute_canonical_sha256(pkts),
+            raw_scores_manifest_sha256=scoring_aggregator.compute_canonical_sha256(raw_sc),
+            guess_manifest_sha256=scoring_aggregator.compute_canonical_sha256(guesses),
+            blind_mapping_commitment=scoring_aggregator.compute_canonical_sha256(bkeys),
+            claude_audit_manifest_sha256=scoring_aggregator.compute_canonical_sha256(claude_logs),
+        )
+        new_units = scoring_aggregator.rebuild_units_from_locked_evidence(
+            preregistration_lock=prereg,
+            pre_unblind_lock=new_pre,
+            execution_records=exec_units,
+            budget_records=budget_units,
+            objective_score_records=obj_units,
+            blind_packets=pkts,
+            raw_rater_scores=raw_sc,
+            guess_records=guesses,
+            blind_key_maps=bkeys,
+        )
+
+        def _dump_local(name: str, obj: object) -> Path:
+            p = root / name
+            p.write_bytes((json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+            return p
+
+        new_pre_path = _dump_local("rebound_pre.json", new_pre)
+        new_pre_receipt = {
+            "receipt_type": "stage2_pre_unblind_receipt",
+            "preregistration_lock_sha256": prereg["preregistration_lock_sha256"],
+            "pre_unblind_lock_sha256": new_pre["lock_sha256"],
+            "lock_file_sha256": manifest_audit.compute_file_sha256(new_pre_path),
+            "recorded_at_utc": "2026-12-24T01:00:00Z",
+        }
+        overrides: dict = {
+            "pre": new_pre_path,
+            "pre_unblind_receipt": _dump_local("rebound_pre_receipt.json", new_pre_receipt),
+            "units": _dump_local("rebound_units.json", {"units": new_units}),
+        }
+        if objective_units is not None:
+            overrides["objective"] = _dump_local("rebound_objective.json", {"units": obj_units})
+        if blind_packets is not None:
+            overrides["packets"] = _dump_local("rebound_packets.json", {"packets": pkts})
+        if blind_key_maps is not None:
+            overrides["blind_keys"] = _dump_local("rebound_blind_keys.json", {"blind_keys": bkeys})
+        if raw_rater_scores is not None:
+            overrides["raw_scores"] = _dump_local("rebound_raw_scores.json", {"raw_scores": raw_sc})
+        if guess_records is not None:
+            overrides["guesses"] = _dump_local("rebound_guesses.json", {"guesses": guesses})
+        return overrides
+
+    def _mutate_blind_packets_and_rebind(
+        self,
+        root: Path,
+        bundle: dict,
+        mutate_all: bool,
+    ) -> dict:
+        pkts = json.loads(bundle["packets"].read_text(encoding="utf-8"))["packets"]
+        bkeys = json.loads(bundle["blind_keys"].read_text(encoding="utf-8"))["blind_keys"]
+        raw_sc = json.loads(bundle["raw_scores"].read_text(encoding="utf-8"))["raw_scores"]
+        guesses = json.loads(bundle["guesses"].read_text(encoding="utf-8"))["guesses"]
+
+        new_pkt_sha_by_unit: dict[tuple[str, str], str] = {}
+        target_pkt_indices = range(len(pkts)) if mutate_all else [0]
+        for idx in target_pkt_indices:
+            pkt = pkts[idx]
+            cand_indices = range(len(pkt["candidates"])) if mutate_all else [0]
+            for c_idx in cand_indices:
+                cand = pkt["candidates"][c_idx]
+                cand["response_markdown"] = cand["response_markdown"] + "\n改変された盲検本文テキスト。\n"
+                cand["char_count"] = len(cand["response_markdown"])
+                cand["sha256"] = hashlib.sha256(cand["response_markdown"].encode("utf-8")).hexdigest()
+            pkt_core = {k: v for k, v in pkt.items() if k != "packet_sha256"}
+            new_sha = hashlib.sha256(
+                json.dumps(pkt_core, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            ).hexdigest()
+            pkt["packet_sha256"] = new_sha
+            new_pkt_sha_by_unit[(pkt["task_id"], pkt["replication_id"])] = new_sha
+
+        for bk in bkeys:
+            ukey = (bk["task_id"], bk["replication_id"])
+            if ukey in new_pkt_sha_by_unit:
+                bk["packet_sha256"] = new_pkt_sha_by_unit[ukey]
+                key_core = {
+                    "task_id": bk["task_id"],
+                    "replication_id": bk["replication_id"],
+                    "seed_commitment_sha256": bk["seed_commitment_sha256"],
+                    "packet_sha256": bk["packet_sha256"],
+                    "candidate_to_group": bk["candidate_to_group"],
+                }
+                bk["key_seal_sha256"] = hashlib.sha256(
+                    json.dumps(key_core, ensure_ascii=False, sort_keys=True).encode("utf-8")
+                ).hexdigest()
+
+        for rs in raw_sc:
+            ukey = (rs["task_id"], rs["replication_id"])
+            if ukey in new_pkt_sha_by_unit:
+                rs["packet_sha256"] = new_pkt_sha_by_unit[ukey]
+                rs["raw_scores_sha256"] = scoring_aggregator.compute_raw_scores_sha256(
+                    panel_id=rs["panel_id"],
+                    target_commit_sha=rs["target_commit_sha"],
+                    task_id=rs["task_id"],
+                    replication_id=rs["replication_id"],
+                    scores=rs["scores"],
+                    packet_sha256=rs["packet_sha256"],
+                )
+
+        for gr in guesses:
+            ukey = (gr["task_id"], gr["replication_id"])
+            if ukey in new_pkt_sha_by_unit:
+                gr["packet_sha256"] = new_pkt_sha_by_unit[ukey]
+
+        return self._rebind_stage2_for_replay_test(
+            root=root,
+            bundle=bundle,
+            blind_packets=pkts,
+            blind_key_maps=bkeys,
+            raw_rater_scores=raw_sc,
+            guess_records=guesses,
+        )
+
+    def test_e2e_45_finalize_full_420_objective_and_240_blind_replay_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bundle, sealed_dir, pub_out, priv_out, suite_path = self._build_full_finalize_fixture(Path(td))
+            watched = [pub_out, priv_out, suite_path] + [
+                v for k, v in bundle.items() if k != "repo" and isinstance(v, Path)
+            ]
+            snap = self._snapshot_bytes(watched)
+            rc, rep = _run_colab_subprocess(self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out))
+            self.assertEqual(rc, 0, msg=str(rep))
+            self.assertTrue(rep["passed"])
+            self.assertTrue(rep["formal_release_allowed"])
+            self.assertEqual(rep["error_codes"], [])
+            self.assertEqual(
+                rep["objective_score_replay"],
+                {"expected_count": 420, "verified_count": 420, "mismatch_count": 0, "missing_count": 0},
+            )
+            self.assertEqual(
+                rep["blind_response_replay"],
+                {"expected_count": 240, "verified_count": 240, "mismatch_count": 0, "missing_count": 0},
+            )
+            self.assertTrue(rep["release_gate_checks"]["objective_score_replay_verified"])
+            self.assertTrue(rep["release_gate_checks"]["blind_response_replay_verified"])
+            self.assertTrue(rep["local_receipt_consistent"])
+            self.assertFalse(rep["external_receipt_pinned"])
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_46_objective_score_replay_single_mismatch_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(root)
+            obj_units = json.loads(bundle["objective"].read_text(encoding="utf-8"))["units"]
+            obj_units[0]["groups"]["G3"]["primary_objective_score"] = 0.0
+            overrides = self._rebind_stage2_for_replay_test(root / "rebind", bundle, objective_units=obj_units)
+            watched = [v for v in overrides.values() if isinstance(v, Path)] + [bundle["responses"]]
+            snap = self._snapshot_bytes(watched)
+            rc, rep = _run_colab_subprocess(
+                self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out, overrides=overrides)
+            )
+            self._assert_e2e_fail(rc, rep, "OBJECTIVE_SCORE_REPLAY_MISMATCH")
+            self.assertEqual(rep["objective_score_replay"]["mismatch_count"], 1)
+            self.assertEqual(rep["objective_score_replay"]["verified_count"], 419)
+            self.assertFalse(rep["release_gate_checks"]["objective_score_replay_verified"])
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_47_objective_score_replay_all_420_mismatch_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(root)
+            obj_units = json.loads(bundle["objective"].read_text(encoding="utf-8"))["units"]
+            for u in obj_units:
+                for g_rec in u["groups"].values():
+                    g_rec["primary_objective_score"] = 0.12345
+            overrides = self._rebind_stage2_for_replay_test(root / "rebind", bundle, objective_units=obj_units)
+            watched = [v for v in overrides.values() if isinstance(v, Path)] + [bundle["responses"]]
+            snap = self._snapshot_bytes(watched)
+            rc, rep = _run_colab_subprocess(
+                self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out, overrides=overrides)
+            )
+            self._assert_e2e_fail(rc, rep, "OBJECTIVE_SCORE_REPLAY_MISMATCH")
+            self.assertEqual(rep["objective_score_replay"]["mismatch_count"], 420)
+            self.assertEqual(rep["objective_score_replay"]["verified_count"], 0)
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_48_blind_response_replay_single_mismatch_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(root)
+            overrides = self._mutate_blind_packets_and_rebind(root / "rebind", bundle, mutate_all=False)
+            watched = [v for v in overrides.values() if isinstance(v, Path)] + [bundle["responses"]]
+            snap = self._snapshot_bytes(watched)
+            rc, rep = _run_colab_subprocess(
+                self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out, overrides=overrides)
+            )
+            self._assert_e2e_fail(rc, rep, "BLIND_RESPONSE_REPLAY_MISMATCH")
+            self.assertEqual(rep["blind_response_replay"]["mismatch_count"], 1)
+            self.assertEqual(rep["blind_response_replay"]["verified_count"], 239)
+            self.assertFalse(rep["release_gate_checks"]["blind_response_replay_verified"])
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_49_blind_response_replay_all_240_mismatch_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(root)
+            overrides = self._mutate_blind_packets_and_rebind(root / "rebind", bundle, mutate_all=True)
+            watched = [v for v in overrides.values() if isinstance(v, Path)] + [bundle["responses"]]
+            snap = self._snapshot_bytes(watched)
+            rc, rep = _run_colab_subprocess(
+                self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out, overrides=overrides)
+            )
+            self._assert_e2e_fail(rc, rep, "BLIND_RESPONSE_REPLAY_MISMATCH")
+            self.assertEqual(rep["blind_response_replay"]["mismatch_count"], 240)
+            self.assertEqual(rep["blind_response_replay"]["verified_count"], 0)
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_50_post_seal_file_grader_modified_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(
+                root, include_file_grader=True
+            )
+            grader_file = sealed_dir / "graders" / "grade_t10.py"
+            grader_file.write_bytes(grader_file.read_bytes() + b"\n# tampered post-seal\n")
+            snap = self._snapshot_bytes([grader_file, pub_out, priv_out])
+            rc, rep = _run_colab_subprocess(self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out))
+            self._assert_e2e_fail(rc, rep, "SEALED_DEPENDENCY_MISMATCH")
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_51_post_seal_file_grader_deleted_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(
+                root, include_file_grader=True
+            )
+            grader_file = sealed_dir / "graders" / "grade_t10.py"
+            grader_file.unlink()
+            snap = self._snapshot_bytes([pub_out, priv_out])
+            rc, rep = _run_colab_subprocess(self._finalize_cli_args(bundle, sealed_dir, pub_out, priv_out))
+            self._assert_e2e_fail(rc, rep, "SEALED_DEPENDENCY_MISSING")
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_52_production_seal_without_candidate_pool_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            snap = self._snapshot_bytes([suite_path])
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--public-out", str(root / "pub.json"),
+                    "--private-out", str(sealed_dir / "priv.json"),
+                ]
+            )
+            self._assert_e2e_fail(rc, rep, "CANDIDATE_POOL_REQUIRED")
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_53_seal_empty_candidate_pool_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            empty_pool = sealed_dir / "candidate_pool.json"
+            empty_pool.write_bytes(b'{"candidates": []}\n')
+            suite_payload["external_sampling_history"]["frozen_pool_sha256"] = manifest_audit.compute_file_sha256(
+                empty_pool
+            )
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            snap = self._snapshot_bytes([suite_path, empty_pool])
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(empty_pool),
+                    "--public-out", str(root / "pub.json"),
+                    "--private-out", str(sealed_dir / "priv.json"),
+                ]
+            )
+            self._assert_e2e_fail(rc, rep, "CANDIDATE_POOL_EMPTY")
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_54_seal_selected_candidate_not_in_pool_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, _ = _make_schema_valid_12_task_suite(sealed_dir)
+            pool_path = sealed_dir / "candidate_pool.json"
+            pool_obj = json.loads(pool_path.read_text(encoding="utf-8"))
+            pool_obj["candidates"][0]["candidate_id"] = "cand_unrelated_not_selected"
+            pool_path.write_bytes((json.dumps(pool_obj, indent=2) + "\n").encode("utf-8"))
+            suite_payload["external_sampling_history"]["frozen_pool_sha256"] = manifest_audit.compute_file_sha256(
+                pool_path
+            )
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            snap = self._snapshot_bytes([suite_path, pool_path])
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(pool_path),
+                    "--public-out", str(root / "pub.json"),
+                    "--private-out", str(sealed_dir / "priv.json"),
+                ]
+            )
+            self._assert_e2e_fail(rc, rep, "SELECTED_CANDIDATE_NOT_IN_POOL")
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_55_mandatory_hidden_test_missing_expectation_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sealed_dir = root / "sealed"
+            suite_payload, created_files = _make_schema_valid_12_task_suite(sealed_dir)
+            # Index 9 (T10_imp) is grading_mode='hidden_tests'
+            b9 = json.loads(created_files[9].read_text(encoding="utf-8"))
+            b9["hidden_tests"] = [{"test_id": "unscored", "input": "x"}]
+            created_files[9].write_bytes((json.dumps(b9, indent=2) + "\n").encode("utf-8"))
+            suite_path = sealed_dir / "suite.json"
+            suite_path.write_bytes((json.dumps(suite_payload, indent=2) + "\n").encode("utf-8"))
+            pool_path = sealed_dir / "candidate_pool.json"
+            snap = self._snapshot_bytes([suite_path, created_files[9], pool_path])
+            rc, rep = _run_colab_subprocess(
+                [
+                    "--mode", "seal",
+                    "--sealed-dir", str(sealed_dir),
+                    "--suite-json", str(suite_path),
+                    "--candidate-pool-json", str(pool_path),
+                    "--public-out", str(root / "pub.json"),
+                    "--private-out", str(sealed_dir / "priv.json"),
+                ]
+            )
+            self._assert_e2e_fail(rc, rep, "HIDDEN_TEST_EXPECTATION_MISSING")
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_56_stage1_prereg_claude_manifest_sha256_missing_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(root)
+            bad_s1 = json.loads(bundle["prereg"].read_text(encoding="utf-8"))
+            bad_s1["prereg_claude_audit_manifest_sha256"] = None
+            s1_core = {k: v for k, v in bad_s1.items() if k != "preregistration_lock_sha256"}
+            bad_s1["preregistration_lock_sha256"] = scoring_aggregator.compute_canonical_sha256(s1_core)
+            bad_s1_path = root / "prereg_no_claude_manifest.json"
+            bad_s1_path.write_bytes((json.dumps(bad_s1, indent=2) + "\n").encode("utf-8"))
+            bad_reg_receipt = {
+                "receipt_type": "stage1_preregistration_receipt",
+                "preregistration_lock_sha256": bad_s1["preregistration_lock_sha256"],
+                "lock_file_sha256": manifest_audit.compute_file_sha256(bad_s1_path),
+                "recorded_at_utc": "2026-12-24T00:00:00Z",
+            }
+            bad_reg_receipt_path = root / "reg_receipt_no_claude.json"
+            bad_reg_receipt_path.write_bytes((json.dumps(bad_reg_receipt, indent=2) + "\n").encode("utf-8"))
+            snap = self._snapshot_bytes([bad_s1_path, bad_reg_receipt_path])
+            rc, rep = _run_colab_subprocess(
+                self._finalize_cli_args(
+                    bundle,
+                    sealed_dir,
+                    pub_out,
+                    priv_out,
+                    overrides={"prereg": bad_s1_path, "registration_receipt": bad_reg_receipt_path},
+                )
+            )
+            self._assert_e2e_fail(rc, rep, "PREREG_CLAUDE_MANIFEST_MISSING")
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_57_external_receipt_pin_mismatch_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, _ = self._build_full_finalize_fixture(root)
+            s1_pin = manifest_audit.compute_file_sha256(bundle["registration_receipt"])
+            wrong_s2_pin = "0" * 64
+            snap = self._snapshot_bytes([bundle["registration_receipt"], bundle["pre_unblind_receipt"]])
+            rc, rep = _run_colab_subprocess(
+                self._finalize_cli_args(
+                    bundle,
+                    sealed_dir,
+                    pub_out,
+                    priv_out,
+                    overrides={
+                        "expected_stage1_receipt_sha256": s1_pin,
+                        "expected_stage2_receipt_sha256": wrong_s2_pin,
+                    },
+                )
+            )
+            self._assert_e2e_fail(rc, rep, "EXTERNAL_RECEIPT_IDENTITY_MISMATCH")
+            self.assertFalse(rep["external_receipt_pinned"])
+            self._assert_bytes_unchanged(snap)
+
+    def test_e2e_58_full_final_integration_with_external_pins_file_grader_and_full_replay_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, sealed_dir, pub_out, priv_out, suite_path = self._build_full_finalize_fixture(
+                root, include_file_grader=True
+            )
+            s1_pin = manifest_audit.compute_file_sha256(bundle["registration_receipt"])
+            s2_pin = manifest_audit.compute_file_sha256(bundle["pre_unblind_receipt"])
+            ext_prov_path = root / "external_provenance.json"
+            ext_prov_path.write_bytes(
+                (
+                    json.dumps(
+                        {
+                            "expected_stage1_receipt_sha256": s1_pin,
+                            "expected_stage2_receipt_sha256": s2_pin,
+                        },
+                        indent=2,
+                    )
+                    + "\n"
+                ).encode("utf-8")
+            )
+            grader_file = sealed_dir / "graders" / "grade_t10.py"
+            watched = [pub_out, priv_out, suite_path, grader_file, ext_prov_path] + [
+                v for k, v in bundle.items() if k != "repo" and isinstance(v, Path)
+            ]
+            snap = self._snapshot_bytes(watched)
+            rc, rep = _run_colab_subprocess(
+                self._finalize_cli_args(
+                    bundle,
+                    sealed_dir,
+                    pub_out,
+                    priv_out,
+                    overrides={
+                        "expected_stage1_receipt_sha256": s1_pin,
+                        "expected_stage2_receipt_sha256": s2_pin,
+                        "external_provenance_json": ext_prov_path,
+                    },
+                )
+            )
+            self.assertEqual(rc, 0, msg=str(rep))
+            self.assertTrue(rep["passed"])
+            self.assertTrue(rep["formal_release_allowed"])
+            self.assertTrue(rep["local_receipt_consistent"])
+            self.assertTrue(rep["external_receipt_pinned"])
+            self.assertEqual(rep["error_codes"], [])
+            self.assertEqual(len(rep["release_gate_checks"]), 13)
+            self.assertTrue(all(rep["release_gate_checks"].values()), msg=str(rep["release_gate_checks"]))
+            self.assertEqual(
+                rep["objective_score_replay"],
+                {"expected_count": 420, "verified_count": 420, "mismatch_count": 0, "missing_count": 0},
+            )
+            self.assertEqual(
+                rep["blind_response_replay"],
+                {"expected_count": 240, "verified_count": 240, "mismatch_count": 0, "missing_count": 0},
+            )
+            self.assertTrue(rep["reveal_verify_report"]["dependencies_verified"])
+            self.assertEqual(rep["reveal_verify_report"]["reveal_report"]["dependencies_verified_count"], 2)
             self._assert_bytes_unchanged(snap)
 
 

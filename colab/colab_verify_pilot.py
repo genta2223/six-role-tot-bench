@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
@@ -46,6 +47,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src import (  # noqa: E402
+    anonymizer,
     manifest_audit,
     scoring_aggregator,
     sealed_commitment,
@@ -69,6 +71,8 @@ FORBIDDEN_PUBLIC_KEYS = frozenset(
         "private_suite",
         "task_suite_nonce_hex",
         "suite_relative_path",
+        "dependencies",
+        "dependencies_nonce_hex",
     }
 )
 
@@ -222,6 +226,243 @@ def _extract_error_code(exc: Exception, default_code: str) -> str:
     return default_code
 
 
+def _extract_bundle_dependencies(
+    bundle_obj: Mapping[str, Any],
+    task_id: str,
+) -> List[Dict[str, Any]]:
+    """C9-B02: Extract all external files referenced by a task bundle (file-based grader, data, hidden tests)."""
+    deps: List[Dict[str, Any]] = []
+    grader = bundle_obj.get("grader")
+    if isinstance(grader, Mapping) and isinstance(grader.get("file_relative_path"), str) and grader["file_relative_path"].strip():
+        deps.append(
+            {
+                "kind": "grader_file",
+                "relative_path": grader["file_relative_path"].strip(),
+                "expected_sha256": grader.get("file_sha256"),
+                "task_id": task_id,
+            }
+        )
+    ext_deps = bundle_obj.get("external_dependencies")
+    if isinstance(ext_deps, list):
+        for item in ext_deps:
+            if isinstance(item, Mapping) and isinstance(item.get("relative_path"), str) and item["relative_path"].strip():
+                deps.append(
+                    {
+                        "kind": str(item.get("kind") or "external_dependency"),
+                        "relative_path": item["relative_path"].strip(),
+                        "expected_sha256": item.get("sha256"),
+                        "task_id": task_id,
+                    }
+                )
+    for opt_field in ("reference_answer_file", "hidden_tests_file", "data_file"):
+        fval = bundle_obj.get(opt_field)
+        if isinstance(fval, Mapping) and isinstance(fval.get("relative_path"), str) and fval["relative_path"].strip():
+            deps.append(
+                {
+                    "kind": opt_field,
+                    "relative_path": fval["relative_path"].strip(),
+                    "expected_sha256": fval.get("sha256"),
+                    "task_id": task_id,
+                }
+            )
+    return deps
+
+
+def _validate_candidate_pool_file(
+    pool_path: Optional[Path],
+    suite_payload: Mapping[str, Any],
+) -> tuple[bool, List[str], List[str], Optional[Dict[str, Any]]]:
+    """C9-B02: Validate mandatory candidate pool entity (existence, SHA-256, >=6 candidates, unique IDs, selected membership)."""
+    if pool_path is None:
+        return (
+            False,
+            ["PLAN_A_PILOT_V1 --mode seal requires --candidate-pool-json."],
+            ["CANDIDATE_POOL_REQUIRED"],
+            None,
+        )
+    pool_resolved = pool_path.resolve()
+    if not pool_resolved.is_file():
+        return (
+            False,
+            ["candidate_pool_json file not found."],
+            ["CANDIDATE_POOL_HASH_MISMATCH"],
+            None,
+        )
+    hist = suite_payload.get("external_sampling_history") or {}
+    expected_pool_sha = hist.get("frozen_pool_sha256")
+    actual_pool_sha = manifest_audit.compute_file_sha256(pool_resolved)
+    if actual_pool_sha != expected_pool_sha:
+        return (
+            False,
+            ["Frozen candidate pool file SHA-256 does not match external_sampling_history.frozen_pool_sha256."],
+            ["CANDIDATE_POOL_HASH_MISMATCH"],
+            None,
+        )
+    try:
+        pool_obj = json.loads(pool_resolved.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return (
+            False,
+            ["candidate_pool_json is not valid UTF-8 JSON."],
+            ["CANDIDATE_POOL_EMPTY"],
+            None,
+        )
+    candidates = pool_obj.get("candidates") if isinstance(pool_obj, Mapping) else None
+    if not isinstance(candidates, list) or len(candidates) < 6:
+        return (
+            False,
+            [
+                f"Candidate pool must contain at least 6 candidates, got {len(candidates) if isinstance(candidates, list) else 0}."
+            ],
+            ["CANDIDATE_POOL_EMPTY"],
+            None,
+        )
+    pool_by_id: Dict[str, Mapping[str, Any]] = {}
+    for c_idx, c_item in enumerate(candidates):
+        if not isinstance(c_item, Mapping):
+            return (
+                False,
+                [f"candidate_pool.candidates[{c_idx}] must be an object."],
+                ["CANDIDATE_POOL_INVALID"],
+                None,
+            )
+        cid = c_item.get("candidate_id")
+        if not isinstance(cid, str) or not cid.strip():
+            return (
+                False,
+                [f"candidate_pool.candidates[{c_idx}] missing non-empty candidate_id."],
+                ["CANDIDATE_POOL_INVALID"],
+                None,
+            )
+        if cid in pool_by_id:
+            return (
+                False,
+                [f"Duplicate candidate_id '{cid}' in candidate_pool_json."],
+                ["DUPLICATE_CANDIDATE_ID"],
+                None,
+            )
+        pool_by_id[cid] = c_item
+
+    selected_recs = [
+        rec
+        for rec in (hist.get("candidate_records") or [])
+        if isinstance(rec, Mapping) and rec.get("status") == "selected"
+    ]
+    for s_rec in selected_recs:
+        s_cid = str(s_rec.get("candidate_id", ""))
+        s_fam = s_rec.get("source_family_id")
+        if s_cid not in pool_by_id:
+            return (
+                False,
+                [f"Selected candidate '{s_cid}' not found in candidate_pool_json."],
+                ["SELECTED_CANDIDATE_NOT_IN_POOL"],
+                None,
+            )
+        p_fam = pool_by_id[s_cid].get("source_family_id")
+        if p_fam != s_fam:
+            return (
+                False,
+                [
+                    f"Selected candidate '{s_cid}' source_family_id mismatch vs candidate_pool_json ({s_fam!r} != {p_fam!r})."
+                ],
+                ["SELECTED_CANDIDATE_NOT_IN_POOL"],
+                None,
+            )
+
+    return (
+        True,
+        [],
+        [],
+        {
+            "candidate_count": len(candidates),
+            "pool_sha256": actual_pool_sha,
+        },
+    )
+
+
+def _resolve_and_verify_external_receipt_pins(
+    registration_receipt_path: Optional[Path],
+    pre_unblind_receipt_path: Optional[Path],
+    expected_stage1_receipt_sha256: Optional[str] = None,
+    expected_stage2_receipt_sha256: Optional[str] = None,
+    external_provenance_path: Optional[Path] = None,
+) -> tuple[bool, bool, List[str], List[str]]:
+    """C9-B03: Verify externally pinned receipt SHA-256 values provided independently by an auditor.
+
+    Returns (pins_valid_or_absent, external_receipt_pinned, violations, error_codes).
+    """
+    violations: List[str] = []
+    error_codes: List[str] = []
+    exp_s1 = expected_stage1_receipt_sha256
+    exp_s2 = expected_stage2_receipt_sha256
+
+    if external_provenance_path is not None:
+        try:
+            prov_obj = json.loads(external_provenance_path.read_text(encoding="utf-8"))
+            if not isinstance(prov_obj, Mapping):
+                raise ValueError("external_provenance_json must be a JSON object.")
+        except (OSError, ValueError) as exc:
+            return (
+                False,
+                False,
+                [f"Failed to load external_provenance_json: {exc}"],
+                ["EXTERNAL_RECEIPT_IDENTITY_MISMATCH"],
+            )
+        json_s1 = prov_obj.get("expected_stage1_receipt_sha256")
+        json_s2 = prov_obj.get("expected_stage2_receipt_sha256")
+        if json_s1 is not None:
+            if exp_s1 is not None and exp_s1.lower() != str(json_s1).lower():
+                violations.append("CLI --expected-stage1-receipt-sha256 conflicts with external_provenance_json.")
+                error_codes.append("EXTERNAL_RECEIPT_IDENTITY_MISMATCH")
+            else:
+                exp_s1 = str(json_s1)
+        if json_s2 is not None:
+            if exp_s2 is not None and exp_s2.lower() != str(json_s2).lower():
+                violations.append("CLI --expected-stage2-receipt-sha256 conflicts with external_provenance_json.")
+                error_codes.append("EXTERNAL_RECEIPT_IDENTITY_MISMATCH")
+            else:
+                exp_s2 = str(json_s2)
+
+    s1_pinned = False
+    s2_pinned = False
+    if exp_s1 is not None:
+        if not scoring_aggregator._is_valid_hex(exp_s1, 64):
+            violations.append("expected_stage1_receipt_sha256 must be a valid 64-char hex SHA-256.")
+            error_codes.append("EXTERNAL_RECEIPT_IDENTITY_MISMATCH")
+        elif registration_receipt_path is None or not registration_receipt_path.is_file():
+            violations.append("Stage 1 registration receipt file missing for external pin comparison.")
+            error_codes.append("EXTERNAL_RECEIPT_IDENTITY_MISMATCH")
+        else:
+            actual_s1_sha = manifest_audit.compute_file_sha256(registration_receipt_path)
+            if actual_s1_sha != exp_s1.lower():
+                violations.append(
+                    "Local Stage 1 receipt SHA-256 does not match externally pinned expected_stage1_receipt_sha256."
+                )
+                error_codes.append("EXTERNAL_RECEIPT_IDENTITY_MISMATCH")
+            else:
+                s1_pinned = True
+
+    if exp_s2 is not None:
+        if not scoring_aggregator._is_valid_hex(exp_s2, 64):
+            violations.append("expected_stage2_receipt_sha256 must be a valid 64-char hex SHA-256.")
+            error_codes.append("EXTERNAL_RECEIPT_IDENTITY_MISMATCH")
+        elif pre_unblind_receipt_path is None or not pre_unblind_receipt_path.is_file():
+            violations.append("Stage 2 pre_unblind receipt file missing for external pin comparison.")
+            error_codes.append("EXTERNAL_RECEIPT_IDENTITY_MISMATCH")
+        else:
+            actual_s2_sha = manifest_audit.compute_file_sha256(pre_unblind_receipt_path)
+            if actual_s2_sha != exp_s2.lower():
+                violations.append(
+                    "Local Stage 2 receipt SHA-256 does not match externally pinned expected_stage2_receipt_sha256."
+                )
+                error_codes.append("EXTERNAL_RECEIPT_IDENTITY_MISMATCH")
+            else:
+                s2_pinned = True
+
+    external_receipt_pinned = s1_pinned and s2_pinned and len(violations) == 0
+    return len(violations) == 0, external_receipt_pinned, violations, sorted(set(error_codes))
+
+
 def _verify_receipt_file(
     receipt_path: Optional[Path],
     expected_receipt_type: str,
@@ -343,38 +584,44 @@ def run_seal_mode(
             "errors": ["Task suite failed 3-tier / cross-allocation / sampling-history validation; sealing aborted."],
         }
 
-    # C8-B02: Verify frozen candidate pool entity SHA-256 when provided
-    candidate_pool_verified: Optional[bool] = None
-    if candidate_pool_path is not None:
-        pool_resolved = candidate_pool_path.resolve()
-        if not pool_resolved.is_file():
-            return {
-                "mode": "seal",
-                "passed": False,
-                "sealing_allowed": False,
-                "formal_release_allowed": False,
-                "error_codes": ["CANDIDATE_POOL_HASH_MISMATCH"],
-                "errors": ["candidate_pool_json file not found."],
-            }
-        actual_pool_sha = manifest_audit.compute_file_sha256(pool_resolved)
-        expected_pool_sha = (suite_payload.get("external_sampling_history") or {}).get("frozen_pool_sha256")
-        if actual_pool_sha != expected_pool_sha:
-            return {
-                "mode": "seal",
-                "passed": False,
-                "sealing_allowed": False,
-                "formal_release_allowed": False,
-                "error_codes": ["CANDIDATE_POOL_HASH_MISMATCH"],
-                "errors": ["Frozen candidate pool file SHA-256 does not match external_sampling_history.frozen_pool_sha256."],
-            }
-        candidate_pool_verified = True
+    # C8-B02 & C9-B02: Mandatory candidate pool entity verification in PLAN_A_PILOT_V1
+    pool_ok, pool_v, pool_c, pool_info = _validate_candidate_pool_file(candidate_pool_path, suite_payload)
+    if not pool_ok:
+        return {
+            "mode": "seal",
+            "passed": False,
+            "sealing_allowed": False,
+            "formal_release_allowed": False,
+            "schema_validation": {"passed": True, "schema_draft": "2020-12"},
+            "task_suite_validation": suite_validation,
+            "error_codes": pool_c,
+            "errors": pool_v,
+        }
+    candidate_pool_verified = True
 
-    # C7-B03 & C8-B02: Validate all 12 sealed artifact files + run deterministic grader_self_test
+    # C7-B03, C8-B02 & C9-B02: Validate all 12 sealed artifact files + run deterministic grader_self_test + collect dependencies
     bundle_violations: List[str] = []
     bundle_error_codes: List[str] = []
     artifact_task_ids: set[str] = set()
     suite_task_ids: set[str] = set()
     total_self_test_cases = 0
+    hidden_test_summary = {
+        "declared_count": 0,
+        "executed_count": 0,
+        "passed_count": 0,
+        "skipped_count": 0,
+    }
+    dependency_specs: List[Dict[str, Any]] = []
+    if candidate_pool_path is not None and _is_within_directory(candidate_pool_path.resolve(), sealed_root):
+        dependency_specs.append(
+            {
+                "dependency_id": "D_CANDIDATE_POOL",
+                "kind": "candidate_pool",
+                "relative_path": candidate_pool_path.resolve().relative_to(sealed_root).as_posix(),
+                "expected_sha256": (suite_payload.get("external_sampling_history") or {}).get("frozen_pool_sha256"),
+                "task_id": None,
+            }
+        )
 
     for idx, task in enumerate(suite_payload.get("tasks") or []):
         tid = str(task.get("task_id", f"task_{idx}"))
@@ -412,11 +659,23 @@ def run_seal_mode(
         st_rep = task_validator.run_grader_self_test(
             bundle_obj, context=f"artifact[{idx}]", sealed_root=sealed_root
         )
+        ht_rep = st_rep.get("hidden_test_self_verification") or {}
+        hidden_test_summary["declared_count"] += int(ht_rep.get("declared_count", 0))
+        hidden_test_summary["executed_count"] += int(ht_rep.get("executed_count", 0))
+        hidden_test_summary["passed_count"] += int(ht_rep.get("passed_count", 0))
+        hidden_test_summary["skipped_count"] += int(ht_rep.get("skipped_count", 0))
         if not st_rep["passed"]:
             bundle_violations.extend(st_rep["violations"])
             bundle_error_codes.extend(st_rep["error_codes"])
         else:
             total_self_test_cases += int(st_rep["checked_cases"])
+            for dep in _extract_bundle_dependencies(bundle_obj, tid):
+                dependency_specs.append(
+                    {
+                        "dependency_id": f"D{len(dependency_specs) + 1:04d}",
+                        **dep,
+                    }
+                )
 
     if bundle_violations:
         return {
@@ -426,6 +685,7 @@ def run_seal_mode(
             "formal_release_allowed": False,
             "schema_validation": {"passed": True, "schema_draft": "2020-12"},
             "task_suite_validation": suite_validation,
+            "hidden_test_self_verification": hidden_test_summary,
             "error_codes": sorted(set(bundle_error_codes)),
             "errors": bundle_violations,
         }
@@ -449,6 +709,7 @@ def run_seal_mode(
             deterministic_nonces=deterministic_nonces,
             suite_payload=suite_payload,
             suite_relative_path=suite_rel_posix,
+            dependency_specs=dependency_specs,
         )
     except (OSError, ValueError, sealed_commitment.SealedCommitmentError) as exc:
         err_msg = str(exc)
@@ -496,10 +757,14 @@ def run_seal_mode(
         "scheme": sealed_commitment.SCHEME_ID,
         "artifact_count": public_manifest["artifact_count"],
         "grader_self_test_cases_passed": total_self_test_cases,
+        "hidden_test_self_verification": hidden_test_summary,
         "candidate_pool_verified": candidate_pool_verified,
+        "candidate_pool_count": pool_info["candidate_count"] if pool_info else 0,
+        "dependencies_sealed_count": len(dependency_specs),
         "public_manifest_sha256": public_manifest["public_manifest_sha256"],
         "private_index_commitment": public_manifest["private_index_commitment"],
         "task_suite_commitment": public_manifest["task_suite_commitment"],
+        "dependencies_commitment": public_manifest.get("dependencies_commitment"),
         "public_out": pub_resolved.name,
         "private_manifest_written_in_sealed_dir": True,
         "schema_validation": {"passed": True, "schema_draft": "2020-12"},
@@ -541,6 +806,9 @@ def run_audit_run_mode(
     exclusion_policy_file: Optional[Path] = None,
     responses_path: Optional[Path] = None,
     require_external_provenance: bool = False,
+    expected_stage1_receipt_sha256: Optional[str] = None,
+    expected_stage2_receipt_sha256: Optional[str] = None,
+    external_provenance_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run clean-room PLAN_A_PILOT_V1 evidence-bound audit. Standalone audit-run always sets formal_release_allowed=False."""
     violations: List[str] = []
@@ -566,6 +834,7 @@ def run_audit_run_mode(
 
     prereg_receipt_verified = False
     pre_unblind_receipt_verified = False
+    external_receipt_pinned = False
     policy_entities_verified = False
     evidence_rebuild_verified = False
     resource_integrity_verified = False
@@ -588,6 +857,7 @@ def run_audit_run_mode(
         sampling_protocol_file,
         exclusion_policy_file,
         responses_path,
+        external_provenance_path,
     ]
     before_hashes = _hash_existing_files(all_input_paths)
 
@@ -858,7 +1128,13 @@ def run_audit_run_mode(
                             error_codes.append("CLAUDE_AUDIT_MANIFEST_MISMATCH")
 
                     expected_s1_claude_sha = prereg_lock.get("prereg_claude_audit_manifest_sha256")
-                    if expected_s1_claude_sha is not None:
+                    if not expected_s1_claude_sha or not scoring_aggregator._is_valid_hex(expected_s1_claude_sha, 64):
+                        claude_audit_ok = False
+                        violations.append(
+                            "Stage 1 prereg_claude_audit_manifest_sha256 is mandatory when claude_audit_policy.enabled=True."
+                        )
+                        error_codes.append("PREREG_CLAUDE_MANIFEST_MISSING")
+                    else:
                         prereg_rounds = [
                             lg for lg in claude_logs
                             if isinstance(lg, Mapping) and lg.get("audit_round") in (1, 2)
@@ -874,6 +1150,19 @@ def run_audit_run_mode(
                     claude_audit_ok = False
                     violations.append(f"Failed to load Claude audit log JSON: {exc}")
                     error_codes.append("CLAUDE_AUDIT_LOAD_ERROR")
+
+    # 6b. C9-B03: External receipt pinning verification (separate local_receipt_consistent vs external_receipt_pinned)
+    ext_pins_ok, external_receipt_pinned, pin_v, pin_c = _resolve_and_verify_external_receipt_pins(
+        registration_receipt_path=registration_receipt_path,
+        pre_unblind_receipt_path=pre_unblind_receipt_path,
+        expected_stage1_receipt_sha256=expected_stage1_receipt_sha256,
+        expected_stage2_receipt_sha256=expected_stage2_receipt_sha256,
+        external_provenance_path=external_provenance_path,
+    )
+    if not ext_pins_ok:
+        violations.extend(pin_v)
+        error_codes.extend(pin_c)
+    local_receipt_consistent = bool(prereg_receipt_verified and pre_unblind_receipt_verified)
 
     # 7. C7-B04: Mandatory runtime repository identity & SHA-256 manifest audit
     repo_identity_ok = False
@@ -966,9 +1255,13 @@ def run_audit_run_mode(
         "input_files_verified_unchanged": input_files_unchanged,
         "submitted_units": submitted_units,
         "submitted_records": submitted_records,
+        "local_receipt_consistent": local_receipt_consistent,
+        "external_receipt_pinned": external_receipt_pinned,
         "provenance_checks": {
             "preregistration_receipt_verified": prereg_receipt_verified,
             "pre_unblind_receipt_verified": pre_unblind_receipt_verified,
+            "local_receipt_consistent": local_receipt_consistent,
+            "external_receipt_pinned": external_receipt_pinned,
             "policy_entities_verified": policy_entities_verified,
             "evidence_rebuild_verified": evidence_rebuild_verified,
             "resource_integrity_verified": resource_integrity_verified,
@@ -1024,8 +1317,9 @@ def run_reveal_verify_mode(
     violations.extend(reveal_report["violations"])
     error_codes.extend(reveal_report.get("error_codes") or [])
 
-    # C8-B02: Re-run Draft 2020-12 Schema validation & substantive suite validation on revealed suite.json
+    # C8-B02 & C9-B02: Re-run Draft 2020-12 Schema + substantive suite + external dependency + candidate pool re-validation
     sealed_suite_revalidated = False
+    dependencies_revalidated = True
     live_suite_path = suite_path
     if live_suite_path is None and private_manifest.get("suite_relative_path"):
         live_suite_path = (sealed_dir.resolve() / str(private_manifest["suite_relative_path"])).resolve()
@@ -1045,6 +1339,62 @@ def run_reveal_verify_mode(
                 violations.append("Revealed suite.json failed substantive 3-tier / sampling-history re-validation.")
                 error_codes.extend(sub_rep.get("error_codes") or ["TASK_SUITE_VALIDATION_FAILED"])
             sealed_suite_revalidated = bool(schema_rep["passed"]) and bool(sub_rep["passed"])
+
+            # C9-B02: Cross-verify all bundle external dependencies & candidate pool dependency
+            sealed_deps_by_rel = {
+                Path(str(d.get("relative_path", ""))).as_posix(): d
+                for d in (private_manifest.get("dependencies") or [])
+                if isinstance(d, Mapping) and d.get("relative_path")
+            }
+            for d_entry in (private_manifest.get("dependencies") or []):
+                if isinstance(d_entry, Mapping) and d_entry.get("kind") == "candidate_pool":
+                    cp_path = (sealed_dir.resolve() / str(d_entry.get("relative_path", ""))).resolve()
+                    if not cp_path.is_file():
+                        dependencies_revalidated = False
+                        violations.append("Sealed candidate_pool dependency missing on reveal-verify.")
+                        error_codes.append("SEALED_DEPENDENCY_MISSING")
+                    else:
+                        cp_ok, cp_v, cp_c, _ = _validate_candidate_pool_file(cp_path, live_suite_payload)
+                        if not cp_ok:
+                            dependencies_revalidated = False
+                            violations.extend(cp_v)
+                            error_codes.extend(cp_c)
+
+            for t_idx, task in enumerate(live_suite_payload.get("tasks") or []):
+                if not isinstance(task, Mapping):
+                    continue
+                tid = str(task.get("task_id", f"task_{t_idx}"))
+                rel_p = str(task.get("artifact_relative_path", "")).strip()
+                art_full = (sealed_dir.resolve() / rel_p).resolve()
+                if not _is_within_directory(art_full, sealed_dir.resolve()) or not art_full.is_file():
+                    continue
+                try:
+                    b_obj = json.loads(art_full.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                for dep in _extract_bundle_dependencies(b_obj, tid):
+                    d_rel_posix = Path(dep["relative_path"]).as_posix()
+                    d_full = (sealed_dir.resolve() / d_rel_posix).resolve()
+                    if not _is_within_directory(d_full, sealed_dir.resolve()):
+                        dependencies_revalidated = False
+                        violations.append(f"{tid}: dependency path escapes sealed_dir ({d_rel_posix}).")
+                        error_codes.append("SEALED_PATH_ESCAPE")
+                        continue
+                    if not d_full.is_file():
+                        dependencies_revalidated = False
+                        violations.append(f"{tid}: referenced dependency missing ({d_rel_posix}).")
+                        error_codes.append("SEALED_DEPENDENCY_MISSING")
+                        continue
+                    actual_d_sha = manifest_audit.compute_file_sha256(d_full)
+                    if dep.get("expected_sha256") and actual_d_sha != dep["expected_sha256"]:
+                        dependencies_revalidated = False
+                        violations.append(f"{tid}: referenced dependency SHA-256 mismatch ({d_rel_posix}).")
+                        error_codes.append("SEALED_DEPENDENCY_MISMATCH")
+                        continue
+                    if d_rel_posix in sealed_deps_by_rel and sealed_deps_by_rel[d_rel_posix].get("raw_sha256") != actual_d_sha:
+                        dependencies_revalidated = False
+                        violations.append(f"{tid}: dependency SHA-256 differs from sealed dependencies manifest ({d_rel_posix}).")
+                        error_codes.append("SEALED_DEPENDENCY_MISMATCH")
         except (OSError, ValueError):
             violations.append("Failed to parse revealed suite.json during re-validation.")
             error_codes.append("TASK_SUITE_COMMITMENT_MISMATCH")
@@ -1102,6 +1452,7 @@ def run_reveal_verify_mode(
         bool(reveal_report["passed"])
         and bool(prereg_lock_match)
         and sealed_suite_revalidated
+        and dependencies_revalidated
         and len(violations) == 0
     )
     sorted_codes = sorted(set(error_codes))
@@ -1111,7 +1462,8 @@ def run_reveal_verify_mode(
         "mode": "reveal-verify",
         "passed": passed,
         "reveal_verified": passed,
-        "sealed_suite_verified": sealed_suite_revalidated and bool(reveal_report["passed"]),
+        "sealed_suite_verified": sealed_suite_revalidated and dependencies_revalidated and bool(reveal_report["passed"]),
+        "dependencies_verified": dependencies_revalidated and bool(reveal_report["passed"]),
         "formal_release_allowed": False,
         "error_codes": sorted_codes,
         "reveal_report": reveal_report,
@@ -1119,6 +1471,244 @@ def run_reveal_verify_mode(
         "prereg_lock_match": prereg_lock_match,
         "violations": violations,
     }
+
+
+def _load_verified_suite_and_bundles(
+    sealed_dir: Path,
+    private_manifest_path: Path,
+    suite_path: Optional[Path] = None,
+) -> tuple[Dict[str, Mapping[str, Any]], Dict[str, Mapping[str, Any]]]:
+    """Load verified task definitions and task bundle payloads keyed by task_id."""
+    priv_manifest = json.loads(private_manifest_path.read_text(encoding="utf-8"))
+    live_suite_path = suite_path
+    if live_suite_path is None and priv_manifest.get("suite_relative_path"):
+        live_suite_path = (sealed_dir.resolve() / str(priv_manifest["suite_relative_path"])).resolve()
+    if live_suite_path is None or not live_suite_path.is_file():
+        raise ValueError("Verified suite.json path could not be resolved for replay.")
+    suite_obj = json.loads(live_suite_path.read_text(encoding="utf-8"))
+    verified_tasks: Dict[str, Mapping[str, Any]] = {}
+    verified_bundles: Dict[str, Mapping[str, Any]] = {}
+    for task in suite_obj.get("tasks") or []:
+        if not isinstance(task, Mapping) or not task.get("task_id"):
+            continue
+        tid = str(task["task_id"])
+        verified_tasks[tid] = task
+        rel_p = str(task.get("artifact_relative_path", "")).strip()
+        art_full = (sealed_dir.resolve() / rel_p).resolve()
+        if _is_within_directory(art_full, sealed_dir.resolve()) and art_full.is_file():
+            verified_bundles[tid] = json.loads(art_full.read_text(encoding="utf-8"))
+    return verified_tasks, verified_bundles
+
+
+def _replay_objective_scores(
+    sealed_dir: Path,
+    prereg_lock: Mapping[str, Any],
+    verified_bundles: Mapping[str, Mapping[str, Any]],
+    saved_response_records: Sequence[Mapping[str, Any]],
+    objective_score_records: Sequence[Mapping[str, Any]],
+) -> tuple[bool, Dict[str, Any], List[str], List[str]]:
+    """C9-B01: Re-grade all 420 saved responses through verified task bundles & graders."""
+    exp_tasks = [str(t) for t in prereg_lock.get("expected_task_ids") or []]
+    exp_reps = [str(r) for r in prereg_lock.get("expected_replication_ids") or []]
+    exp_groups = [str(g) for g in prereg_lock.get("expected_objective_groups") or []]
+    expected_keys = [(t, r, g) for t in exp_tasks for r in exp_reps for g in exp_groups]
+    expected_count = len(expected_keys)
+
+    try:
+        resp_index = scoring_aggregator.build_unique_index(
+            saved_response_records, source_name="responses", duplicate_error_code="OBJECTIVE_SCORE_REPLAY_MISMATCH"
+        )
+        obj_index = scoring_aggregator.build_unique_index(
+            objective_score_records, source_name="objective", duplicate_error_code="OBJECTIVE_SCORE_REPLAY_MISMATCH"
+        )
+    except scoring_aggregator.ScoringAggregationError as exc:
+        return (
+            False,
+            {
+                "expected_count": expected_count,
+                "verified_count": 0,
+                "mismatch_count": 0,
+                "missing_count": expected_count,
+            },
+            [f"Objective score replay index error: {exc}"],
+            ["OBJECTIVE_SCORE_REPLAY_MISMATCH"],
+        )
+
+    verified_count = 0
+    mismatch_count = 0
+    missing_count = 0
+    violations: List[str] = []
+
+    for tid in exp_tasks:
+        bundle_obj = verified_bundles.get(tid)
+        task_keys = [(tid, r, g) for r in exp_reps for g in exp_groups]
+        if bundle_obj is None:
+            missing_count += len(task_keys)
+            violations.append(f"Missing verified task bundle for '{tid}' during objective score replay.")
+            continue
+
+        present_keys: List[tuple[str, str, str]] = []
+        present_texts: List[str] = []
+        present_recorded: List[float] = []
+        for key in task_keys:
+            r_rec = resp_index.get(key)
+            o_rec = obj_index.get(key)
+            if r_rec is None or o_rec is None or not isinstance(r_rec.get("response_text"), str):
+                missing_count += 1
+                violations.append(f"Missing response_text or objective score at {key}.")
+                continue
+            rec_score_raw = o_rec.get("primary_objective_score")
+            if isinstance(rec_score_raw, bool) or not isinstance(rec_score_raw, (int, float)) or not math.isfinite(float(rec_score_raw)):
+                missing_count += 1
+                violations.append(f"Invalid recorded primary_objective_score at {key}.")
+                continue
+            present_keys.append(key)
+            present_texts.append(r_rec["response_text"])
+            present_recorded.append(float(rec_score_raw))
+
+        if not present_keys:
+            continue
+
+        try:
+            recomputed_scores = task_validator.grade_saved_responses_batch(
+                bundle_payload=bundle_obj,
+                response_texts=present_texts,
+                sealed_root=sealed_dir,
+            )
+        except (OSError, ValueError, task_validator.TaskSuiteValidationError) as exc:
+            mismatch_count += len(present_keys)
+            violations.append(f"Objective score replay grader execution failed for '{tid}': {exc}")
+            continue
+
+        for key, recomputed, recorded in zip(present_keys, recomputed_scores, present_recorded):
+            if math.isclose(recomputed, recorded, rel_tol=0.0, abs_tol=1e-12):
+                verified_count += 1
+            else:
+                mismatch_count += 1
+                if len(violations) < 10:
+                    violations.append(
+                        f"Objective score replay mismatch at {key}: recomputed={recomputed} != recorded={recorded}."
+                    )
+
+    passed = verified_count == expected_count and mismatch_count == 0 and missing_count == 0
+    summary = {
+        "expected_count": expected_count,
+        "verified_count": verified_count,
+        "mismatch_count": mismatch_count,
+        "missing_count": missing_count,
+    }
+    return passed, summary, violations, ([] if passed else ["OBJECTIVE_SCORE_REPLAY_MISMATCH"])
+
+
+def _replay_blind_responses(
+    prereg_lock: Mapping[str, Any],
+    verified_tasks: Mapping[str, Mapping[str, Any]],
+    saved_response_records: Sequence[Mapping[str, Any]],
+    blind_packets: Sequence[Mapping[str, Any]],
+    blind_key_maps: Sequence[Mapping[str, Any]],
+) -> tuple[bool, Dict[str, Any], List[str], List[str]]:
+    """C9-B01: Re-anonymize all 240 blinded responses from saved responses and verify byte-for-byte equality."""
+    exp_tasks = [str(t) for t in prereg_lock.get("expected_task_ids") or []]
+    exp_reps = [str(r) for r in prereg_lock.get("expected_replication_ids") or []]
+    exp_blind_groups = set(str(g) for g in prereg_lock.get("expected_blinded_groups") or [])
+    expected_count = len(exp_tasks) * len(exp_reps) * len(exp_blind_groups)
+
+    try:
+        resp_index = scoring_aggregator.build_unique_index(
+            saved_response_records, source_name="responses", duplicate_error_code="BLIND_RESPONSE_REPLAY_MISMATCH"
+        )
+    except scoring_aggregator.ScoringAggregationError as exc:
+        return (
+            False,
+            {
+                "expected_count": expected_count,
+                "verified_count": 0,
+                "mismatch_count": 0,
+                "missing_count": expected_count,
+            },
+            [f"Blind response replay index error: {exc}"],
+            ["BLIND_RESPONSE_REPLAY_MISMATCH"],
+        )
+
+    pkt_by_unit: Dict[tuple[str, str], Mapping[str, Any]] = {}
+    for pkt in blind_packets:
+        if isinstance(pkt, Mapping) and pkt.get("task_id") and pkt.get("replication_id"):
+            pkt_by_unit[(str(pkt["task_id"]), str(pkt["replication_id"]))] = pkt
+
+    key_by_unit: Dict[tuple[str, str], Mapping[str, Any]] = {}
+    for bk in blind_key_maps:
+        if isinstance(bk, Mapping) and bk.get("task_id") and bk.get("replication_id"):
+            key_by_unit[(str(bk["task_id"]), str(bk["replication_id"]))] = bk
+
+    verified_count = 0
+    mismatch_count = 0
+    missing_count = 0
+    violations: List[str] = []
+
+    for tid in exp_tasks:
+        task_def = verified_tasks.get(tid)
+        extra_terms = list(task_def.get("forbidden_leak_terms_extra") or []) if isinstance(task_def, Mapping) else []
+        for rid in exp_reps:
+            pkt = pkt_by_unit.get((tid, rid))
+            bkey = key_by_unit.get((tid, rid))
+            if pkt is None or bkey is None:
+                missing_count += len(exp_blind_groups)
+                violations.append(f"Missing blind packet or blind key map at ({tid}, {rid}).")
+                continue
+            c2g = bkey.get("candidate_to_group")
+            candidates = pkt.get("candidates")
+            if not isinstance(c2g, Mapping) or not isinstance(candidates, list):
+                missing_count += len(exp_blind_groups)
+                violations.append(f"Malformed blind packet or candidate_to_group at ({tid}, {rid}).")
+                continue
+            cand_by_id = {
+                str(c.get("candidate_id")): c
+                for c in candidates
+                if isinstance(c, Mapping) and c.get("candidate_id")
+            }
+            for cid, gid in sorted(c2g.items()):
+                if str(gid) not in exp_blind_groups:
+                    continue
+                cand_obj = cand_by_id.get(str(cid))
+                resp_rec = resp_index.get((tid, rid, str(gid)))
+                if (
+                    cand_obj is None
+                    or resp_rec is None
+                    or not isinstance(cand_obj.get("response_markdown"), str)
+                    or not isinstance(resp_rec.get("response_text"), str)
+                ):
+                    missing_count += 1
+                    violations.append(f"Missing candidate markdown or saved response at ({tid}, {rid}, {cid}->{gid}).")
+                    continue
+                try:
+                    recomputed_md = anonymizer.anonymize_single_response(
+                        resp_rec["response_text"],
+                        candidate_label=str(cid),
+                        extra_forbidden_terms=extra_terms,
+                    )
+                except anonymizer.AnonymizationError as exc:
+                    mismatch_count += 1
+                    if len(violations) < 10:
+                        violations.append(f"Re-anonymization failed at ({tid}, {rid}, {cid}->{gid}): {exc}")
+                    continue
+                submitted_md = cand_obj["response_markdown"]
+                if recomputed_md.encode("utf-8") == submitted_md.encode("utf-8"):
+                    verified_count += 1
+                else:
+                    mismatch_count += 1
+                    if len(violations) < 10:
+                        violations.append(
+                            f"Blind response replay byte mismatch at ({tid}, {rid}, {cid}->{gid})."
+                        )
+
+    passed = verified_count == expected_count and mismatch_count == 0 and missing_count == 0
+    summary = {
+        "expected_count": expected_count,
+        "verified_count": verified_count,
+        "mismatch_count": mismatch_count,
+        "missing_count": missing_count,
+    }
+    return passed, summary, violations, ([] if passed else ["BLIND_RESPONSE_REPLAY_MISMATCH"])
 
 
 def run_finalize_mode(
@@ -1145,8 +1735,11 @@ def run_finalize_mode(
     repo_root: Optional[Path] = REPO_ROOT,
     drift_threshold: float = token_budget_checker.DEFAULT_DRIFT_THRESHOLD,
     suite_path: Optional[Path] = None,
+    expected_stage1_receipt_sha256: Optional[str] = None,
+    expected_stage2_receipt_sha256: Optional[str] = None,
+    external_provenance_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """C8-B01: Unified final release gate. Returns formal_release_allowed=True ONLY when all 11 checks PASS."""
+    """C8-B01 & C9-B01..C9-B03: Unified final release gate. Returns formal_release_allowed=True ONLY when all 13 checks PASS."""
     all_inputs: List[Optional[Path]] = [
         public_manifest_path,
         private_manifest_path,
@@ -1168,6 +1761,7 @@ def run_finalize_mode(
         guesses_path,
         blind_keys_path,
         claude_audit_path,
+        external_provenance_path,
     ]
     before_hashes = _hash_existing_files(all_inputs)
 
@@ -1192,6 +1786,9 @@ def run_finalize_mode(
         exclusion_policy_file=exclusion_policy_file,
         responses_path=responses_path,
         require_external_provenance=True,
+        expected_stage1_receipt_sha256=expected_stage1_receipt_sha256,
+        expected_stage2_receipt_sha256=expected_stage2_receipt_sha256,
+        external_provenance_path=external_provenance_path,
     )
     reveal_rep = run_reveal_verify_mode(
         sealed_dir=sealed_dir,
@@ -1200,6 +1797,64 @@ def run_finalize_mode(
         prereg_lock_path=prereg_lock_path,
         suite_path=suite_path,
     )
+
+    # C9-B01: Full 420 objective score replay & 240 blind response re-anonymization replay
+    obj_replay_ok = False
+    obj_replay_summary: Dict[str, Any] = {
+        "expected_count": 420,
+        "verified_count": 0,
+        "mismatch_count": 0,
+        "missing_count": 420,
+    }
+    blind_replay_ok = False
+    blind_replay_summary: Dict[str, Any] = {
+        "expected_count": 240,
+        "verified_count": 0,
+        "mismatch_count": 0,
+        "missing_count": 240,
+    }
+    replay_violations: List[str] = []
+    replay_codes: List[str] = []
+
+    try:
+        prereg_obj = json.loads(prereg_lock_path.read_text(encoding="utf-8"))
+        verified_tasks, verified_bundles = _load_verified_suite_and_bundles(
+            sealed_dir=sealed_dir,
+            private_manifest_path=private_manifest_path,
+            suite_path=suite_path,
+        )
+        resp_raw = json.loads(responses_path.read_text(encoding="utf-8"))
+        saved_resps = (
+            _extract_list_payload(resp_raw, "responses")
+            if isinstance(resp_raw, Mapping) and "responses" in resp_raw
+            else _extract_list_payload(resp_raw, "units")
+        )
+        obj_units = _extract_list_payload(json.loads(objective_scores_path.read_text(encoding="utf-8")), "units")
+        pkt_list = _extract_list_payload(json.loads(packets_path.read_text(encoding="utf-8")), "packets")
+        bkey_list = _extract_list_payload(json.loads(blind_keys_path.read_text(encoding="utf-8")), "blind_keys")
+
+        obj_replay_ok, obj_replay_summary, obj_v, obj_c = _replay_objective_scores(
+            sealed_dir=sealed_dir,
+            prereg_lock=prereg_obj,
+            verified_bundles=verified_bundles,
+            saved_response_records=saved_resps,
+            objective_score_records=obj_units,
+        )
+        replay_violations.extend(obj_v)
+        replay_codes.extend(obj_c)
+
+        blind_replay_ok, blind_replay_summary, blind_v, blind_c = _replay_blind_responses(
+            prereg_lock=prereg_obj,
+            verified_tasks=verified_tasks,
+            saved_response_records=saved_resps,
+            blind_packets=pkt_list,
+            blind_key_maps=bkey_list,
+        )
+        replay_violations.extend(blind_v)
+        replay_codes.extend(blind_c)
+    except (OSError, ValueError) as exc:
+        replay_violations.append(f"Replay verification setup error: {exc}")
+        replay_codes.extend(["OBJECTIVE_SCORE_REPLAY_MISMATCH", "BLIND_RESPONSE_REPLAY_MISMATCH"])
 
     after_hashes = _hash_existing_files(all_inputs)
     all_inputs_unchanged = bool(before_hashes) and (before_hashes == after_hashes)
@@ -1217,12 +1872,20 @@ def run_finalize_mode(
         "repository_identity_verified": bool(prov.get("repository_identity_verified")),
         "input_files_unchanged": all_inputs_unchanged and bool(prov.get("input_files_unchanged")),
         "reveal_verified": bool(reveal_rep.get("reveal_verified")),
+        "objective_score_replay_verified": obj_replay_ok,
+        "blind_response_replay_verified": blind_replay_ok,
     }
 
     combined_codes = sorted(
-        set(audit_rep.get("error_codes") or []) | set(reveal_rep.get("error_codes") or [])
+        set(audit_rep.get("error_codes") or [])
+        | set(reveal_rep.get("error_codes") or [])
+        | set(replay_codes)
     )
-    combined_violations = list(audit_rep.get("violations") or []) + list(reveal_rep.get("violations") or [])
+    combined_violations = (
+        list(audit_rep.get("violations") or [])
+        + list(reveal_rep.get("violations") or [])
+        + replay_violations
+    )
     formal_release_allowed = all(release_gate_checks.values()) and len(combined_codes) == 0
 
     return {
@@ -1230,7 +1893,11 @@ def run_finalize_mode(
         "passed": formal_release_allowed,
         "formal_release_allowed": formal_release_allowed,
         "profile_id": "PLAN_A_PILOT_V1",
+        "local_receipt_consistent": bool(audit_rep.get("local_receipt_consistent")),
+        "external_receipt_pinned": bool(audit_rep.get("external_receipt_pinned")),
         "release_gate_checks": release_gate_checks,
+        "objective_score_replay": obj_replay_summary,
+        "blind_response_replay": blind_replay_summary,
         "all_attempts_preserved": all_inputs_unchanged and bool(audit_rep.get("all_attempts_preserved")),
         "input_files_verified_unchanged": all_inputs_unchanged,
         "error_codes": combined_codes,
@@ -1271,6 +1938,18 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--claude-audit-json", help="[audit-run / finalize] Claude spot-check audit logs JSON.")
     parser.add_argument("--registration-receipt-json", help="[audit-run / finalize] External Stage 1 registration receipt JSON.")
     parser.add_argument("--pre-unblind-receipt-json", help="[audit-run / finalize] External Stage 2 pre-unblind receipt JSON.")
+    parser.add_argument(
+        "--expected-stage1-receipt-sha256",
+        help="[audit-run / finalize] Externally pinned SHA-256 of the Stage 1 registration receipt file.",
+    )
+    parser.add_argument(
+        "--expected-stage2-receipt-sha256",
+        help="[audit-run / finalize] Externally pinned SHA-256 of the Stage 2 pre-unblind receipt file.",
+    )
+    parser.add_argument(
+        "--external-provenance-json",
+        help="[audit-run / finalize] Optional externally fixed provenance JSON containing expected Stage 1/2 receipt SHA-256 pins.",
+    )
     parser.add_argument("--analysis-plan-file", help="[audit-run / finalize] Real analysis plan policy file.")
     parser.add_argument("--sampling-protocol-file", help="[audit-run / finalize] Real sampling protocol policy file.")
     parser.add_argument("--exclusion-policy-file", help="[audit-run / finalize] Real exclusion policy file.")
@@ -1359,6 +2038,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ("sampling_protocol_file", Path(args.sampling_protocol_file) if args.sampling_protocol_file else None),
             ("exclusion_policy_file", Path(args.exclusion_policy_file) if args.exclusion_policy_file else None),
             ("responses_json", Path(args.responses_json) if args.responses_json else None),
+            ("external_provenance_json", Path(args.external_provenance_json) if args.external_provenance_json else None),
         ]
         pf_v, pf_c = _preflight_check_paths(
             input_paths=in_pairs,
@@ -1395,6 +2075,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             sampling_protocol_file=Path(args.sampling_protocol_file) if args.sampling_protocol_file else None,
             exclusion_policy_file=Path(args.exclusion_policy_file) if args.exclusion_policy_file else None,
             responses_path=Path(args.responses_json) if args.responses_json else None,
+            expected_stage1_receipt_sha256=args.expected_stage1_receipt_sha256,
+            expected_stage2_receipt_sha256=args.expected_stage2_receipt_sha256,
+            external_provenance_path=Path(args.external_provenance_json) if args.external_provenance_json else None,
         )
     elif args.mode == "reveal-verify":
         if not args.public_manifest or not args.private_manifest or not args.prereg_lock:
@@ -1478,6 +2161,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ("guesses_json", Path(args.guesses_json)),
             ("blind_keys_json", Path(args.blind_keys_json)),
             ("claude_audit_json", Path(args.claude_audit_json) if args.claude_audit_json else None),
+            ("external_provenance_json", Path(args.external_provenance_json) if args.external_provenance_json else None),
         ]
         pf_v, pf_c = _preflight_check_paths(
             input_paths=in_pairs,
@@ -1517,6 +2201,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             repo_root=Path(args.repo_root) if args.repo_root else None,
             drift_threshold=args.drift_threshold,
             suite_path=Path(args.suite_json) if args.suite_json else None,
+            expected_stage1_receipt_sha256=args.expected_stage1_receipt_sha256,
+            expected_stage2_receipt_sha256=args.expected_stage2_receipt_sha256,
+            external_provenance_path=Path(args.external_provenance_json) if args.external_provenance_json else None,
         )
 
     if report_out_path is not None:

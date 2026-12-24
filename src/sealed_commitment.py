@@ -30,6 +30,7 @@ DOMAIN_SEPARATOR = b"six-role-tot-bench:sealed-commitment:v1\x00"
 NONCE_BYTES = 32
 PRIVATE_INDEX_ARTIFACT_ID = "PRIVATE_INDEX"
 TASK_SUITE_ARTIFACT_ID = "TASK_SUITE"
+DEPENDENCIES_ARTIFACT_ID = "DEPENDENCIES"
 
 
 class SealedCommitmentError(ValueError):
@@ -77,6 +78,23 @@ def _canonical_private_suite_bytes(private_suite: Mapping[str, Any]) -> bytes:
     return json.dumps(private_suite, ensure_ascii=False, sort_keys=True).encode("utf-8")
 
 
+def _canonical_dependencies_bytes(dependencies: Sequence[Mapping[str, Any]]) -> bytes:
+    ordered = sorted(
+        [
+            {
+                "dependency_id": str(d.get("dependency_id", "")),
+                "kind": str(d.get("kind", "")),
+                "relative_path": str(d.get("relative_path", "")),
+                "raw_sha256": str(d.get("raw_sha256", "")),
+                "task_id": d.get("task_id"),
+            }
+            for d in dependencies
+        ],
+        key=lambda item: (item["dependency_id"], item["relative_path"]),
+    )
+    return json.dumps(ordered, ensure_ascii=False, sort_keys=True).encode("utf-8")
+
+
 def compute_commitment(
     artifact_id: str,
     nonce_bytes: bytes,
@@ -106,6 +124,7 @@ def create_sealed_manifests(
     deterministic_nonces: Optional[Mapping[str, bytes]] = None,
     suite_payload: Optional[Mapping[str, Any]] = None,
     suite_relative_path: Optional[str] = None,
+    dependency_specs: Optional[Sequence[Mapping[str, Any]]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """Create paired public (opaque) and private (isolated) sealed commitment manifests.
 
@@ -223,6 +242,63 @@ def create_sealed_manifests(
         pub_core["schema_version"] = "3.0.0"
         pub_core["task_suite_commitment"] = task_suite_commitment
 
+    # C9-B02: Seal external dependency manifest (file-based graders, candidate pool, external data/hidden tests)
+    dependencies_entries: List[Dict[str, Any]] = []
+    dependencies_commitment: Optional[str] = None
+    dependencies_nonce_hex: Optional[str] = None
+    if dependency_specs is not None:
+        seen_dep_keys: set[tuple[str, str]] = set()
+        for d_idx, d_spec in enumerate(dependency_specs, start=1):
+            dep_id = str(d_spec.get("dependency_id") or f"D{d_idx:04d}").strip()
+            dep_kind = str(d_spec.get("kind") or "external_dependency").strip()
+            dep_rel = str(d_spec.get("relative_path") or "").strip()
+            if not dep_rel:
+                raise SealedCommitmentError(f"Dependency index {d_idx} missing relative_path.")
+            dep_full = (root / dep_rel).resolve()
+            if not _is_within_root(dep_full, root):
+                raise SealedCommitmentError(f"Dependency path escapes sealed root directory: {dep_rel}")
+            if not dep_full.is_file():
+                raise SealedCommitmentError(f"Dependency file not found: {dep_rel}")
+            dep_posix = Path(dep_rel).as_posix()
+            dep_key = (dep_kind, dep_posix)
+            if dep_key in seen_dep_keys:
+                continue
+            seen_dep_keys.add(dep_key)
+            dep_bytes = dep_full.read_bytes()
+            dep_sha = hashlib.sha256(dep_bytes).hexdigest()
+            exp_dep_sha = d_spec.get("expected_sha256")
+            if exp_dep_sha is not None and dep_sha != str(exp_dep_sha):
+                raise SealedCommitmentError(
+                    f"Dependency '{dep_posix}' SHA-256 mismatch at seal time ({dep_sha} != {exp_dep_sha})."
+                )
+            if deterministic_nonces is not None and dep_id in deterministic_nonces:
+                dep_nonce = deterministic_nonces[dep_id]
+            else:
+                dep_nonce = secrets.token_bytes(NONCE_BYTES)
+            dep_commit = compute_commitment(artifact_id=dep_id, nonce_bytes=dep_nonce, raw_bytes=dep_bytes)
+            dep_entry: Dict[str, Any] = {
+                "dependency_id": dep_id,
+                "kind": dep_kind,
+                "relative_path": dep_posix,
+                "raw_sha256": dep_sha,
+                "nonce_hex": dep_nonce.hex(),
+                "commitment_sha256": dep_commit,
+                "task_id": d_spec.get("task_id"),
+            }
+            dependencies_entries.append(dep_entry)
+
+        if deterministic_nonces is not None and DEPENDENCIES_ARTIFACT_ID in deterministic_nonces:
+            deps_nonce = deterministic_nonces[DEPENDENCIES_ARTIFACT_ID]
+        else:
+            deps_nonce = secrets.token_bytes(NONCE_BYTES)
+        dependencies_commitment = compute_commitment(
+            artifact_id=DEPENDENCIES_ARTIFACT_ID,
+            nonce_bytes=deps_nonce,
+            raw_bytes=_canonical_dependencies_bytes(dependencies_entries),
+        )
+        dependencies_nonce_hex = deps_nonce.hex()
+        pub_core["dependencies_commitment"] = dependencies_commitment
+
     pub_sha = hashlib.sha256(
         json.dumps(pub_core, ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()
@@ -245,6 +321,10 @@ def create_sealed_manifests(
         private_manifest["private_suite"] = private_suite
         if suite_relative_path is not None:
             private_manifest["suite_relative_path"] = Path(suite_relative_path).as_posix()
+    if dependencies_commitment is not None and dependencies_nonce_hex is not None:
+        private_manifest["dependencies_commitment"] = dependencies_commitment
+        private_manifest["dependencies_nonce_hex"] = dependencies_nonce_hex
+        private_manifest["dependencies"] = dependencies_entries
     return public_manifest, private_manifest
 
 
@@ -275,6 +355,8 @@ def verify_reveal(
         pub_core["private_index_commitment"] = public_manifest.get("private_index_commitment")
     if "task_suite_commitment" in public_manifest:
         pub_core["task_suite_commitment"] = public_manifest.get("task_suite_commitment")
+    if "dependencies_commitment" in public_manifest:
+        pub_core["dependencies_commitment"] = public_manifest.get("dependencies_commitment")
     recomputed_pub_sha = hashlib.sha256(
         json.dumps(pub_core, ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()
@@ -478,6 +560,80 @@ def verify_reveal(
             pass
         verified_count += 1
 
+    # C9-B02: Verify sealed external dependencies (file-based graders, candidate pool, external data)
+    dependencies_verified_count = 0
+    dependencies_expected_count = 0
+    has_deps_commit = (
+        "dependencies_commitment" in public_manifest
+        or "dependencies" in private_manifest
+    )
+    sealed_dep_sha_by_path: Dict[str, str] = {}
+    if has_deps_commit:
+        pub_deps_commit = public_manifest.get("dependencies_commitment")
+        priv_deps_commit = private_manifest.get("dependencies_commitment")
+        priv_deps = private_manifest.get("dependencies")
+        priv_deps_nonce_hex = private_manifest.get("dependencies_nonce_hex")
+        if not pub_deps_commit or not priv_deps_commit or pub_deps_commit != priv_deps_commit:
+            violations.append("dependencies_commitment missing or mismatched between public and private manifests.")
+            error_codes.append("SEALED_DEPENDENCY_MISMATCH")
+        elif not isinstance(priv_deps, list) or not isinstance(priv_deps_nonce_hex, str):
+            violations.append("private_manifest missing dependencies list or dependencies_nonce_hex.")
+            error_codes.append("SEALED_DEPENDENCY_MISMATCH")
+        else:
+            try:
+                deps_nonce_bytes = bytes.fromhex(priv_deps_nonce_hex)
+            except ValueError:
+                deps_nonce_bytes = b""
+            if len(deps_nonce_bytes) != NONCE_BYTES:
+                violations.append(f"dependencies_nonce_hex length invalid (expected {NONCE_BYTES} bytes).")
+                error_codes.append("SEALED_DEPENDENCY_MISMATCH")
+            else:
+                recomputed_deps_commit = compute_commitment(
+                    artifact_id=DEPENDENCIES_ARTIFACT_ID,
+                    nonce_bytes=deps_nonce_bytes,
+                    raw_bytes=_canonical_dependencies_bytes(priv_deps),
+                )
+                if recomputed_deps_commit != pub_deps_commit:
+                    violations.append("dependencies_commitment verification failed (dependencies manifest tampered).")
+                    error_codes.append("SEALED_DEPENDENCY_MISMATCH")
+            dependencies_expected_count = len(priv_deps)
+            for dep in priv_deps:
+                if not isinstance(dep, Mapping):
+                    violations.append("Invalid dependency entry in private_manifest.dependencies.")
+                    error_codes.append("SEALED_DEPENDENCY_MISMATCH")
+                    continue
+                dep_id = str(dep.get("dependency_id", "unknown_dep"))
+                dep_rel = str(dep.get("relative_path", ""))
+                dep_full = (root / dep_rel).resolve()
+                if not _is_within_root(dep_full, root):
+                    violations.append(f"{dep_id}: sealed dependency path escapes sealed root ({dep_rel}).")
+                    error_codes.append("SEALED_PATH_ESCAPE")
+                    continue
+                if not dep_full.is_file():
+                    violations.append(f"{dep_id}: sealed dependency file missing ({dep_rel}).")
+                    error_codes.append("SEALED_DEPENDENCY_MISSING")
+                    continue
+                dep_raw = dep_full.read_bytes()
+                dep_actual_sha = hashlib.sha256(dep_raw).hexdigest()
+                if dep_actual_sha != dep.get("raw_sha256"):
+                    violations.append(f"{dep_id}: sealed dependency SHA-256 mismatch ({dep_rel} modified after sealing).")
+                    error_codes.append("SEALED_DEPENDENCY_MISMATCH")
+                    continue
+                try:
+                    d_nonce = bytes.fromhex(str(dep.get("nonce_hex", "")))
+                except ValueError:
+                    d_nonce = b""
+                if len(d_nonce) != NONCE_BYTES:
+                    violations.append(f"{dep_id}: invalid dependency nonce_hex.")
+                    error_codes.append("SEALED_DEPENDENCY_MISMATCH")
+                    continue
+                if compute_commitment(dep_id, d_nonce, dep_raw) != dep.get("commitment_sha256"):
+                    violations.append(f"{dep_id}: dependency commitment_sha256 mismatch.")
+                    error_codes.append("SEALED_DEPENDENCY_MISMATCH")
+                    continue
+                sealed_dep_sha_by_path[Path(dep_rel).as_posix()] = dep_actual_sha
+                dependencies_verified_count += 1
+
     # C7-B03: Enforce task_id set consistency across suite, artifacts, and private_index
     if suite_task_ids is not None:
         if artifact_task_ids != suite_task_ids or private_index_task_ids != suite_task_ids:
@@ -486,14 +642,21 @@ def verify_reveal(
             )
             error_codes.append("REVEAL_TASK_SET_MISMATCH")
 
-    passed = len(violations) == 0 and verified_count == len(pub_map)
+    passed = (
+        len(violations) == 0
+        and verified_count == len(pub_map)
+        and dependencies_verified_count == dependencies_expected_count
+    )
     report = {
         "passed": passed,
         "scheme": SCHEME_ID,
         "expected_count": len(pub_map),
         "verified_count": verified_count,
+        "dependencies_expected_count": dependencies_expected_count,
+        "dependencies_verified_count": dependencies_verified_count,
         "public_manifest_sha256": public_manifest.get("public_manifest_sha256"),
         "task_suite_commitment": public_manifest.get("task_suite_commitment"),
+        "dependencies_commitment": public_manifest.get("dependencies_commitment"),
         "revealed_task_ids": sorted(suite_task_ids) if suite_task_ids is not None else sorted(private_index_task_ids),
         "violations": violations,
         "error_codes": sorted(set(error_codes)),

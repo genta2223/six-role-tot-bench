@@ -20,16 +20,16 @@
       "bytes": 9754
     },
     "colab/colab_verify_pilot.py": {
-      "sha256": "547a025c40c5315a30d0ca9358e6baf42c0288824801a3010969a79be3e9ecda",
-      "bytes": 72762
+      "sha256": "508ee2027df9a0b97a7ef8c58494e4b98596c9c996a343a4bcff283dc044db53",
+      "bytes": 105317
     },
     "docs/EVALUATION_RUBRIC.md": {
       "sha256": "ae63915d460bd5515ea62bc11a465bcf7c926ac875f7b6876dbb0461744960ad",
       "bytes": 12142
     },
     "docs/MASTER_SPECIFICATION.md": {
-      "sha256": "a0d7a1f04dabc7295c91db0d8c91262d60c7f73ae8ba7ba107a241633c6197ba",
-      "bytes": 11021
+      "sha256": "f70a1d87e77b3a46753da46ccec9405841ce0d2b97cf3c736cfae3f6e6f16ff5",
+      "bytes": 13354
     },
     "docs/PROMPT_DESIGN_NOTES.md": {
       "sha256": "fd90b65bdbf1459cc619fc5ce5b8064f7d165d66521799a8fb5a1f313520d18c",
@@ -80,8 +80,8 @@
       "bytes": 2833
     },
     "schemas/task_bundle_schema.json": {
-      "sha256": "e47a9b277397a7382e4b95345eb05aa5279dee9337ab72a1853d6b0b94cb88e6",
-      "bytes": 4433
+      "sha256": "4775f3d6a1103fa3e43baeaecb27de163c6bfea169db2025a841eb98f14225ce",
+      "bytes": 4592
     },
     "src/__init__.py": {
       "sha256": "2e26068eb91b6d28d4f57f43ff614af2343c820cd07ddbc0903a830a12482fab",
@@ -100,24 +100,24 @@
       "bytes": 7744
     },
     "src/scoring_aggregator.py": {
-      "sha256": "cdb31aca5d79e5c7e1d33971fc22c01d5945531c5d647318e4aa5c4084921b49",
-      "bytes": 159944
+      "sha256": "3db55226ad118ce09a5c70890158bb18154c5d128f05301f9e602fa0e7e9c0a2",
+      "bytes": 161374
     },
     "src/sealed_commitment.py": {
-      "sha256": "3bbdebe93615c5bbeaec60c5495b528e95b86524731806d53a7f7a46e0c20b4c",
-      "bytes": 26158
+      "sha256": "40154a6da5a0037eeeec893429ce822769ab45c4b0d9d276889a48a3051e1bb9",
+      "bytes": 35034
     },
     "src/task_validator.py": {
-      "sha256": "90ed526d89cb91542a98a73b740bc176b2205eab5baec276f78c495955479ee8",
-      "bytes": 41151
+      "sha256": "c7bf47a9b9126e66d65581f008b27529af63382c16bea76270293ee3dc4561bc",
+      "bytes": 49956
     },
     "src/token_budget_checker.py": {
       "sha256": "e0c4d5515a310d4fce3e00acc2c139ba3a97dc3975db2ef2d12c2590f9ed5912",
       "bytes": 35535
     },
     "tests/test_pipeline_integrity.py": {
-      "sha256": "80269d3b7131aa127df331dc29058564cc792662d0e0aa2d5085b3dbe2f77da7",
-      "bytes": 155506
+      "sha256": "31f1484ca22e4636c3770f16fbe011b70bd29f5daa2683226b77034cfab7b886",
+      "bytes": 188532
     }
   }
 }
