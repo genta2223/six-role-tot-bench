@@ -278,9 +278,26 @@ def _fmt_tok(val: Optional[float]) -> str:
     return f"{val:.1f}"
 
 
+def _canonical_group_rank(group_name: str) -> Tuple[int, str]:
+    for idx, canonical in enumerate(GROUP_DISPLAY_ORDER):
+        if group_name == canonical or group_name.startswith(canonical + "_"):
+            return (idx, group_name)
+    return (999, group_name)
+
+
 def _sort_groups(groups: Sequence[str]) -> List[str]:
-    rank = {g: i for i, g in enumerate(GROUP_DISPLAY_ORDER)}
-    return sorted(set(groups), key=lambda g: (rank.get(g, 999), g))
+    return sorted(set(groups), key=_canonical_group_rank)
+
+
+def _resolve_group_alias(target: str, available_groups: Sequence[str]) -> Optional[str]:
+    """Resolve short canonical group IDs (e.g. 'G3') against exact or long-form names (e.g. 'G3_six_role_tot')."""
+    if target in available_groups:
+        return target
+    prefix = target + "_"
+    matches = sorted(g for g in available_groups if g.startswith(prefix))
+    if matches:
+        return matches[0]
+    return None
 
 
 def holm_bonferroni_adjust(p_values: Sequence[Optional[float]]) -> List[Optional[float]]:
@@ -698,11 +715,13 @@ def render_markdown_report(
     # Collect contrast definitions grouped into logical Holm-Bonferroni families
     contrast_families: List[Tuple[str, List[Tuple[str, str, Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]]]]]] = []
     for model in model_order:
-        present = {g for (m, g) in by_mg_valid.keys() if m == model}
+        present = _sort_groups([g for (m, g) in by_mg_valid.keys() if m == model])
         fam_items: List[Tuple[str, str, Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]]]] = []
         for ga, gb, label in DEFAULT_WITHIN_MODEL_PAIRS:
-            if ga in present and gb in present:
-                fam_items.append((f"`{model}`", label, by_mg_valid[(model, ga)], by_mg_valid[(model, gb)]))
+            ra = _resolve_group_alias(ga, present)
+            rb = _resolve_group_alias(gb, present)
+            if ra is not None and rb is not None:
+                fam_items.append((f"`{model}`", label, by_mg_valid[(model, ra)], by_mg_valid[(model, rb)]))
         if fam_items:
             contrast_families.append((f"Within-Model: `{model}`", fam_items))
 
@@ -710,16 +729,25 @@ def render_markdown_report(
         for idx in range(len(model_order) - 1):
             m_base = model_order[idx]
             m_next = model_order[idx + 1]
-            shared = _sort_groups(
-                list(
-                    {g for (m, g) in by_mg_valid.keys() if m == m_base}
-                    & {g for (m, g) in by_mg_valid.keys() if m == m_next}
-                )
-            )
-            fam_items = [
-                (f"`{m_next}` − `{m_base}`", f"`{g}` scaling", by_mg_valid[(m_next, g)], by_mg_valid[(m_base, g)])
-                for g in shared
-            ]
+            base_groups = _sort_groups([g for (m, g) in by_mg_valid.keys() if m == m_base])
+            next_groups = _sort_groups([g for (m, g) in by_mg_valid.keys() if m == m_next])
+            fam_items = []
+            seen_pairs: set[Tuple[str, str]] = set()
+            for canonical in GROUP_DISPLAY_ORDER:
+                rb = _resolve_group_alias(canonical, base_groups)
+                rn = _resolve_group_alias(canonical, next_groups)
+                if rb is not None and rn is not None and (rn, rb) not in seen_pairs:
+                    seen_pairs.add((rn, rb))
+                    g_lbl = rn if rn == rb else canonical
+                    fam_items.append(
+                        (f"`{m_next}` − `{m_base}`", f"`{g_lbl}` scaling", by_mg_valid[(m_next, rn)], by_mg_valid[(m_base, rb)])
+                    )
+            for g in _sort_groups(list(set(base_groups) & set(next_groups))):
+                if (g, g) not in seen_pairs:
+                    seen_pairs.add((g, g))
+                    fam_items.append(
+                        (f"`{m_next}` − `{m_base}`", f"`{g}` scaling", by_mg_valid[(m_next, g)], by_mg_valid[(m_base, g)])
+                    )
             if fam_items:
                 contrast_families.append((f"Cross-Generation: `{m_next}` − `{m_base}`", fam_items))
 
@@ -909,6 +937,13 @@ def render_markdown_report(
     lines.append("| " + " | ".join(header_cols) + " |")
     lines.append("|" + "|".join(["---", "---"] + ["---:"] * (len(header_cols) - 2)) + "|")
 
+    per_model_g3_key: Dict[str, Optional[str]] = {}
+    per_model_g5_key: Dict[str, Optional[str]] = {}
+    for m in model_order:
+        present_m = _sort_groups([g for (mod, g) in by_mg_valid.keys() if mod == m])
+        per_model_g3_key[m] = _resolve_group_alias("G3", present_m)
+        per_model_g5_key[m] = _resolve_group_alias("G5", present_m)
+
     per_model_g3_means: Dict[str, List[float]] = {m: [] for m in model_order}
     per_model_g5_means: Dict[str, List[float]] = {m: [] for m in model_order}
 
@@ -919,14 +954,16 @@ def render_markdown_report(
         g3_by_m: Dict[str, Optional[float]] = {}
         g5_by_m: Dict[str, Optional[float]] = {}
         for m in model_order:
+            k3 = per_model_g3_key[m]
+            k5 = per_model_g5_key[m]
             g3_scores = [
                 float(r["score"])
-                for r in by_mg_valid.get((m, "G3"), [])
+                for r in (by_mg_valid.get((m, k3), []) if k3 is not None else [])
                 if r.get("task_id") == tid and r.get("score") is not None
             ]
             g5_scores = [
                 float(r["score"])
-                for r in by_mg_valid.get((m, "G5"), [])
+                for r in (by_mg_valid.get((m, k5), []) if k5 is not None else [])
                 if r.get("task_id") == tid and r.get("score") is not None
             ]
             m3 = _mean(g3_scores)
