@@ -55,11 +55,13 @@ GROUP_DISPLAY_ORDER: Tuple[str, ...] = (
 DEFAULT_WITHIN_MODEL_PAIRS: Tuple[Tuple[str, str, str], ...] = (
     ("G3", "G2", "Primary (G3 - G2)"),
     ("G3", "G5", "Mechanism (G3 - G5)"),
-    ("G5", "G2", "Checklist (G5 - G2)"),
     ("G3", "G4", "Ablation (G3 - G4)"),
-    ("G6", "G2", "G6 vs G2"),
-    ("G6", "G3", "G6 vs G3"),
+    ("G3", "G0_direct", "ROI (G3 - G0_direct)"),
+    ("G3", "G1", "Baseline (G3 - G1)"),
+    ("G5", "G2", "Checklist (G5 - G2)"),
+    ("G3", "G6", "G3 vs G6"),
     ("G6", "G5", "G6 vs G5"),
+    ("G6", "G2", "G6 vs G2"),
 )
 
 TRAP_SENSITIVITY_GRID: Tuple[Tuple[str, float], ...] = (
@@ -147,7 +149,9 @@ def _extract_record(
     if out_tok is None:
         out_tok = _parse_optional_int(raw.get("completion_tokens"))
 
-    is_clean = _parse_optional_bool(raw.get("is_clean_control"))
+    is_clean = _parse_optional_bool(raw.get("is_clean"))
+    if is_clean is None:
+        is_clean = _parse_optional_bool(raw.get("is_clean_control"))
     if is_clean is None and raw.get("task_type") is not None:
         tt = str(raw.get("task_type")).strip().lower()
         if tt == "clean":
