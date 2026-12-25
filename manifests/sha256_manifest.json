@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 29,
+  "file_count": 38,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -30,6 +30,10 @@
     "docs/MASTER_SPECIFICATION.md": {
       "sha256": "ce35c84f68b40a39c806f96202cd66fa76c60166d71a92ead6a117f56fedbbef",
       "bytes": 15214
+    },
+    "docs/PREREGISTRATION_CYCLE2B.md": {
+      "sha256": "4175145dbff00339c8eb636e3c1d5204e17d66c86c533a7e1720943609a53577",
+      "bytes": 12828
     },
     "docs/PROMPT_DESIGN_NOTES.md": {
       "sha256": "fd90b65bdbf1459cc619fc5ce5b8064f7d165d66521799a8fb5a1f313520d18c",
@@ -67,6 +71,10 @@
       "sha256": "1f05b7561678c78f0475341e4ad8644b08465fcfe6feb63e352831cb715e2598",
       "bytes": 4245
     },
+    "prompts/g6_diverge_then_falsify.md": {
+      "sha256": "ab9510cb16b941176ed55b60063cb8d1073ac06adab1c537a5c0e5c34904f68b",
+      "bytes": 2496
+    },
     "prompts/templates/g3_g5_shared_template.md": {
       "sha256": "bc85788a51c79d74dbc3ac53673985515869a64f7ffd6ff3caf1bd5423081cc5",
       "bytes": 3641
@@ -82,6 +90,22 @@
     "schemas/task_bundle_schema.json": {
       "sha256": "5e7a0ff69d9dfcd9318738c6769d5aef314e21710ccace99f4351da5c4a9aa94",
       "bytes": 4453
+    },
+    "scripts/analyze_generations.py": {
+      "sha256": "ce42b7cc2d953191ffe6aa85adab8fa45d93637cd0457c3bea5f4524d7d7c24f",
+      "bytes": 45421
+    },
+    "scripts/dp_exact_test.py": {
+      "sha256": "481c008527173e9550fb5b47ff5ac174e7507604d08cd5fdc8f58f3412c7a936",
+      "bytes": 14483
+    },
+    "scripts/generate_cycle2b_manifest.py": {
+      "sha256": "9761cd35a6a747b5e0c3fdb1ab727bf26f3e51e90769429fdc13be3007a049da",
+      "bytes": 11438
+    },
+    "scripts/grade_common_v2.py": {
+      "sha256": "d74df62b1731e7984a5c4221446e458913fcaa153d8e1027ff62bd533fd58620",
+      "bytes": 8425
     },
     "src/__init__.py": {
       "sha256": "2e26068eb91b6d28d4f57f43ff614af2343c820cd07ddbc0903a830a12482fab",
@@ -114,6 +138,18 @@
     "src/token_budget_checker.py": {
       "sha256": "e0c4d5515a310d4fce3e00acc2c139ba3a97dc3975db2ef2d12c2590f9ed5912",
       "bytes": 35535
+    },
+    "tests/test_cycle2b_manifest.py": {
+      "sha256": "1b1fa03fa11f444a65651f0fb9a8b124cf2cc7b78e518279f15053b1096be727",
+      "bytes": 7540
+    },
+    "tests/test_dp_exact_test.py": {
+      "sha256": "d45588f205509606af4556c6820af0723f9a0dd45b54d92e58d47a7bb04ea701",
+      "bytes": 9508
+    },
+    "tests/test_grade_common_v2.py": {
+      "sha256": "28ed73bdc366c27f6380bf8c6af357d1626133b2578d20140c93cdf40aa4c21a",
+      "bytes": 5447
     },
     "tests/test_pipeline_integrity.py": {
       "sha256": "b60d90b01f25b6e020129949b246dff2a6cf139467d84932cf85102ddc52be00",
