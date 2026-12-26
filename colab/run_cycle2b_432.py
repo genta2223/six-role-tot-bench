@@ -4,15 +4,17 @@
 Modes:
 - verify-seal : Verify preregistration lock trust anchor, sealed suite master SHA-256 hashes,
                 complete file set (no extra files/symlinks), and all 144 sealed files in memory.
-- run         : Verify seal & schedule, execute remaining slots (generation ONLY, zero grading/score_int),
-                enforce cumulative 3-attempt limit across restarts via persistent attempt log, and
-                write cycle2b_generation_lock.json once all 432 responses are complete and validated.
-- score       : Verify seal, schedule, and Generation Lock; grade all 432 raw responses inside an
-                isolated subprocess (python -B -I, API credentials stripped, byte-verified compile/exec);
-                write cycle2b_scores_432.jsonl and cycle2b_scoring_lock.json.
-- analyze     : Verify seal, schedule, Generation Lock, and Scoring Lock; validate all 432 records 1-to-1;
-                independently re-grade in isolated subprocess; run exact 1D-DP primary test,
-                3-comparison Holm-Bonferroni secondary family (Trap, Clean, Trap x Clean interaction),
+- run         : Verify seal & schedule, enforce immutable existing locks, validate attempt history &
+                resume freeze rules, execute remaining slots (generation ONLY, zero grading/score_int)
+                with pre-call STARTED fsync and cumulative 3-attempt cap, and exclusively write
+                cycle2b_generation_lock.json once all 432 responses are complete and validated.
+- score       : Verify seal, schedule, Generation Lock, and attempt history; enforce immutable existing
+                Scoring Lock; grade all 432 raw responses inside an isolated subprocess
+                (python -B -I, API credentials stripped, byte-verified compile/exec); exclusively write
+                cycle2b_scores_432.jsonl and cycle2b_scoring_lock.json.
+- analyze     : Verify seal, schedule, Generation Lock, Scoring Lock, and attempt history; validate all
+                432 records 1-to-1; independently re-grade in isolated subprocess; run exact 1D-DP
+                primary test, 3-comparison Holm-Bonferroni secondary family (Trap, Clean, Trap x Clean),
                 Historical Mixture (2/3 Trap, 1/3 Clean), Satterthwaite & Stratified Bootstrap CIs,
                 and LOO robustness suites.
 - dry-run     : Isolated end-to-end verification under <output_dir>/dry_run (zero API calls, never touches production).
@@ -20,7 +22,7 @@ Modes:
 Scientific Guards:
 - AST assert == 0
 - Zero missing-value imputation; thinking_tokens=None preserved as null; raw SDK token counts never clipped
-- Strict two-stage lock separation (Generation Lock -> Scoring Lock -> Confirmatory Analysis)
+- Strict two-stage immutable locks (O_EXCL creation; zero silent overwrite or repair)
 - Physical & logical isolation between dry_run and production outputs
 - Single-read byte-verified sealed suite & isolated credential-stripped scoring subprocess
 """
@@ -99,6 +101,14 @@ EXPECTED_BOOTSTRAP_ITERATIONS = 100000
 EXPECTED_BOOTSTRAP_SEED = 20261225
 DRY_RUN_BOOTSTRAP_ITERATIONS = 500
 MAX_RETRIES = 3
+
+VALID_ATTEMPT_STATUSES: Set[str] = {
+    "STARTED",
+    "SUCCESS",
+    "FAILED_RETRYABLE",
+    "FAILED_TERMINAL",
+    "UNKNOWN_INTERRUPTED",
+}
 
 EXPECTED_AUTHOR_SOURCE_MAP: Dict[str, str] = {
     "source_a": "Source A",
@@ -208,7 +218,7 @@ if __name__ == "__main__":
 
 
 class SealVerificationError(RuntimeError):
-    """Raised when preregistration lock, sealed suite, schedule, or two-stage lock verification fails (INVALID)."""
+    """Raised when preregistration lock, sealed suite, schedule, attempt history, or two-stage lock verification fails (INVALID)."""
 
 
 class ExecutionAbortError(RuntimeError):
@@ -216,7 +226,7 @@ class ExecutionAbortError(RuntimeError):
 
 
 class IncompleteDataError(ExecutionAbortError):
-    """Raised when confirmatory data is incomplete (INCOMPLETE_CONFIRMATORY_DATA)."""
+    """Raised when confirmatory data is incomplete or frozen (INCOMPLETE_CONFIRMATORY_DATA)."""
 
 
 class EmptyAPIResponseError(RuntimeError):
@@ -268,6 +278,34 @@ def _atomic_write_json(target: Path, obj: Any) -> str:
     return _sha256_bytes(data)
 
 
+def _write_exclusive_json(target: Path, obj: Any) -> str:
+    """Create a lock file exclusively (O_CREAT | O_EXCL | O_WRONLY) so overwriting an existing lock is physically impossible (E-R1)."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    data = (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    try:
+        fd = os.open(str(target), flags, 0o600)
+    except FileExistsError as exc:
+        raise SealVerificationError(
+            f"LOCK_IMMUTABLE_OVERWRITE_FORBIDDEN: lock file already exists at {target}"
+        ) from exc
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except Exception:
+        if target.exists():
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        raise
+    return _sha256_bytes(data)
+
+
 def _is_hex64(val: Any) -> bool:
     return isinstance(val, str) and bool(_HEX64_RE.match(val.lower()))
 
@@ -308,12 +346,13 @@ def resolve_work_dir(output_dir: Path, execution_mode: str) -> Path:
                     )
         return work_dir
 
-    work_dir = base / "dry_run"
-    return work_dir
+    return base / "dry_run"
 
 
 def _write_dry_run_marker(work_dir: Path, run_id: str) -> None:
     marker_path = work_dir / DRY_RUN_MARKER_FILENAME
+    if marker_path.is_file():
+        return
     payload = {
         "execution_mode": "dry_run",
         "run_id": run_id,
@@ -343,7 +382,6 @@ def load_lock_file(
     if not isinstance(lock, dict):
         raise SealVerificationError("PREREGISTRATION_LOCK_INVALID: root must be a JSON object.")
 
-    # Strict DESIGN_V1 field & type validation
     if lock.get("experiment_id") != EXPECTED_EXPERIMENT_ID:
         raise SealVerificationError(
             f"PREREGISTRATION_LOCK_INVALID: experiment_id={lock.get('experiment_id')!r} != {EXPECTED_EXPERIMENT_ID!r}"
@@ -418,7 +456,6 @@ def load_lock_file(
         if not _is_hex64(ref.get(key)):
             raise SealVerificationError(f"PREREGISTRATION_LOCK_INVALID: sealed_suite_reference.{key}={ref.get(key)!r}")
 
-    # Production repo trust anchor enforcement (B-05)
     if execution_mode == "production":
         manifest_path = trusted_manifest_path if trusted_manifest_path is not None else (repo_root / TRUSTED_MANIFEST_REL_PATH)
         if not manifest_path.is_file():
@@ -524,7 +561,6 @@ def verify_sealed_suite(
     if not sums_path.is_file():
         raise SealVerificationError(f"Missing sealed SHA256SUMS: {sums_path}")
 
-    # B-06: Read master files ONCE as raw bytes, verify SHA-256, then parse ONLY from those verified bytes.
     manifest_bytes = manifest_path.read_bytes()
     actual_manifest_sha = _sha256_bytes(manifest_bytes)
     expected_manifest_sha = ref["manifest_master_sha256"].lower()
@@ -558,7 +594,6 @@ def verify_sealed_suite(
             "Bidirectional mismatch between suite_v2_sealed_manifest.json and suite_v2_SHA256SUMS.txt."
         )
 
-    # B-06: Full directory walk (no symlinks anywhere, no unregistered extra files)
     actual_rel_files: Set[str] = set()
     for dirpath, dirnames, filenames in os.walk(suite_root, followlinks=False):
         dp = Path(dirpath)
@@ -587,7 +622,6 @@ def verify_sealed_suite(
             f"SEALED_FILE_MISSING: {len(missing_files)} missing file(s) in suite_dir: {missing_files[:5]}"
         )
 
-    # B-06: Read each of the 144 files ONCE into memory and verify SHA-256
     verified_files: Dict[str, str] = {}
     verified_bytes: Dict[str, bytes] = {}
     for rel_path, expected_sha in sorted(sums_entries.items()):
@@ -731,7 +765,6 @@ def ensure_schedule(
     if expected_manifest["manifest_sha256"] != expected_manifest_sha:
         raise SealVerificationError("INTERNAL_SCHEDULE_HASH_MISMATCH")
 
-    # B-05: Verify against lock's expected schedule hashes
     lock_exp_msha = str(lock["expected_schedule_manifest_sha256"]).lower()
     lock_exp_bsha = str(lock["expected_schedule_body_canon_sha256"]).lower()
     if expected_manifest_sha != lock_exp_msha:
@@ -839,7 +872,10 @@ def _load_jsonl_by_slot(path: Path) -> Dict[int, Dict[str, Any]]:
         line = raw_line.strip()
         if not line:
             continue
-        rec = json.loads(line)
+        try:
+            rec = json.loads(line)
+        except Exception as exc:
+            raise SealVerificationError(f"INVALID_JSONL_LINE: {path.name} line {line_no}: {exc}") from exc
         s_idx = rec.get("slot_idx")
         if type(s_idx) is not int:
             raise SealVerificationError(f"INVALID_RECORD_SLOT_IDX: {path.name} line {line_no}: {s_idx!r}")
@@ -871,6 +907,7 @@ def validate_slot_records(
         raise SealVerificationError(f"SCHEDULE_SLOT_COUNT_INVALID: {len(expected_slots)}")
 
     expected_schedule_msha = str(schedule["manifest_sha256"])
+    expected_run_id = str(schedule["run_id"])
     expected_model = str(lock["target_model"])
     expected_max_tok = int(lock["max_output_tokens"])
     expected_temp = float(lock["temperature"])
@@ -931,6 +968,10 @@ def validate_slot_records(
             raise SealVerificationError(
                 f"RECORD_MISMATCH(slot={s_idx}, field=execution_mode): got={rec.get('execution_mode')!r}, exp={execution_mode!r}"
             )
+        if rec.get("run_id") != expected_run_id:
+            raise SealVerificationError(
+                f"RECORD_MISMATCH(slot={s_idx}, field=run_id): got={rec.get('run_id')!r}, exp={expected_run_id!r}"
+            )
         if rec.get("schedule_manifest_sha256") != expected_schedule_msha:
             raise SealVerificationError(
                 f"RECORD_MISMATCH(slot={s_idx}, field=schedule_manifest_sha256): got={rec.get('schedule_manifest_sha256')!r}, exp={expected_schedule_msha!r}"
@@ -947,6 +988,9 @@ def validate_slot_records(
                 )
             if not isinstance(rec.get("raw_text"), str):
                 raise SealVerificationError(f"GENERATION_RECORD_INVALID_RAW_TEXT: slot={s_idx}")
+            expected_raw_sha = _sha256_bytes(rec["raw_text"].encode("utf-8"))
+            if rec.get("raw_text_sha256") != expected_raw_sha:
+                raise SealVerificationError(f"GENERATION_RECORD_RAW_TEXT_HASH_MISMATCH: slot={s_idx}")
         else:
             validate_int_score(rec.get("score_int"))
             if expected_generation_lock_sha256 is not None:
@@ -979,11 +1023,179 @@ def _load_attempt_log(attempt_log_path: Path) -> List[Dict[str, Any]]:
         line = raw_line.strip()
         if not line:
             continue
-        rec = json.loads(line)
-        if type(rec.get("slot_idx")) is not int:
+        try:
+            rec = json.loads(line)
+        except Exception as exc:
+            raise SealVerificationError(f"ATTEMPT_LOG_INVALID_JSON: line {line_no}: {exc}") from exc
+        if not isinstance(rec, dict) or type(rec.get("slot_idx")) is not int:
             raise SealVerificationError(f"ATTEMPT_LOG_INVALID_LINE: line {line_no}")
         entries.append(rec)
     return entries
+
+
+def validate_attempt_history(
+    attempt_entries: Sequence[Mapping[str, Any]],
+    generations_by_slot: Mapping[int, Mapping[str, Any]],
+    *,
+    schedule: Mapping[str, Any],
+    lock_sha256: str,
+    execution_mode: str,
+    require_complete: bool,
+    max_attempts: int = MAX_RETRIES,
+) -> Dict[str, Any]:
+    """Strictly verify attempt log state machine and 1-to-1 correspondence with generations.jsonl (E-R2 / E-R3)."""
+    expected_run_id = str(schedule["run_id"])
+    expected_sched_msha = str(schedule["manifest_sha256"])
+
+    slot_state: Dict[int, str] = {}
+    in_flight_attempt: Dict[int, Optional[int]] = {}
+    next_expected_anum: Dict[int, int] = {}
+    started_counts: Dict[int, int] = {}
+    success_counts: Dict[int, int] = {}
+    success_anum: Dict[int, int] = {}
+    seqs_by_slot: Dict[int, List[int]] = {}
+
+    for expected_seq, entry in enumerate(attempt_entries, start=1):
+        seq = entry.get("attempt_seq")
+        if type(seq) is not int or seq != expected_seq:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_SEQ_MISMATCH: expected attempt_seq={expected_seq}, got={seq!r}"
+            )
+        s_idx = entry.get("slot_idx")
+        if type(s_idx) is not int or s_idx < 1 or s_idx > EXPECTED_SLOTS:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_SLOT_OUT_OF_RANGE: attempt_seq={seq}, slot_idx={s_idx!r}"
+            )
+        anum = entry.get("attempt_num")
+        if type(anum) is not int or anum < 1 or anum > max_attempts:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_ATTEMPT_NUM_INVALID: attempt_seq={seq}, slot={s_idx}, attempt_num={anum!r}"
+            )
+
+        if entry.get("run_id") != expected_run_id:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_RUN_ID_MISMATCH: attempt_seq={seq}, got={entry.get('run_id')!r}, exp={expected_run_id!r}"
+            )
+        if entry.get("execution_mode") != execution_mode:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_MODE_MISMATCH: attempt_seq={seq}, got={entry.get('execution_mode')!r}, exp={execution_mode!r}"
+            )
+        if entry.get("schedule_manifest_sha256") != expected_sched_msha:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_SCHEDULE_HASH_MISMATCH: attempt_seq={seq}"
+            )
+        if entry.get("preregistration_lock_sha256") != lock_sha256:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_LOCK_HASH_MISMATCH: attempt_seq={seq}"
+            )
+
+        st = entry.get("status")
+        if not isinstance(st, str) or st not in VALID_ATTEMPT_STATUSES:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_INVALID_STATUS: attempt_seq={seq}, status={st!r}"
+            )
+
+        cur_state = slot_state.get(s_idx, "NONE")
+        cur_next = next_expected_anum.get(s_idx, 1)
+
+        if st == "STARTED":
+            if cur_state not in ("NONE", "FAILED_RETRYABLE"):
+                raise SealVerificationError(
+                    f"ATTEMPT_HISTORY_ILLEGAL_START_TRANSITION: slot={s_idx}, attempt_seq={seq}, prev_state={cur_state}"
+                )
+            if anum != cur_next:
+                raise SealVerificationError(
+                    f"ATTEMPT_HISTORY_NON_CONSECUTIVE_ATTEMPT_NUM: slot={s_idx}, expected={cur_next}, got={anum}"
+                )
+            slot_state[s_idx] = "STARTED"
+            in_flight_attempt[s_idx] = anum
+            started_counts[s_idx] = started_counts.get(s_idx, 0) + 1
+        else:
+            if cur_state != "STARTED" or in_flight_attempt.get(s_idx) != anum:
+                raise SealVerificationError(
+                    f"ATTEMPT_HISTORY_ORPHAN_OR_DUPLICATE_TERMINAL: slot={s_idx}, attempt_seq={seq}, "
+                    f"status={st}, prev_state={cur_state}, in_flight={in_flight_attempt.get(s_idx)}, anum={anum}"
+                )
+            if st == "FAILED_RETRYABLE":
+                if entry.get("retryable") is False:
+                    raise SealVerificationError(
+                        f"ATTEMPT_HISTORY_RETRYABLE_FLAG_CONTRADICTION: slot={s_idx}, attempt_seq={seq}"
+                    )
+            elif st == "FAILED_TERMINAL":
+                if entry.get("retryable") is True:
+                    raise SealVerificationError(
+                        f"ATTEMPT_HISTORY_TERMINAL_FLAG_CONTRADICTION: slot={s_idx}, attempt_seq={seq}"
+                    )
+            elif st == "SUCCESS":
+                success_counts[s_idx] = success_counts.get(s_idx, 0) + 1
+                if success_counts[s_idx] != 1:
+                    raise SealVerificationError(
+                        f"ATTEMPT_HISTORY_DUPLICATE_SUCCESS: slot={s_idx}, count={success_counts[s_idx]}"
+                    )
+                success_anum[s_idx] = anum
+
+            slot_state[s_idx] = st
+            in_flight_attempt[s_idx] = None
+            next_expected_anum[s_idx] = anum + 1
+
+        seqs_by_slot.setdefault(s_idx, []).append(seq)
+
+    # Cross-check every recorded generation against attempt history
+    for s_idx, gen_rec in sorted(generations_by_slot.items()):
+        if slot_state.get(s_idx) != "SUCCESS" or success_counts.get(s_idx, 0) != 1:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_MISSING_SUCCESS_FOR_GENERATION: slot={s_idx}, state={slot_state.get(s_idx)!r}"
+            )
+        refs = gen_rec.get("attempt_log_refs")
+        expected_seqs = seqs_by_slot.get(s_idx, [])
+        if not isinstance(refs, list) or any(type(x) is not int for x in refs) or refs != expected_seqs:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_REFS_MISMATCH: slot={s_idx}, gen_refs={refs!r}, actual_seqs={expected_seqs!r}"
+            )
+        n_att = gen_rec.get("n_attempts")
+        if type(n_att) is not int or n_att != success_anum[s_idx] or n_att != started_counts.get(s_idx, 0):
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_N_ATTEMPTS_MISMATCH: slot={s_idx}, gen_n_attempts={n_att!r}, "
+                f"success_anum={success_anum[s_idx]}, started_count={started_counts.get(s_idx, 0)}"
+            )
+
+    unresolved_started = sorted(s for s, st in slot_state.items() if st in ("STARTED", "UNKNOWN_INTERRUPTED"))
+    terminal_failed = sorted(s for s, st in slot_state.items() if st == "FAILED_TERMINAL")
+    orphan_success = sorted(s for s, st in slot_state.items() if st == "SUCCESS" and s not in generations_by_slot)
+    exhausted_retryable = sorted(
+        s for s, st in slot_state.items() if st == "FAILED_RETRYABLE" and started_counts.get(s, 0) >= max_attempts
+    )
+    total_success = sum(1 for st in slot_state.values() if st == "SUCCESS")
+
+    if require_complete:
+        if len(attempt_entries) == 0:
+            raise SealVerificationError("ATTEMPT_HISTORY_EMPTY_ON_COMPLETE_CHECK")
+        if total_success != EXPECTED_SLOTS:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_INCOMPLETE_SUCCESS_COUNT: expected={EXPECTED_SLOTS}, actual={total_success}"
+            )
+        if len(generations_by_slot) != EXPECTED_SLOTS:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_GENERATIONS_COUNT_MISMATCH: expected={EXPECTED_SLOTS}, actual={len(generations_by_slot)}"
+            )
+        if unresolved_started or terminal_failed or orphan_success or exhausted_retryable:
+            raise SealVerificationError(
+                f"ATTEMPT_HISTORY_UNRESOLVED_SLOTS_ON_COMPLETE: started={unresolved_started[:5]}, "
+                f"terminal={terminal_failed[:5]}, orphan_success={orphan_success[:5]}, "
+                f"exhausted={exhausted_retryable[:5]}"
+            )
+
+    return {
+        "total_entries": len(attempt_entries),
+        "total_success": total_success,
+        "slot_states": slot_state,
+        "started_counts": started_counts,
+        "seqs_by_slot": seqs_by_slot,
+        "unresolved_started_slots": unresolved_started,
+        "terminal_failed_slots": terminal_failed,
+        "orphan_success_slots": orphan_success,
+        "exhausted_retryable_slots": exhausted_retryable,
+    }
 
 
 def _extract_http_status_and_code(exc: BaseException) -> Tuple[Optional[int], Optional[str]]:
@@ -1029,7 +1241,6 @@ def classify_api_error(exc: BaseException) -> Dict[str, Any]:
             "error_code": error_code or "EMPTY_API_RESPONSE",
         }
 
-    # Hard non-retryable billing / daily quota / spending limit errors (even when HTTP 429)
     non_retryable_quota_tokens = (
         "billing",
         "daily quota",
@@ -1050,7 +1261,6 @@ def classify_api_error(exc: BaseException) -> Dict[str, Any]:
             "error_code": error_code or "BILLING_OR_QUOTA_EXCEEDED",
         }
 
-    # Hard non-retryable client errors
     if http_status in (400, 401, 403, 404):
         return {
             "retryable": False,
@@ -1059,7 +1269,6 @@ def classify_api_error(exc: BaseException) -> Dict[str, Any]:
             "error_code": error_code or f"HTTP_{http_status}",
         }
 
-    # Retryable transient server / rate-limit / network errors
     if http_status in (429, 500, 502, 503, 504):
         return {
             "retryable": True,
@@ -1144,33 +1353,57 @@ def _create_gemini_caller(
     model_id: str,
     max_output_tokens: int,
     temperature: float,
+    *,
+    execution_mode: str = "production",
+    genai_module: Any = None,
+    genai_types_module: Any = None,
 ) -> Tuple[Callable[[], None], Callable[[str], Dict[str, Any]], Dict[str, Any]]:
-    """Build real google-genai ping & call functions with SDK auto-retry disabled when supported."""
+    """Build real google-genai ping & call functions; FAIL-CLOSED in production if SDK auto-retry cannot be disabled (E-R3c)."""
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
         raise ExecutionAbortError("GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable is not set.")
-    try:
-        from google import genai
-        from google.genai import types as genai_types
-    except ImportError as exc:
-        raise ExecutionAbortError("google-genai package is required for --mode run.") from exc
 
-    sdk_version = _get_google_genai_version()
-    sdk_auto_retry_disabled: Any = False
-    http_options = None
-    try:
-        retry_cls = getattr(genai_types, "HttpRetryOptions", None)
-        http_opts_cls = getattr(genai_types, "HttpOptions", None)
-        if retry_cls is not None and http_opts_cls is not None:
-            http_options = http_opts_cls(retry_options=retry_cls(attempts=1))
-            sdk_auto_retry_disabled = True
-    except Exception:
-        http_options = None
-        sdk_auto_retry_disabled = "unsupported_by_sdk"
-
-    if http_options is not None:
-        client = genai.Client(api_key=api_key, http_options=http_options)
+    if genai_module is None or genai_types_module is None:
+        try:
+            from google import genai as imported_genai
+            from google.genai import types as imported_types
+            genai = genai_module if genai_module is not None else imported_genai
+            genai_types = genai_types_module if genai_types_module is not None else imported_types
+        except ImportError as exc:
+            raise ExecutionAbortError("google-genai package is required for --mode run.") from exc
     else:
+        genai = genai_module
+        genai_types = genai_types_module
+
+    sdk_version = str(getattr(genai, "__version__", _get_google_genai_version()))
+    retry_cls = getattr(genai_types, "HttpRetryOptions", None)
+    http_opts_cls = getattr(genai_types, "HttpOptions", None)
+
+    http_options = None
+    sdk_auto_retry_disabled = False
+    retry_disable_err: Optional[str] = None
+    if retry_cls is None or http_opts_cls is None:
+        retry_disable_err = "HttpOptions or HttpRetryOptions unavailable in google.genai.types"
+    else:
+        try:
+            retry_opts = retry_cls(attempts=1)
+            if getattr(retry_opts, "attempts", None) != 1:
+                raise RuntimeError("HttpRetryOptions(attempts=1) did not set attempts=1")
+            http_options = http_opts_cls(retry_options=retry_opts)
+            if getattr(http_options, "retry_options", None) is None:
+                raise RuntimeError("HttpOptions(retry_options=...) did not retain retry_options")
+            client = genai.Client(api_key=api_key, http_options=http_options)
+            sdk_auto_retry_disabled = True
+        except Exception as exc:
+            retry_disable_err = f"{type(exc).__name__}: {exc}"
+            client = None
+
+    if not sdk_auto_retry_disabled:
+        if execution_mode == "production":
+            raise ExecutionAbortError(
+                f"SDK_AUTO_RETRY_DISABLE_UNSUPPORTED_FAIL_CLOSED: cannot enforce single-attempt SDK "
+                f"client in production mode ({retry_disable_err})."
+            )
         client = genai.Client(api_key=api_key)
 
     runtime_meta = {
@@ -1242,6 +1475,8 @@ def _write_generation_lock(
     gen_path = work_dir / GENERATIONS_FILENAME
     sched_path = work_dir / SCHEDULE_FILENAME
     attempt_path = work_dir / ATTEMPT_LOG_FILENAME
+    if not attempt_path.is_file() or attempt_path.stat().st_size == 0:
+        raise SealVerificationError("ATTEMPT_LOG_MISSING_OR_EMPTY_BEFORE_GENERATION_LOCK")
     lock_core = {
         "schema_version": "1.0.0",
         "lock_type": "GENERATION_LOCK",
@@ -1256,13 +1491,13 @@ def _write_generation_lock(
         "schedule_body_canon_sha256": schedule["schedule_body_canon_sha256"],
         "schedule_file_sha256": _sha256_file(sched_path),
         "generations_jsonl_sha256": _sha256_file(gen_path),
-        "attempt_log_jsonl_sha256": _sha256_file(attempt_path) if attempt_path.is_file() else _sha256_bytes(b""),
+        "attempt_log_jsonl_sha256": _sha256_file(attempt_path),
         "sealed_manifest_master_sha256": seal_info["manifest_master_sha256"],
         "sealed_sha256sums_master_sha256": seal_info["sha256sums_master_sha256"],
     }
     gen_lock = dict(lock_core)
     gen_lock["generation_lock_sha256"] = _sha256_bytes(_canonical_json_bytes(lock_core))
-    _atomic_write_json(work_dir / GENERATION_LOCK_FILENAME, gen_lock)
+    _write_exclusive_json(work_dir / GENERATION_LOCK_FILENAME, gen_lock)
     return gen_lock
 
 
@@ -1273,23 +1508,30 @@ def verify_generation_lock(
     lock_sha256: str,
     seal_info: Mapping[str, Any],
     schedule: Mapping[str, Any],
+    tasks_by_id: Mapping[str, Mapping[str, Any]],
+    expected_prompt_hashes: Mapping[int, str],
     execution_mode: str,
 ) -> Tuple[Dict[str, Any], str]:
-    """Verify cycle2b_generation_lock.json integrity and bindings to all generation artifacts."""
+    """Verify cycle2b_generation_lock.json integrity, file hashes, all 432 generation records, and full attempt history."""
     gl_path = work_dir / GENERATION_LOCK_FILENAME
     if not gl_path.is_file():
         raise IncompleteDataError(f"GENERATION_LOCK_MISSING: {gl_path}")
 
     gl_bytes = gl_path.read_bytes()
     gl_file_sha = _sha256_bytes(gl_bytes)
-    gl = json.loads(gl_bytes.decode("utf-8"))
+    try:
+        gl = json.loads(gl_bytes.decode("utf-8"))
+    except Exception as exc:
+        raise SealVerificationError(f"GENERATION_LOCK_CORRUPTED_JSON: {exc}") from exc
 
-    if gl.get("lock_type") != "GENERATION_LOCK":
+    if not isinstance(gl, dict) or gl.get("lock_type") != "GENERATION_LOCK":
         raise SealVerificationError("GENERATION_LOCK_INVALID_TYPE")
     if gl.get("execution_mode") != execution_mode:
         raise SealVerificationError(
             f"GENERATION_LOCK_MODE_MISMATCH: got={gl.get('execution_mode')!r}, expected={execution_mode!r}"
         )
+    if gl.get("run_id") != schedule.get("run_id"):
+        raise SealVerificationError("GENERATION_LOCK_RUN_ID_MISMATCH")
     if gl.get("experiment_id") != lock["experiment_id"] or gl.get("design_profile") != lock["design_profile"]:
         raise SealVerificationError("GENERATION_LOCK_EXPERIMENT_MISMATCH")
     if gl.get("total_slots") != EXPECTED_SLOTS:
@@ -1314,16 +1556,37 @@ def verify_generation_lock(
     gen_path = work_dir / GENERATIONS_FILENAME
     sched_path = work_dir / SCHEDULE_FILENAME
     attempt_path = work_dir / ATTEMPT_LOG_FILENAME
-    if not gen_path.is_file() or not sched_path.is_file():
+    if not gen_path.is_file() or not sched_path.is_file() or not attempt_path.is_file():
         raise SealVerificationError("GENERATION_LOCK_ARTIFACT_MISSING")
 
     if _sha256_file(gen_path) != gl.get("generations_jsonl_sha256"):
         raise SealVerificationError("GENERATION_LOCK_GENERATIONS_JSONL_HASH_MISMATCH")
     if _sha256_file(sched_path) != gl.get("schedule_file_sha256"):
         raise SealVerificationError("GENERATION_LOCK_SCHEDULE_FILE_HASH_MISMATCH")
-    actual_attempt_sha = _sha256_file(attempt_path) if attempt_path.is_file() else _sha256_bytes(b"")
-    if actual_attempt_sha != gl.get("attempt_log_jsonl_sha256"):
+    if _sha256_file(attempt_path) != gl.get("attempt_log_jsonl_sha256"):
         raise SealVerificationError("GENERATION_LOCK_ATTEMPT_LOG_HASH_MISMATCH")
+
+    generations = _load_jsonl_by_slot(gen_path)
+    validate_slot_records(
+        generations,
+        schedule=schedule,
+        tasks_by_id=tasks_by_id,
+        lock=lock,
+        lock_sha256=lock_sha256,
+        expected_prompt_hashes=expected_prompt_hashes,
+        execution_mode=execution_mode,
+        kind="generation",
+        require_complete=True,
+    )
+    attempt_entries = _load_attempt_log(attempt_path)
+    validate_attempt_history(
+        attempt_entries,
+        generations,
+        schedule=schedule,
+        lock_sha256=lock_sha256,
+        execution_mode=execution_mode,
+        require_complete=True,
+    )
 
     return gl, gl_file_sha
 
@@ -1363,7 +1626,7 @@ def _write_scoring_lock(
     }
     scoring_lock = dict(lock_core)
     scoring_lock["scoring_lock_sha256"] = _sha256_bytes(_canonical_json_bytes(lock_core))
-    _atomic_write_json(work_dir / SCORING_LOCK_FILENAME, scoring_lock)
+    _write_exclusive_json(work_dir / SCORING_LOCK_FILENAME, scoring_lock)
     return scoring_lock
 
 
@@ -1374,22 +1637,30 @@ def verify_scoring_lock(
     lock_sha256: str,
     seal_info: Mapping[str, Any],
     schedule: Mapping[str, Any],
+    tasks_by_id: Mapping[str, Mapping[str, Any]],
+    expected_prompt_hashes: Mapping[int, str],
     gen_lock: Mapping[str, Any],
     gen_lock_file_sha: str,
     execution_mode: str,
 ) -> Dict[str, Any]:
-    """Verify cycle2b_scoring_lock.json integrity and cryptographic binding to Generation Lock and scores JSONL."""
+    """Verify cycle2b_scoring_lock.json integrity, cryptographic binding to Generation Lock, and all 432 score records."""
     sl_path = work_dir / SCORING_LOCK_FILENAME
     if not sl_path.is_file():
         raise IncompleteDataError(f"SCORING_LOCK_MISSING: {sl_path}")
 
-    sl = json.loads(sl_path.read_text(encoding="utf-8"))
-    if sl.get("lock_type") != "SCORING_LOCK":
+    try:
+        sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise SealVerificationError(f"SCORING_LOCK_CORRUPTED_JSON: {exc}") from exc
+
+    if not isinstance(sl, dict) or sl.get("lock_type") != "SCORING_LOCK":
         raise SealVerificationError("SCORING_LOCK_INVALID_TYPE")
     if sl.get("execution_mode") != execution_mode:
         raise SealVerificationError(
             f"SCORING_LOCK_MODE_MISMATCH: got={sl.get('execution_mode')!r}, expected={execution_mode!r}"
         )
+    if sl.get("run_id") != gen_lock.get("run_id"):
+        raise SealVerificationError("SCORING_LOCK_RUN_ID_MISMATCH")
     if sl.get("experiment_id") != lock["experiment_id"] or sl.get("design_profile") != lock["design_profile"]:
         raise SealVerificationError("SCORING_LOCK_EXPERIMENT_MISMATCH")
     if sl.get("total_slots") != EXPECTED_SLOTS:
@@ -1424,6 +1695,25 @@ def verify_scoring_lock(
     if _sha256_file(scores_path) != sl.get("scores_jsonl_sha256"):
         raise SealVerificationError("SCORING_LOCK_SCORES_JSONL_HASH_MISMATCH")
 
+    generations = _load_jsonl_by_slot(gen_path)
+    scores = _load_jsonl_by_slot(scores_path)
+    validate_slot_records(
+        scores,
+        schedule=schedule,
+        tasks_by_id=tasks_by_id,
+        lock=lock,
+        lock_sha256=lock_sha256,
+        expected_prompt_hashes=expected_prompt_hashes,
+        execution_mode=execution_mode,
+        kind="score",
+        require_complete=True,
+        expected_generation_lock_sha256=gen_lock["generation_lock_sha256"],
+    )
+    for s_idx in range(1, EXPECTED_SLOTS + 1):
+        gen_raw_sha = _sha256_bytes(str(generations[s_idx]["raw_text"]).encode("utf-8"))
+        if scores[s_idx].get("raw_text_sha256") != gen_raw_sha:
+            raise SealVerificationError(f"SCORE_RAW_TEXT_SHA256_MISMATCH: slot={s_idx}")
+
     return sl
 
 
@@ -1444,16 +1734,60 @@ def execute_generation_slots(
     backoff_base_s: float = 2.0,
     runtime_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Execute uncompleted generation slots ONLY (no grading/score_int), enforcing cumulative 3-attempt cap across restarts."""
+    """Execute uncompleted generation slots ONLY (no grading/score_int), enforcing immutable locks and strict resume freeze (E-R1/E-R2/E-R3)."""
     parity = verify_g3_g5_parity(repo_root)
     if not parity.get("passed"):
         raise SealVerificationError(f"G3/G5 prompt parity check failed: {parity}")
+
+    expected_prompt_hashes = _compute_expected_prompt_hashes(schedule, tasks_by_id, lock, repo_root)
+
+    # E-R1: Check existing Scoring Lock / Generation Lock BEFORE any Ping, API call, or file modification
+    scoring_lock_path = work_dir / SCORING_LOCK_FILENAME
+    gen_lock_path = work_dir / GENERATION_LOCK_FILENAME
+    if scoring_lock_path.exists():
+        if not gen_lock_path.exists():
+            raise SealVerificationError("SCORING_LOCK_EXISTS_WITHOUT_GENERATION_LOCK")
+        existing_gl, existing_gl_file_sha = verify_generation_lock(
+            work_dir=work_dir,
+            lock=lock,
+            lock_sha256=lock_sha256,
+            seal_info=seal_info,
+            schedule=schedule,
+            tasks_by_id=tasks_by_id,
+            expected_prompt_hashes=expected_prompt_hashes,
+            execution_mode=execution_mode,
+        )
+        verify_scoring_lock(
+            work_dir=work_dir,
+            lock=lock,
+            lock_sha256=lock_sha256,
+            seal_info=seal_info,
+            schedule=schedule,
+            tasks_by_id=tasks_by_id,
+            expected_prompt_hashes=expected_prompt_hashes,
+            gen_lock=existing_gl,
+            gen_lock_file_sha=existing_gl_file_sha,
+            execution_mode=execution_mode,
+        )
+        return existing_gl
+
+    if gen_lock_path.exists():
+        existing_gl, _ = verify_generation_lock(
+            work_dir=work_dir,
+            lock=lock,
+            lock_sha256=lock_sha256,
+            seal_info=seal_info,
+            schedule=schedule,
+            tasks_by_id=tasks_by_id,
+            expected_prompt_hashes=expected_prompt_hashes,
+            execution_mode=execution_mode,
+        )
+        return existing_gl
 
     work_dir.mkdir(parents=True, exist_ok=True)
     if execution_mode == "dry_run":
         _write_dry_run_marker(work_dir, run_id)
 
-    expected_prompt_hashes = _compute_expected_prompt_hashes(schedule, tasks_by_id, lock, repo_root)
     generations_path = work_dir / GENERATIONS_FILENAME
     attempt_log_path = work_dir / ATTEMPT_LOG_FILENAME
 
@@ -1472,13 +1806,91 @@ def execute_generation_slots(
         )
 
     existing_attempts = _load_attempt_log(attempt_log_path)
-    prior_attempt_counts: Dict[int, int] = {}
-    prior_attempt_refs: Dict[int, List[int]] = {}
-    for idx_entry, entry in enumerate(existing_attempts, start=1):
-        s_idx = int(entry["slot_idx"])
-        prior_attempt_counts[s_idx] = prior_attempt_counts.get(s_idx, 0) + 1
-        prior_attempt_refs.setdefault(s_idx, []).append(idx_entry)
-    next_log_seq = len(existing_attempts)
+    hist_summary = validate_attempt_history(
+        existing_attempts,
+        completed,
+        schedule=schedule,
+        lock_sha256=lock_sha256,
+        execution_mode=execution_mode,
+        require_complete=False,
+        max_attempts=MAX_RETRIES,
+    )
+
+    # E-R3: Strict Resume Freeze Rules BEFORE any Ping or API call!
+    if hist_summary["terminal_failed_slots"]:
+        slot_f = hist_summary["terminal_failed_slots"][0]
+        _atomic_write_json(
+            work_dir / RUN_STATUS_FILENAME,
+            {
+                "status": "TERMINAL_API_ERROR",
+                "confirmatory_status": "INCOMPLETE_CONFIRMATORY_DATA",
+                "execution_mode": execution_mode,
+                "run_id": run_id,
+                "terminal_failed_slots": hist_summary["terminal_failed_slots"],
+                "reason": "FROZEN_AFTER_FAILED_TERMINAL",
+                "timestamp_utc": _utc_now_iso(),
+            },
+        )
+        raise IncompleteDataError(
+            f"TERMINAL_API_ERROR: run is frozen after FAILED_TERMINAL on slot {slot_f}; zero additional API calls allowed."
+        )
+
+    if hist_summary["unresolved_started_slots"]:
+        slot_u = hist_summary["unresolved_started_slots"][0]
+        _atomic_write_json(
+            work_dir / RUN_STATUS_FILENAME,
+            {
+                "status": "UNKNOWN_INTERRUPTED",
+                "confirmatory_status": "INCOMPLETE_CONFIRMATORY_DATA",
+                "execution_mode": execution_mode,
+                "run_id": run_id,
+                "unresolved_started_slots": hist_summary["unresolved_started_slots"],
+                "reason": "FROZEN_UNRESOLVED_STARTED_ATTEMPT",
+                "timestamp_utc": _utc_now_iso(),
+            },
+        )
+        raise IncompleteDataError(
+            f"UNKNOWN_INTERRUPTED: unresolved STARTED attempt remains on slot {slot_u}; auto-resend is forbidden."
+        )
+
+    if hist_summary["orphan_success_slots"]:
+        slot_o = hist_summary["orphan_success_slots"][0]
+        _atomic_write_json(
+            work_dir / RUN_STATUS_FILENAME,
+            {
+                "status": "INVALID",
+                "confirmatory_status": "INCOMPLETE_CONFIRMATORY_DATA",
+                "execution_mode": execution_mode,
+                "run_id": run_id,
+                "orphan_success_slots": hist_summary["orphan_success_slots"],
+                "reason": "ORPHAN_SUCCESS_WITHOUT_GENERATION",
+                "timestamp_utc": _utc_now_iso(),
+            },
+        )
+        raise SealVerificationError(
+            f"ORPHAN_SUCCESS_WITHOUT_GENERATION: slot {slot_o} has SUCCESS in attempt log but missing from generations.jsonl; auto-regeneration is forbidden."
+        )
+
+    if hist_summary["exhausted_retryable_slots"]:
+        slot_e = hist_summary["exhausted_retryable_slots"][0]
+        _atomic_write_json(
+            work_dir / RUN_STATUS_FILENAME,
+            {
+                "status": "INCOMPLETE_CONFIRMATORY_DATA",
+                "execution_mode": execution_mode,
+                "run_id": run_id,
+                "exhausted_slots": hist_summary["exhausted_retryable_slots"],
+                "reason": "CUMULATIVE_ATTEMPT_LIMIT_EXHAUSTED",
+                "timestamp_utc": _utc_now_iso(),
+            },
+        )
+        raise IncompleteDataError(
+            f"INCOMPLETE_CONFIRMATORY_DATA: slot {slot_e} already exhausted cumulative {MAX_RETRIES} attempts."
+        )
+
+    prior_started_counts: Dict[int, int] = dict(hist_summary["started_counts"])
+    prior_seqs_by_slot: Dict[int, List[int]] = {k: list(v) for k, v in hist_summary["seqs_by_slot"].items()}
+    next_log_seq = hist_summary["total_entries"]
 
     slots: List[Dict[str, Any]] = list(schedule["slots"])
     remaining = [s for s in slots if int(s["slot_idx"]) not in completed]
@@ -1495,6 +1907,8 @@ def execute_generation_slots(
     py_ver = str(rt_meta.get("python_version", sys.version.split()[0]))
     sdk_retry_disabled = rt_meta.get("sdk_auto_retry_disabled", True)
 
+    effective_max = min(max_retries, MAX_RETRIES)
+
     with (
         generations_path.open("a", encoding="utf-8", newline="\n") as gen_fh,
         attempt_log_path.open("a", encoding="utf-8", newline="\n") as att_fh,
@@ -1507,33 +1921,63 @@ def execute_generation_slots(
             full_prompt = render_slot_prompt(repo_root, group, task["prompt"], max_output_tokens)
             prompt_sha = expected_prompt_hashes[slot_idx]
 
-            already_tried = prior_attempt_counts.get(slot_idx, 0)
-            if already_tried >= max_retries:
-                status_payload = {
-                    "status": "INCOMPLETE_CONFIRMATORY_DATA",
-                    "execution_mode": execution_mode,
-                    "run_id": run_id,
-                    "failed_slot_idx": slot_idx,
-                    "task_id": tid,
-                    "group": group,
-                    "cumulative_attempts": already_tried,
-                    "max_attempts": max_retries,
-                    "reason": "CUMULATIVE_ATTEMPT_LIMIT_ALREADY_EXHAUSTED",
-                    "timestamp_utc": _utc_now_iso(),
-                }
-                _atomic_write_json(work_dir / RUN_STATUS_FILENAME, status_payload)
+            already_tried = prior_started_counts.get(slot_idx, 0)
+            if already_tried >= effective_max:
+                _atomic_write_json(
+                    work_dir / RUN_STATUS_FILENAME,
+                    {
+                        "status": "INCOMPLETE_CONFIRMATORY_DATA",
+                        "execution_mode": execution_mode,
+                        "run_id": run_id,
+                        "failed_slot_idx": slot_idx,
+                        "task_id": tid,
+                        "group": group,
+                        "cumulative_attempts": already_tried,
+                        "max_attempts": effective_max,
+                        "reason": "CUMULATIVE_ATTEMPT_LIMIT_ALREADY_EXHAUSTED",
+                        "timestamp_utc": _utc_now_iso(),
+                    },
+                )
                 raise IncompleteDataError(
                     f"INCOMPLETE_CONFIRMATORY_DATA: slot {slot_idx} already exhausted cumulative "
-                    f"{already_tried}/{max_retries} attempts across restarts."
+                    f"{already_tried}/{effective_max} attempts across restarts."
                 )
 
             api_res: Optional[Dict[str, Any]] = None
-            slot_refs = list(prior_attempt_refs.get(slot_idx, []))
+            slot_refs = list(prior_seqs_by_slot.get(slot_idx, []))
             cumulative_attempts = already_tried
 
-            for attempt_num in range(already_tried + 1, max_retries + 1):
+            for attempt_num in range(already_tried + 1, effective_max + 1):
                 cumulative_attempts = attempt_num
                 started_utc = _utc_now_iso()
+
+                # E-R3a: Persist STARTED BEFORE calling caller_fn (flush + fsync immediately)
+                next_log_seq += 1
+                slot_refs.append(next_log_seq)
+                start_entry = {
+                    "attempt_seq": next_log_seq,
+                    "slot_idx": slot_idx,
+                    "attempt_num": attempt_num,
+                    "started_utc": started_utc,
+                    "ended_utc": None,
+                    "status": "STARTED",
+                    "http_status": None,
+                    "error_code": None,
+                    "error_category": None,
+                    "retryable": None,
+                    "exception_type": None,
+                    "message": None,
+                    "execution_mode": execution_mode,
+                    "run_id": run_id,
+                    "schedule_manifest_sha256": schedule_msha,
+                    "preregistration_lock_sha256": lock_sha256,
+                    "sdk_version": default_sdk_ver,
+                    "python_version": py_ver,
+                }
+                att_fh.write(json.dumps(start_entry, ensure_ascii=False) + "\n")
+                att_fh.flush()
+                os.fsync(att_fh.fileno())
+
                 try:
                     raw_res = caller_fn(full_prompt)
                     raw_text = "" if raw_res.get("raw_text") is None else str(raw_res.get("raw_text"))
@@ -1543,7 +1987,6 @@ def execute_generation_slots(
                     usage_raw = raw_res.get("usage_metadata_raw")
                     finish_reason = raw_res.get("finish_reason")
 
-                    # B-04: Completely empty abnormal SDK response is NOT accepted as 0-score empty text
                     if (
                         raw_text == ""
                         and not candidates_present
@@ -1559,7 +2002,7 @@ def execute_generation_slots(
                     ended_utc = _utc_now_iso()
                     next_log_seq += 1
                     slot_refs.append(next_log_seq)
-                    att_entry = {
+                    succ_entry = {
                         "attempt_seq": next_log_seq,
                         "slot_idx": slot_idx,
                         "attempt_num": attempt_num,
@@ -1568,6 +2011,8 @@ def execute_generation_slots(
                         "status": "SUCCESS",
                         "http_status": 200,
                         "error_code": None,
+                        "error_category": None,
+                        "retryable": False,
                         "exception_type": None,
                         "message": None,
                         "execution_mode": execution_mode,
@@ -1577,7 +2022,7 @@ def execute_generation_slots(
                         "sdk_version": str(raw_res.get("sdk_version", default_sdk_ver)),
                         "python_version": py_ver,
                     }
-                    att_fh.write(json.dumps(att_entry, ensure_ascii=False) + "\n")
+                    att_fh.write(json.dumps(succ_entry, ensure_ascii=False) + "\n")
                     att_fh.flush()
                     os.fsync(att_fh.fileno())
                     api_res = raw_res
@@ -1585,15 +2030,16 @@ def execute_generation_slots(
                 except Exception as exc:
                     ended_utc = _utc_now_iso()
                     err_info = classify_api_error(exc)
+                    fail_status = "FAILED_RETRYABLE" if err_info["retryable"] else "FAILED_TERMINAL"
                     next_log_seq += 1
                     slot_refs.append(next_log_seq)
-                    att_entry = {
+                    fail_entry = {
                         "attempt_seq": next_log_seq,
                         "slot_idx": slot_idx,
                         "attempt_num": attempt_num,
                         "started_utc": started_utc,
                         "ended_utc": ended_utc,
-                        "status": "FAILED",
+                        "status": fail_status,
                         "http_status": err_info["http_status"],
                         "error_code": err_info["error_code"],
                         "error_category": err_info["category"],
@@ -1607,34 +2053,38 @@ def execute_generation_slots(
                         "sdk_version": default_sdk_ver,
                         "python_version": py_ver,
                     }
-                    att_fh.write(json.dumps(att_entry, ensure_ascii=False) + "\n")
+                    att_fh.write(json.dumps(fail_entry, ensure_ascii=False) + "\n")
                     att_fh.flush()
                     os.fsync(att_fh.fileno())
 
-                    if err_info["retryable"] and attempt_num < max_retries:
+                    if err_info["retryable"] and attempt_num < effective_max:
                         time.sleep(backoff_base_s * (2 ** (attempt_num - 1)))
                         continue
 
-                    status_payload = {
-                        "status": "INCOMPLETE_CONFIRMATORY_DATA",
-                        "execution_mode": execution_mode,
-                        "run_id": run_id,
-                        "failed_slot_idx": slot_idx,
-                        "task_id": tid,
-                        "group": group,
-                        "cumulative_attempts": attempt_num,
-                        "max_attempts": max_retries,
-                        "error_category": err_info["category"],
-                        "http_status": err_info["http_status"],
-                        "error_code": err_info["error_code"],
-                        "exception_type": type(exc).__name__,
-                        "message": str(exc),
-                        "timestamp_utc": ended_utc,
-                    }
-                    _atomic_write_json(work_dir / RUN_STATUS_FILENAME, status_payload)
+                    run_st = "TERMINAL_API_ERROR" if not err_info["retryable"] else "INCOMPLETE_CONFIRMATORY_DATA"
+                    _atomic_write_json(
+                        work_dir / RUN_STATUS_FILENAME,
+                        {
+                            "status": run_st,
+                            "confirmatory_status": "INCOMPLETE_CONFIRMATORY_DATA",
+                            "execution_mode": execution_mode,
+                            "run_id": run_id,
+                            "failed_slot_idx": slot_idx,
+                            "task_id": tid,
+                            "group": group,
+                            "cumulative_attempts": attempt_num,
+                            "max_attempts": effective_max,
+                            "error_category": err_info["category"],
+                            "http_status": err_info["http_status"],
+                            "error_code": err_info["error_code"],
+                            "exception_type": type(exc).__name__,
+                            "message": str(exc),
+                            "timestamp_utc": ended_utc,
+                        },
+                    )
                     raise IncompleteDataError(
-                        f"INCOMPLETE_CONFIRMATORY_DATA: slot {slot_idx} ({tid}, {group}, rep={slot['rep']}) "
-                        f"aborted at cumulative attempt {attempt_num}/{max_retries} "
+                        f"{run_st}: slot {slot_idx} ({tid}, {group}, rep={slot['rep']}) "
+                        f"aborted at cumulative attempt {attempt_num}/{effective_max} "
                         f"[{err_info['category']}]: {type(exc).__name__}: {exc}"
                     ) from exc
 
@@ -1644,7 +2094,6 @@ def execute_generation_slots(
             raw_text = "" if api_res.get("raw_text") is None else str(api_res.get("raw_text"))
             extracted, tag_ok, _ = extract_final_submission(raw_text)
 
-            # B-01 & B-07: Generation record contains NO score_int; preserves raw usage_metadata and SDK version
             record = {
                 "slot_idx": slot_idx,
                 "block_id": int(slot["block_idx"]),
@@ -1684,7 +2133,7 @@ def execute_generation_slots(
             os.fsync(gen_fh.fileno())
             completed[slot_idx] = record
 
-    # Final completeness & 1-to-1 validation before issuing Generation Lock (B-01)
+    # E-R2: Mandatory full validation of 432 generation records AND attempt history BEFORE creating Generation Lock
     validate_slot_records(
         completed,
         schedule=schedule,
@@ -1694,6 +2143,15 @@ def execute_generation_slots(
         expected_prompt_hashes=expected_prompt_hashes,
         execution_mode=execution_mode,
         kind="generation",
+        require_complete=True,
+    )
+    final_attempt_entries = _load_attempt_log(attempt_log_path)
+    validate_attempt_history(
+        final_attempt_entries,
+        completed,
+        schedule=schedule,
+        lock_sha256=lock_sha256,
+        execution_mode=execution_mode,
         require_complete=True,
     )
 
@@ -1816,7 +2274,7 @@ def score_generations(
     trusted_manifest_path: Optional[Path] = None,
     timeout_s: float = 180.0,
 ) -> Dict[str, Any]:
-    """Independent Stage-2 scoring mode: verify Generation Lock, grade in isolated subprocess, write Scoring Lock (B-01/B-07)."""
+    """Independent Stage-2 scoring mode: verify Generation Lock & attempt history, enforce immutable Scoring Lock, grade in isolated subprocess (E-R1/E-R2/B-07)."""
     work_dir = resolve_work_dir(output_dir, execution_mode)
     seal_info = verify_sealed_suite(
         suite_dir,
@@ -1842,6 +2300,7 @@ def score_generations(
         execution_mode=execution_mode,
         run_id=run_id,
     )
+    expected_prompt_hashes = _compute_expected_prompt_hashes(schedule, tasks_by_id, lock, repo_root)
 
     gen_lock, gen_lock_file_sha = verify_generation_lock(
         work_dir=work_dir,
@@ -1849,23 +2308,29 @@ def score_generations(
         lock_sha256=lock_sha256,
         seal_info=seal_info,
         schedule=schedule,
-        execution_mode=execution_mode,
-    )
-
-    expected_prompt_hashes = _compute_expected_prompt_hashes(schedule, tasks_by_id, lock, repo_root)
-    generations = _load_jsonl_by_slot(work_dir / GENERATIONS_FILENAME)
-    validate_slot_records(
-        generations,
-        schedule=schedule,
         tasks_by_id=tasks_by_id,
-        lock=lock,
-        lock_sha256=lock_sha256,
         expected_prompt_hashes=expected_prompt_hashes,
         execution_mode=execution_mode,
-        kind="generation",
-        require_complete=True,
     )
 
+    # E-R1: If Scoring Lock already exists, verify strictly; return untouched if valid, reject as INVALID if tampered
+    scoring_lock_path = work_dir / SCORING_LOCK_FILENAME
+    if scoring_lock_path.exists():
+        existing_sl = verify_scoring_lock(
+            work_dir=work_dir,
+            lock=lock,
+            lock_sha256=lock_sha256,
+            seal_info=seal_info,
+            schedule=schedule,
+            tasks_by_id=tasks_by_id,
+            expected_prompt_hashes=expected_prompt_hashes,
+            gen_lock=gen_lock,
+            gen_lock_file_sha=gen_lock_file_sha,
+            execution_mode=execution_mode,
+        )
+        return existing_sl
+
+    generations = _load_jsonl_by_slot(work_dir / GENERATIONS_FILENAME)
     items_to_grade = [generations[s_idx] for s_idx in range(1, EXPECTED_SLOTS + 1)]
     scores_by_slot = grade_in_isolated_subprocess(tasks_by_id, items_to_grade, timeout_s=timeout_s)
 
@@ -1994,11 +2459,9 @@ def _compute_historical_mixture(
     delta_clean = sum(clean_diffs) / float(len(clean_diffs) * 300)
     delta_hist = (2.0 / 3.0) * delta_trap + (1.0 / 3.0) * delta_clean
 
-    # Exact integer sign-flip DP for 2 * sum(trap_diffs) + 1 * sum(clean_diffs)
     weighted_diffs = [2 * int(d) for d in trap_diffs] + [int(d) for d in clean_diffs]
     dp_res = exact_sign_flip_integer(weighted_diffs, max_abs_diff=600)
 
-    # Stratified bootstrap 95% CI with 2/3 weight on 4 Trap strata (each 1/6) and 1/3 weight on 4 Clean strata (each 1/12)
     trap_strata = [list(strata_deltas[k]) for k in sorted(strata_deltas.keys()) if k.endswith("::Trap")]
     clean_strata = [list(strata_deltas[k]) for k in sorted(strata_deltas.keys()) if k.endswith("::Clean")]
     rng = random.Random(seed)
@@ -2095,7 +2558,7 @@ def analyze_results(
     n_boot_override: Optional[int] = None,
     timeout_s: float = 180.0,
 ) -> Dict[str, Any]:
-    """Verify two-stage locks, re-grade in isolated subprocess, and compute full DESIGN_V1 confirmatory & secondary analyses."""
+    """Verify two-stage locks & attempt history, re-grade in isolated subprocess, and compute full DESIGN_V1 analyses."""
     work_dir = resolve_work_dir(output_dir, execution_mode)
 
     try:
@@ -2123,14 +2586,16 @@ def analyze_results(
             execution_mode=execution_mode,
             run_id=run_id,
         )
+        expected_prompt_hashes = _compute_expected_prompt_hashes(schedule, tasks_by_id, lock, repo_root)
 
-        # B-01: Both Generation Lock and Scoring Lock are strictly required
         gen_lock, gen_lock_file_sha = verify_generation_lock(
             work_dir=work_dir,
             lock=lock,
             lock_sha256=lock_sha256,
             seal_info=seal_info,
             schedule=schedule,
+            tasks_by_id=tasks_by_id,
+            expected_prompt_hashes=expected_prompt_hashes,
             execution_mode=execution_mode,
         )
         scoring_lock = verify_scoring_lock(
@@ -2139,45 +2604,16 @@ def analyze_results(
             lock_sha256=lock_sha256,
             seal_info=seal_info,
             schedule=schedule,
+            tasks_by_id=tasks_by_id,
+            expected_prompt_hashes=expected_prompt_hashes,
             gen_lock=gen_lock,
             gen_lock_file_sha=gen_lock_file_sha,
             execution_mode=execution_mode,
         )
 
-        expected_prompt_hashes = _compute_expected_prompt_hashes(schedule, tasks_by_id, lock, repo_root)
         generations = _load_jsonl_by_slot(work_dir / GENERATIONS_FILENAME)
         scores = _load_jsonl_by_slot(work_dir / SCORES_FILENAME)
 
-        validate_slot_records(
-            generations,
-            schedule=schedule,
-            tasks_by_id=tasks_by_id,
-            lock=lock,
-            lock_sha256=lock_sha256,
-            expected_prompt_hashes=expected_prompt_hashes,
-            execution_mode=execution_mode,
-            kind="generation",
-            require_complete=True,
-        )
-        validate_slot_records(
-            scores,
-            schedule=schedule,
-            tasks_by_id=tasks_by_id,
-            lock=lock,
-            lock_sha256=lock_sha256,
-            expected_prompt_hashes=expected_prompt_hashes,
-            execution_mode=execution_mode,
-            kind="score",
-            require_complete=True,
-            expected_generation_lock_sha256=gen_lock["generation_lock_sha256"],
-        )
-
-        for s_idx in range(1, EXPECTED_SLOTS + 1):
-            gen_raw_sha = _sha256_bytes(str(generations[s_idx]["raw_text"]).encode("utf-8"))
-            if scores[s_idx].get("raw_text_sha256") != gen_raw_sha:
-                raise SealVerificationError(f"SCORE_RAW_TEXT_SHA256_MISMATCH: slot={s_idx}")
-
-        # Independent isolated re-grading of all 432 raw responses
         items_to_grade = [generations[s_idx] for s_idx in range(1, EXPECTED_SLOTS + 1)]
         regraded = grade_in_isolated_subprocess(tasks_by_id, items_to_grade, timeout_s=timeout_s)
 
@@ -2224,7 +2660,6 @@ def analyze_results(
         _write_failure_analysis_status(work_dir, "INVALID", str(exc), execution_mode)
         raise
 
-    # M-01: Fixed production bootstrap parameters (100000, seed 20261225); dry-run allows fast 500
     bootstrap_seed = int(lock["bootstrap_seed"])
     if execution_mode == "production":
         n_boot = int(lock["bootstrap_iterations"])
@@ -2282,7 +2717,6 @@ def analyze_results(
         "outcome_classification": outcome,
     }
 
-    # M-02: Secondary exploratory family (Trap, Clean, Trap x Clean interaction) + 3-comparison Holm-Bonferroni
     trap_dp_raw = exact_sign_flip_integer(trap_diffs, max_abs_diff=300)
     clean_dp_raw = exact_sign_flip_integer(clean_diffs, max_abs_diff=300)
     signed_interaction_diffs = [int(d) for d in trap_diffs] + [-int(d) for d in clean_diffs]
@@ -2323,7 +2757,6 @@ def analyze_results(
         bool(interaction_entry["reject_holm_alpha_005"]),
     )
 
-    # M-02: Historical Mixture (2/3 Trap, 1/3 Clean)
     historical_mixture = _compute_historical_mixture(
         trap_diffs,
         clean_diffs,
@@ -2615,25 +3048,46 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 execution_mode="production",
                 run_id=run_id,
             )
-            ping_fn, caller_fn, runtime_meta = _create_gemini_caller(
-                model_id=str(lock["target_model"]),
-                max_output_tokens=int(lock["max_output_tokens"]),
-                temperature=float(lock["temperature"]),
-            )
-            gen_lock = execute_generation_slots(
-                schedule=schedule,
-                tasks_by_id=tasks_by_id,
-                seal_info=seal_info,
-                work_dir=work_dir,
-                lock=lock,
-                lock_sha256=lock_sha256,
-                repo_root=REPO_ROOT,
-                execution_mode="production",
-                run_id=run_id,
-                caller_fn=caller_fn,
-                ping_fn=ping_fn,
-                runtime_meta=runtime_meta,
-            )
+
+            # E-R1: Check immutable existing locks BEFORE even initializing SDK client or pinging API
+            if (work_dir / SCORING_LOCK_FILENAME).exists() or (work_dir / GENERATION_LOCK_FILENAME).exists():
+                def _forbidden_caller(_prompt: str) -> Dict[str, Any]:
+                    raise RuntimeError("API caller must never be invoked when lock already exists.")
+
+                gen_lock = execute_generation_slots(
+                    schedule=schedule,
+                    tasks_by_id=tasks_by_id,
+                    seal_info=seal_info,
+                    work_dir=work_dir,
+                    lock=lock,
+                    lock_sha256=lock_sha256,
+                    repo_root=REPO_ROOT,
+                    execution_mode="production",
+                    run_id=run_id,
+                    caller_fn=_forbidden_caller,
+                    ping_fn=None,
+                )
+            else:
+                ping_fn, caller_fn, runtime_meta = _create_gemini_caller(
+                    model_id=str(lock["target_model"]),
+                    max_output_tokens=int(lock["max_output_tokens"]),
+                    temperature=float(lock["temperature"]),
+                    execution_mode="production",
+                )
+                gen_lock = execute_generation_slots(
+                    schedule=schedule,
+                    tasks_by_id=tasks_by_id,
+                    seal_info=seal_info,
+                    work_dir=work_dir,
+                    lock=lock,
+                    lock_sha256=lock_sha256,
+                    repo_root=REPO_ROOT,
+                    execution_mode="production",
+                    run_id=run_id,
+                    caller_fn=caller_fn,
+                    ping_fn=ping_fn,
+                    runtime_meta=runtime_meta,
+                )
             print(
                 json.dumps(
                     {

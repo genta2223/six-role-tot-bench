@@ -851,6 +851,518 @@ class TestRunCycle2B432(unittest.TestCase):
                 )
             self.assertIn("SEALED_FILE_HASH_MISMATCH", str(ctx.exception))
 
+    def test_r01_rerun_after_generation_lock_immutable_and_zero_api_calls(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r01_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+
+            work_dir, seal_info, schedule, _ = _run_synthetic_production_generation(
+                suite_dir, lock_path, trusted_manifest, out_dir
+            )
+            gl_path = work_dir / runner.GENERATION_LOCK_FILENAME
+            before_bytes = gl_path.read_bytes()
+            before_sha = _sha256_bytes(before_bytes)
+
+            lock = seal_info["lock"]
+            lock_sha = seal_info["lock_sha256"]
+            tasks = runner.load_verified_tasks(seal_info["verified_bytes"], seal_info["verified_files"], lock)
+
+            ping_calls = [0]
+            api_calls = [0]
+
+            def _ping() -> None:
+                ping_calls[0] += 1
+
+            def _caller(_prompt: str) -> dict:
+                api_calls[0] += 1
+                raise RuntimeError("Should not be called")
+
+            runner.execute_generation_slots(
+                schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                lock=lock, lock_sha256=lock_sha, repo_root=REPO_ROOT, execution_mode="production",
+                run_id=schedule["run_id"], caller_fn=_caller, ping_fn=_ping,
+            )
+            self.assertEqual(ping_calls[0], 0)
+            self.assertEqual(api_calls[0], 0)
+            self.assertEqual(_sha256_bytes(gl_path.read_bytes()), before_sha)
+            self.assertEqual(gl_path.read_bytes(), before_bytes)
+
+    def test_r02_tamper_raw_text_after_generation_lock_rejected_not_resealed(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r02_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+
+            work_dir, seal_info, schedule, _ = _run_synthetic_production_generation(
+                suite_dir, lock_path, trusted_manifest, out_dir
+            )
+            gl_path = work_dir / runner.GENERATION_LOCK_FILENAME
+            orig_gl_bytes = gl_path.read_bytes()
+
+            gen_path = work_dir / runner.GENERATIONS_FILENAME
+            lines = [json.loads(ln) for ln in gen_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            lines[0]["raw_text"] = '<<<FINAL_SUBMISSION>>>{"ans":999}<<<END_FINAL_SUBMISSION>>>'
+            lines[0]["raw_text_sha256"] = _sha256_bytes(lines[0]["raw_text"].encode("utf-8"))
+            gen_path.write_bytes(("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n").encode("utf-8"))
+
+            lock = seal_info["lock"]
+            tasks = runner.load_verified_tasks(seal_info["verified_bytes"], seal_info["verified_files"], lock)
+            with self.assertRaises(runner.SealVerificationError):
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=seal_info["lock_sha256"], repo_root=REPO_ROOT,
+                    execution_mode="production", run_id=schedule["run_id"],
+                    caller_fn=lambda _p: {}, ping_fn=None,
+                )
+            self.assertEqual(gl_path.read_bytes(), orig_gl_bytes)
+
+    def test_r03_tamper_usage_metadata_after_generation_lock_rejected_not_resealed(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r03_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+
+            work_dir, seal_info, schedule, _ = _run_synthetic_production_generation(
+                suite_dir, lock_path, trusted_manifest, out_dir
+            )
+            gl_path = work_dir / runner.GENERATION_LOCK_FILENAME
+            orig_gl_bytes = gl_path.read_bytes()
+
+            gen_path = work_dir / runner.GENERATIONS_FILENAME
+            lines = [json.loads(ln) for ln in gen_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            lines[0]["usage_metadata_raw"]["candidates_token_count"] = 99999
+            gen_path.write_bytes(("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n").encode("utf-8"))
+
+            lock = seal_info["lock"]
+            tasks = runner.load_verified_tasks(seal_info["verified_bytes"], seal_info["verified_files"], lock)
+            with self.assertRaises(runner.SealVerificationError):
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=seal_info["lock_sha256"], repo_root=REPO_ROOT,
+                    execution_mode="production", run_id=schedule["run_id"],
+                    caller_fn=lambda _p: {}, ping_fn=None,
+                )
+            self.assertEqual(gl_path.read_bytes(), orig_gl_bytes)
+
+    def test_r04_empty_attempt_log_rejected_on_lock_rerun_and_analyze(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r04_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+
+            work_dir, seal_info, schedule, _ = _run_synthetic_production_generation(
+                suite_dir, lock_path, trusted_manifest, out_dir
+            )
+            runner.score_generations(
+                suite_dir=suite_dir, lock_file=lock_path, output_dir=out_dir,
+                execution_mode="production", trusted_manifest_path=trusted_manifest,
+            )
+
+            # Wipe attempt log to empty file
+            att_path = work_dir / runner.ATTEMPT_LOG_FILENAME
+            att_path.write_bytes(b"")
+
+            lock = seal_info["lock"]
+            tasks = runner.load_verified_tasks(seal_info["verified_bytes"], seal_info["verified_files"], lock)
+
+            # 1) Rerun rejected
+            with self.assertRaises(runner.SealVerificationError):
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=seal_info["lock_sha256"], repo_root=REPO_ROOT,
+                    execution_mode="production", run_id=schedule["run_id"],
+                    caller_fn=lambda _p: {}, ping_fn=None,
+                )
+            # 2) Analyze rejected
+            with self.assertRaises(runner.SealVerificationError):
+                runner.analyze_results(
+                    suite_dir=suite_dir, lock_file=lock_path, output_dir=out_dir,
+                    execution_mode="production", trusted_manifest_path=trusted_manifest,
+                )
+            # 3) Removing Generation Lock and trying to re-seal with empty attempt log also rejected
+            (work_dir / runner.SCORING_LOCK_FILENAME).unlink()
+            (work_dir / runner.GENERATION_LOCK_FILENAME).unlink()
+            with self.assertRaises(runner.SealVerificationError):
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=seal_info["lock_sha256"], repo_root=REPO_ROOT,
+                    execution_mode="production", run_id=schedule["run_id"],
+                    caller_fn=lambda _p: {}, ping_fn=None,
+                )
+
+    def test_r05_partial_missing_attempt_log_entry_rejected(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r05_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+
+            work_dir, seal_info, schedule, _ = _run_synthetic_production_generation(
+                suite_dir, lock_path, trusted_manifest, out_dir
+            )
+            (work_dir / runner.GENERATION_LOCK_FILENAME).unlink()
+            att_path = work_dir / runner.ATTEMPT_LOG_FILENAME
+            att_lines = [ln for ln in att_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            # Drop the last attempt log line
+            att_path.write_bytes(("\n".join(att_lines[:-1]) + "\n").encode("utf-8"))
+
+            lock = seal_info["lock"]
+            tasks = runner.load_verified_tasks(seal_info["verified_bytes"], seal_info["verified_files"], lock)
+            with self.assertRaises(runner.SealVerificationError):
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=seal_info["lock_sha256"], repo_root=REPO_ROOT,
+                    execution_mode="production", run_id=schedule["run_id"],
+                    caller_fn=lambda _p: {}, ping_fn=None,
+                )
+
+    def test_r06_duplicate_success_or_refs_mismatch_rejected(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r06_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+
+            work_dir, seal_info, schedule, _ = _run_synthetic_production_generation(
+                suite_dir, lock_path, trusted_manifest, out_dir
+            )
+            lock_sha = seal_info["lock_sha256"]
+            gens = runner._load_jsonl_by_slot(work_dir / runner.GENERATIONS_FILENAME)
+            atts = runner._load_attempt_log(work_dir / runner.ATTEMPT_LOG_FILENAME)
+
+            # 1) Duplicate SUCCESS for slot 1
+            dup_atts = list(atts)
+            dup_entry = dict(atts[1])
+            dup_entry["attempt_seq"] = len(dup_atts) + 1
+            dup_atts.append(dup_entry)
+            with self.assertRaises(runner.SealVerificationError):
+                runner.validate_attempt_history(
+                    dup_atts, gens, schedule=schedule, lock_sha256=lock_sha,
+                    execution_mode="production", require_complete=True,
+                )
+
+            # 2) attempt_log_refs mismatch
+            bad_gens = {k: dict(v) for k, v in gens.items()}
+            bad_gens[1]["attempt_log_refs"] = [1, 999]
+            with self.assertRaises(runner.SealVerificationError):
+                runner.validate_attempt_history(
+                    atts, bad_gens, schedule=schedule, lock_sha256=lock_sha,
+                    execution_mode="production", require_complete=True,
+                )
+
+    def test_r07_restart_after_failed_terminal_freezes_with_zero_api_calls(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r07_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+            work_dir = runner.resolve_work_dir(out_dir, "production")
+
+            seal_info = runner.verify_sealed_suite(
+                suite_dir, lock_path, execution_mode="production", trusted_manifest_path=trusted_manifest
+            )
+            lock = seal_info["lock"]
+            lock_sha = seal_info["lock_sha256"]
+            tasks = runner.load_verified_tasks(seal_info["verified_bytes"], seal_info["verified_files"], lock)
+            schedule = runner.ensure_schedule(
+                tasks, lock, lock_sha, work_dir, execution_mode="production", run_id="r07-run"
+            )
+
+            calls = [0]
+            pings = [0]
+
+            def _ping() -> None:
+                pings[0] += 1
+
+            def _billing_fail(_p: str) -> dict:
+                calls[0] += 1
+                raise RuntimeError("429 Quota exceeded - check billing")
+
+            with self.assertRaises(runner.IncompleteDataError):
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=lock_sha, repo_root=REPO_ROOT, execution_mode="production",
+                    run_id="r07-run", caller_fn=_billing_fail, ping_fn=_ping, backoff_base_s=0.001,
+                )
+            self.assertEqual(calls[0], 1)
+            self.assertEqual(pings[0], 1)
+
+            # Restart MUST freeze BEFORE ping and BEFORE any API call (0 additional calls)
+            with self.assertRaises(runner.IncompleteDataError):
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=lock_sha, repo_root=REPO_ROOT, execution_mode="production",
+                    run_id="r07-run", caller_fn=_billing_fail, ping_fn=_ping, backoff_base_s=0.001,
+                )
+            self.assertEqual(calls[0], 1)
+            self.assertEqual(pings[0], 1)
+
+    def test_r08_unresolved_started_after_interrupt_freezes_without_resend(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r08_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+            work_dir = runner.resolve_work_dir(out_dir, "production")
+
+            seal_info = runner.verify_sealed_suite(
+                suite_dir, lock_path, execution_mode="production", trusted_manifest_path=trusted_manifest
+            )
+            lock = seal_info["lock"]
+            lock_sha = seal_info["lock_sha256"]
+            tasks = runner.load_verified_tasks(seal_info["verified_bytes"], seal_info["verified_files"], lock)
+            schedule = runner.ensure_schedule(
+                tasks, lock, lock_sha, work_dir, execution_mode="production", run_id="r08-run"
+            )
+
+            calls = [0]
+            pings = [0]
+
+            def _ping() -> None:
+                pings[0] += 1
+
+            def _interrupt_caller(_p: str) -> dict:
+                calls[0] += 1
+                raise KeyboardInterrupt("Simulated SIGINT during in-flight API call")
+
+            with self.assertRaises(KeyboardInterrupt):
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=lock_sha, repo_root=REPO_ROOT, execution_mode="production",
+                    run_id="r08-run", caller_fn=_interrupt_caller, ping_fn=_ping,
+                )
+            self.assertEqual(calls[0], 1)
+            # Confirm STARTED was persisted before interrupt
+            atts = runner._load_attempt_log(work_dir / runner.ATTEMPT_LOG_FILENAME)
+            self.assertEqual(len(atts), 1)
+            self.assertEqual(atts[0]["status"], "STARTED")
+
+            # Restart MUST freeze as UNKNOWN_INTERRUPTED with 0 additional ping/API calls
+            with self.assertRaises(runner.IncompleteDataError) as ctx:
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=lock_sha, repo_root=REPO_ROOT, execution_mode="production",
+                    run_id="r08-run", caller_fn=_interrupt_caller, ping_fn=_ping,
+                )
+            self.assertIn("UNKNOWN_INTERRUPTED", str(ctx.exception))
+            self.assertEqual(calls[0], 1)
+            self.assertEqual(pings[0], 1)
+
+    def test_r09_orphan_success_without_generation_freezes_without_regeneration(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r09_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+            work_dir = runner.resolve_work_dir(out_dir, "production")
+
+            seal_info = runner.verify_sealed_suite(
+                suite_dir, lock_path, execution_mode="production", trusted_manifest_path=trusted_manifest
+            )
+            lock = seal_info["lock"]
+            lock_sha = seal_info["lock_sha256"]
+            tasks = runner.load_verified_tasks(seal_info["verified_bytes"], seal_info["verified_files"], lock)
+            schedule = runner.ensure_schedule(
+                tasks, lock, lock_sha, work_dir, execution_mode="production", run_id="r09-run"
+            )
+
+            # Simulate SUCCESS recorded in attempt log, but crash before generations.jsonl write
+            att_path = work_dir / runner.ATTEMPT_LOG_FILENAME
+            e1 = {
+                "attempt_seq": 1, "slot_idx": 1, "attempt_num": 1,
+                "started_utc": "2026-12-26T00:00:00+00:00", "ended_utc": None,
+                "status": "STARTED", "http_status": None, "error_code": None,
+                "error_category": None, "retryable": None, "exception_type": None, "message": None,
+                "execution_mode": "production", "run_id": "r09-run",
+                "schedule_manifest_sha256": schedule["manifest_sha256"],
+                "preregistration_lock_sha256": lock_sha,
+                "sdk_version": "test-sdk", "python_version": "3.12",
+            }
+            e2 = dict(e1, attempt_seq=2, status="SUCCESS", ended_utc="2026-12-26T00:00:01+00:00", http_status=200, retryable=False)
+            att_path.write_bytes((json.dumps(e1) + "\n" + json.dumps(e2) + "\n").encode("utf-8"))
+
+            pings: list[int] = []
+            calls: list[int] = []
+            with self.assertRaises(runner.SealVerificationError) as ctx:
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=lock_sha, repo_root=REPO_ROOT, execution_mode="production",
+                    run_id="r09-run",
+                    caller_fn=lambda _p: calls.append(1) or {},
+                    ping_fn=lambda: pings.append(1),
+                )
+            self.assertIn("ORPHAN_SUCCESS_WITHOUT_GENERATION", str(ctx.exception))
+            self.assertEqual(len(pings), 0)
+            self.assertEqual(len(calls), 0)
+
+    def test_r10_sdk_retry_disable_unavailable_fails_closed_in_production(self) -> None:
+        class _DummyGenaiMissingRetry:
+            __version__ = "0.1.0-broken"
+
+            class Client:
+                def __init__(self, api_key: str, http_options=None):
+                    if http_options is not None:
+                        raise TypeError("http_options not supported")
+
+        class _DummyTypesNoRetry:
+            pass
+
+        class _DummyTypesRejectClient:
+            class HttpRetryOptions:
+                def __init__(self, attempts: int):
+                    self.attempts = attempts
+
+            class HttpOptions:
+                def __init__(self, retry_options=None):
+                    self.retry_options = retry_options
+
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "DUMMY_KEY"}):
+            # Case 1: HttpRetryOptions / HttpOptions missing
+            with self.assertRaises(runner.ExecutionAbortError) as ctx1:
+                runner._create_gemini_caller(
+                    "gemini-3.5-flash-lite", 8192, 0.3,
+                    execution_mode="production",
+                    genai_module=_DummyGenaiMissingRetry,
+                    genai_types_module=_DummyTypesNoRetry,
+                )
+            self.assertIn("SDK_AUTO_RETRY_DISABLE_UNSUPPORTED_FAIL_CLOSED", str(ctx1.exception))
+
+            # Case 2: Client rejects http_options -> must NOT fallback to default Client
+            with self.assertRaises(runner.ExecutionAbortError) as ctx2:
+                runner._create_gemini_caller(
+                    "gemini-3.5-flash-lite", 8192, 0.3,
+                    execution_mode="production",
+                    genai_module=_DummyGenaiMissingRetry,
+                    genai_types_module=_DummyTypesRejectClient,
+                )
+            self.assertIn("SDK_AUTO_RETRY_DISABLE_UNSUPPORTED_FAIL_CLOSED", str(ctx2.exception))
+
+    def test_r11_corrupted_scoring_lock_rejected_and_not_recreated(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r11_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+
+            work_dir, _, _, _ = _run_synthetic_production_generation(
+                suite_dir, lock_path, trusted_manifest, out_dir
+            )
+            runner.score_generations(
+                suite_dir=suite_dir, lock_file=lock_path, output_dir=out_dir,
+                execution_mode="production", trusted_manifest_path=trusted_manifest,
+            )
+            sl_path = work_dir / runner.SCORING_LOCK_FILENAME
+            corrupted_bytes = b'{"lock_type":"SCORING_LOCK","tampered":true}\n'
+            sl_path.write_bytes(corrupted_bytes)
+
+            with self.assertRaises(runner.SealVerificationError):
+                runner.score_generations(
+                    suite_dir=suite_dir, lock_file=lock_path, output_dir=out_dir,
+                    execution_mode="production", trusted_manifest_path=trusted_manifest,
+                )
+            # Corrupted lock file MUST NOT be overwritten or recreated
+            self.assertEqual(sl_path.read_bytes(), corrupted_bytes)
+
+    def test_r12_rerun_score_and_generation_after_scoring_lock_immutable(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r12_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+
+            work_dir, seal_info, schedule, _ = _run_synthetic_production_generation(
+                suite_dir, lock_path, trusted_manifest, out_dir
+            )
+            runner.score_generations(
+                suite_dir=suite_dir, lock_file=lock_path, output_dir=out_dir,
+                execution_mode="production", trusted_manifest_path=trusted_manifest,
+            )
+            sl_path = work_dir / runner.SCORING_LOCK_FILENAME
+            gl_path = work_dir / runner.GENERATION_LOCK_FILENAME
+            sl_before = sl_path.read_bytes()
+            gl_before = gl_path.read_bytes()
+
+            # Re-run score: must succeed and leave Scoring Lock byte-for-byte identical
+            runner.score_generations(
+                suite_dir=suite_dir, lock_file=lock_path, output_dir=out_dir,
+                execution_mode="production", trusted_manifest_path=trusted_manifest,
+            )
+            self.assertEqual(sl_path.read_bytes(), sl_before)
+
+            # Re-run generation after scoring lock exists: must succeed with 0 calls and byte-identical locks
+            lock = seal_info["lock"]
+            tasks = runner.load_verified_tasks(seal_info["verified_bytes"], seal_info["verified_files"], lock)
+            calls: list[int] = []
+            runner.execute_generation_slots(
+                schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                lock=lock, lock_sha256=seal_info["lock_sha256"], repo_root=REPO_ROOT,
+                execution_mode="production", run_id=schedule["run_id"],
+                caller_fn=lambda _p: calls.append(1) or {}, ping_fn=lambda: calls.append(1),
+            )
+            self.assertEqual(len(calls), 0)
+            self.assertEqual(gl_path.read_bytes(), gl_before)
+            self.assertEqual(sl_path.read_bytes(), sl_before)
+
+    def test_r13_inconsistent_data_cannot_reach_confirmatory_verdict(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r13_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+
+            work_dir, seal_info, schedule, _ = _run_synthetic_production_generation(
+                suite_dir, lock_path, trusted_manifest, out_dir
+            )
+            # Tamper raw_text in generations.jsonl
+            gen_path = work_dir / runner.GENERATIONS_FILENAME
+            lines = [json.loads(ln) for ln in gen_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            lines[0]["raw_text"] = "tampered"
+            gen_path.write_bytes(("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n").encode("utf-8"))
+
+            lock = seal_info["lock"]
+            tasks = runner.load_verified_tasks(seal_info["verified_bytes"], seal_info["verified_files"], lock)
+
+            # run -> rejected
+            with self.assertRaises(runner.SealVerificationError):
+                runner.execute_generation_slots(
+                    schedule=schedule, tasks_by_id=tasks, seal_info=seal_info, work_dir=work_dir,
+                    lock=lock, lock_sha256=seal_info["lock_sha256"], repo_root=REPO_ROOT,
+                    execution_mode="production", run_id=schedule["run_id"],
+                    caller_fn=lambda _p: {}, ping_fn=None,
+                )
+            # score -> rejected
+            with self.assertRaises(runner.SealVerificationError):
+                runner.score_generations(
+                    suite_dir=suite_dir, lock_file=lock_path, output_dir=out_dir,
+                    execution_mode="production", trusted_manifest_path=trusted_manifest,
+                )
+            # analyze -> rejected and records INVALID (never STRONG_REPLICATION)
+            with self.assertRaises(runner.SealVerificationError):
+                runner.analyze_results(
+                    suite_dir=suite_dir, lock_file=lock_path, output_dir=out_dir,
+                    execution_mode="production", trusted_manifest_path=trusted_manifest,
+                )
+            rep = json.loads((work_dir / runner.REPORT_JSON_FILENAME).read_text(encoding="utf-8"))
+            self.assertEqual(rep["final_status"], "INVALID")
+
+    def test_r14_full_432_synthetic_production_e2e_succeeds(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="c2b_r14_") as tmp:
+            root = Path(tmp)
+            suite_dir, lock_path, trusted_manifest = _build_synthetic_sealed_suite(root)
+            out_dir = root / "out"
+
+            work_dir, _, _, gen_lock = _run_synthetic_production_generation(
+                suite_dir, lock_path, trusted_manifest, out_dir, g3_correct=True, g5_correct=False
+            )
+            scoring_lock = runner.score_generations(
+                suite_dir=suite_dir, lock_file=lock_path, output_dir=out_dir,
+                execution_mode="production", trusted_manifest_path=trusted_manifest,
+            )
+            report = runner.analyze_results(
+                suite_dir=suite_dir, lock_file=lock_path, output_dir=out_dir,
+                execution_mode="production", trusted_manifest_path=trusted_manifest,
+            )
+            self.assertEqual(report["final_status"], "STRONG_REPLICATION")
+            self.assertEqual(report["total_slots_verified"], 432)
+            self.assertTrue(report["independent_regrade_verified"])
+            self.assertEqual(report["provenance"]["generation_lock_sha256"], gen_lock["generation_lock_sha256"])
+            self.assertEqual(report["provenance"]["scoring_lock_sha256"], scoring_lock["scoring_lock_sha256"])
+            self.assertTrue((work_dir / runner.REPORT_JSON_FILENAME).is_file())
+            self.assertTrue((work_dir / runner.REPORT_MD_FILENAME).is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
