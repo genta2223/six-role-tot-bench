@@ -24,8 +24,8 @@
       "bytes": 108307
     },
     "colab/run_cycle2b_432.py": {
-      "sha256": "daf8400c7b38f0944604cdff9bfab37c64665830ac0848146e49b6afa6b00a61",
-      "bytes": 39177
+      "sha256": "b8b630cc80b8a623dc82efce73b6794ebe410bcf0efeb1d4d1c408c5307e7dec",
+      "bytes": 115092
     },
     "docs/EVALUATION_RUBRIC.md": {
       "sha256": "ae63915d460bd5515ea62bc11a465bcf7c926ac875f7b6876dbb0461744960ad",
@@ -48,8 +48,8 @@
       "bytes": 11137
     },
     "manifests/cycle2b_preregistration_lock.json": {
-      "sha256": "bb200692204d962ba013bceff3ebc16f580e235002d78e080bb73f483dfb90e8",
-      "bytes": 1174
+      "sha256": "3440cab32a17d0eb7be39ca9ad7bdc25d33b1c16f2c218aca58e72f9c5019cd4",
+      "bytes": 1623
     },
     "prompts/g0_cot.md": {
       "sha256": "47bd4e2f737d8a4c4693c18740c7d325052528460afd0cee10f36f3ba5ee09c3",
@@ -164,8 +164,8 @@
       "bytes": 215783
     },
     "tests/test_run_cycle2b_432.py": {
-      "sha256": "417e9c278ad9301c5e0d8a3116ca4d13c8290959ff6b2f372df5673d7ce1dfd5",
-      "bytes": 11662
+      "sha256": "6667b57bfd724d910f33e0ffbcdd44e68db0d346a8cc7b8e04070c14c748a3f7",
+      "bytes": 41443
     }
   }
 }

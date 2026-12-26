@@ -14,6 +14,17 @@
   "replications_per_group": 3,
   "total_slots": 432,
   "assignment_seed": 20261226,
+  "coin_seed": 20261226,
+  "block_seed": 446131143,
+  "author_source_mapping": {
+    "source_a": "Source A",
+    "source_b": "Source B",
+    "source_c": "Source C"
+  },
+  "expected_schedule_manifest_sha256": "99c76b83e65326094120ec7652f0bbef9bb1c70eab06b1d128dd7b5a67bc008b",
+  "expected_schedule_body_canon_sha256": "ddc2d8e454da7975ce9815f272743d7cac4136048de2e8732a5c19c5ae3b8747",
+  "bootstrap_iterations": 100000,
+  "bootstrap_seed": 20261225,
   "sealed_suite_reference": {
     "suite": "six-role-tot-bench-sealed/suite_v2",
     "sealed_utc": "2026-12-26T12:45:36.223435+00:00",
