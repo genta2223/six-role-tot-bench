@@ -497,36 +497,63 @@ def _parse_sha256sums(sums_text: str) -> Dict[str, str]:
     return entries
 
 
-def _extract_manifest_file_hashes(manifest_obj: Mapping[str, Any]) -> Dict[str, str]:
-    """Extract {rel_posix_path: sha256} from suite_v2_sealed_manifest.json supporting dict/list/tasks layouts."""
-    out: Dict[str, str] = {}
-    files_field = manifest_obj.get("files")
-    if isinstance(files_field, Mapping):
-        for rel_p, meta in files_field.items():
-            norm = str(rel_p).replace("\\", "/")
-            if isinstance(meta, Mapping) and isinstance(meta.get("sha256"), str):
-                out[norm] = meta["sha256"].lower()
-            elif isinstance(meta, str):
-                out[norm] = meta.lower()
-    elif isinstance(files_field, list):
-        for item in files_field:
-            if not isinstance(item, Mapping):
-                continue
-            rel_p = item.get("path") or item.get("rel_path")
-            digest = item.get("sha256")
-            if isinstance(rel_p, str) and isinstance(digest, str):
-                out[rel_p.replace("\\", "/")] = digest.lower()
+def _extract_manifest_file_entries(manifest_obj: Mapping[str, Any]) -> Tuple[Dict[str, str], Dict[str, int]]:
+    """Extract ({rel_posix_path: sha256}, {rel_posix_path: bytes}) from suite_v2_sealed_manifest.json.
 
-    if not out and isinstance(manifest_obj.get("tasks"), list):
-        for item in manifest_obj["tasks"]:
+    Supports both the real suite_v2 schema (`tasks` list with `json_relpath`/`json_bytes`/`json_sha256`
+    and `grader_relpath`/`grader_bytes`/`grader_sha256`) and legacy/synthetic `files` dict/list layouts.
+    """
+    hashes: Dict[str, str] = {}
+    sizes: Dict[str, int] = {}
+
+    tasks_field = manifest_obj.get("tasks")
+    if isinstance(tasks_field, list):
+        for item in tasks_field:
             if not isinstance(item, Mapping):
                 continue
-            for p_key, h_key in (("json_path", "json_sha256"), ("grader_path", "grader_sha256")):
-                rp = item.get(p_key)
+            for p_keys, h_key, b_key in (
+                (("json_relpath", "json_path"), "json_sha256", "json_bytes"),
+                (("grader_relpath", "grader_path"), "grader_sha256", "grader_bytes"),
+            ):
+                rp = None
+                for pk in p_keys:
+                    if isinstance(item.get(pk), str) and item[pk].strip():
+                        rp = item[pk].strip()
+                        break
                 dg = item.get(h_key)
                 if isinstance(rp, str) and isinstance(dg, str):
-                    out[rp.replace("\\", "/")] = dg.lower()
-    return out
+                    norm = rp.replace("\\", "/")
+                    if norm in hashes:
+                        raise SealVerificationError(f"Duplicate path in sealed manifest tasks: {norm}")
+                    hashes[norm] = dg.lower()
+                    b_val = item.get(b_key)
+                    if type(b_val) is int:
+                        sizes[norm] = b_val
+
+    if not hashes:
+        files_field = manifest_obj.get("files")
+        if isinstance(files_field, Mapping):
+            for rel_p, meta in files_field.items():
+                norm = str(rel_p).replace("\\", "/")
+                if isinstance(meta, Mapping) and isinstance(meta.get("sha256"), str):
+                    hashes[norm] = meta["sha256"].lower()
+                    if type(meta.get("bytes")) is int:
+                        sizes[norm] = meta["bytes"]
+                elif isinstance(meta, str):
+                    hashes[norm] = meta.lower()
+        elif isinstance(files_field, list):
+            for item in files_field:
+                if not isinstance(item, Mapping):
+                    continue
+                rel_p = item.get("path") or item.get("rel_path") or item.get("relpath")
+                digest = item.get("sha256")
+                if isinstance(rel_p, str) and isinstance(digest, str):
+                    norm = rel_p.replace("\\", "/")
+                    hashes[norm] = digest.lower()
+                    if type(item.get("bytes")) is int:
+                        sizes[norm] = item["bytes"]
+
+    return hashes, sizes
 
 
 def verify_sealed_suite(
@@ -579,7 +606,7 @@ def verify_sealed_suite(
 
     sums_entries = _parse_sha256sums(sums_bytes.decode("utf-8"))
     manifest_obj = json.loads(manifest_bytes.decode("utf-8"))
-    manifest_entries = _extract_manifest_file_hashes(manifest_obj)
+    manifest_entries, manifest_sizes = _extract_manifest_file_entries(manifest_obj)
 
     if len(sums_entries) != EXPECTED_SEALED_FILES:
         raise SealVerificationError(
@@ -638,6 +665,10 @@ def verify_sealed_suite(
             raise SealVerificationError(
                 f"SEALED_FILE_HASH_MISMATCH ({rel_path}): expected={expected_sha}, actual={actual_sha}"
             )
+        if rel_path in manifest_sizes and len(raw_bytes) != manifest_sizes[rel_path]:
+            raise SealVerificationError(
+                f"SEALED_FILE_SIZE_MISMATCH ({rel_path}): expected={manifest_sizes[rel_path]}, actual={len(raw_bytes)}"
+            )
         verified_files[rel_path] = actual_sha
         verified_bytes[rel_path] = raw_bytes
 
@@ -690,9 +721,15 @@ def load_verified_tasks(
         if not isinstance(is_clean, bool):
             raise SealVerificationError(f"Task {tid} missing boolean is_clean_control/is_clean.")
 
+        fam_id = data.get("source_family_id")
+        if not isinstance(fam_id, str) or not fam_id.strip():
+            fam_id = data.get("family_id")
+        if not isinstance(fam_id, str) or not fam_id.strip():
+            raise SealVerificationError(f"Task {tid} missing non-empty string source_family_id/family_id.")
+
         tasks_by_id[tid] = {
             "task_id": tid,
-            "source_family_id": data["source_family_id"],
+            "source_family_id": fam_id.strip(),
             "author_source": norm_src,
             "author_source_raw": raw_src,
             "category": data["category"],

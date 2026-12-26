@@ -1363,6 +1363,189 @@ class TestRunCycle2B432(unittest.TestCase):
             self.assertTrue((work_dir / runner.REPORT_JSON_FILENAME).is_file())
             self.assertTrue((work_dir / runner.REPORT_MD_FILENAME).is_file())
 
+    def test_real_suite_v2_manifest_tasks_schema_verify_and_schedule(self) -> None:
+        """Regression test for real suite_v2_sealed_manifest.json schema (`tasks` with json_relpath/grader_relpath/bytes/sha256)."""
+        with tempfile.TemporaryDirectory(prefix="c2b_realschema_") as tmp:
+            root = Path(tmp)
+            suite_dir = root / "real_schema_suite_v2"
+            suite_dir.mkdir(parents=True, exist_ok=True)
+
+            tasks_manifest_list: list[dict[str, object]] = []
+            sums_lines: list[str] = []
+            task_meta_list: list[dict[str, object]] = []
+
+            fam_idx = 0
+            for src_dir, prefix in SOURCES:
+                norm_src = runner.EXPECTED_AUTHOR_SOURCE_MAP[src_dir]
+                for cat_idx, cat in enumerate(CATEGORIES, start=1):
+                    bdir_rel = f"{src_dir}/batch{cat_idx}_{cat}"
+                    bdir = suite_dir / bdir_rel
+                    bdir.mkdir(parents=True, exist_ok=True)
+                    for is_clean in (False, True):
+                        tc = "C" if is_clean else "T"
+                        for rank in (1, 2, 3):
+                            fam_idx += 1
+                            tid = f"{prefix}_{cat[:3].upper()}_{tc}_{rank:02d}"
+                            fam_id = f"REAL_SCHEMA_FAM_{fam_idx:03d}"
+                            task_obj = {
+                                "task_id": tid,
+                                "source_family_id": fam_id,
+                                "author_source": src_dir,
+                                "category": cat,
+                                "is_clean_control": is_clean,
+                                "selection_rank": rank,
+                                "title": f"Task {tid}",
+                                "prompt": f"Return {{\"ans\": 42}} for {tid}.",
+                                "scoring_rubric_100": {"ans": 100},
+                                "reference_answer_submission": '<<<FINAL_SUBMISSION>>>{"ans":42}<<<END_FINAL_SUBMISSION>>>',
+                                "reference_derivation": "Constant 42.",
+                                "qa_cases": [
+                                    {
+                                        "case_id": f"{tid}_ref",
+                                        "kind": "reference",
+                                        "input": '<<<FINAL_SUBMISSION>>>{"ans":42}<<<END_FINAL_SUBMISSION>>>',
+                                        "expected_score": 100,
+                                    }
+                                ],
+                            }
+                            task_meta_list.append(
+                                {
+                                    "task_id": tid,
+                                    "category": cat,
+                                    "is_clean": is_clean,
+                                    "author_source": norm_src,
+                                    "source_family_id": fam_id,
+                                }
+                            )
+                            j_rel = f"{bdir_rel}/{tid}.json"
+                            p_rel = f"{bdir_rel}/grade_{tid}.py"
+                            j_bytes = (json.dumps(task_obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+                            p_bytes = DEFAULT_GRADER_TEMPLATE.encode("utf-8")
+                            (suite_dir / j_rel).write_bytes(j_bytes)
+                            (suite_dir / p_rel).write_bytes(p_bytes)
+                            j_sha = _sha256_bytes(j_bytes)
+                            p_sha = _sha256_bytes(p_bytes)
+
+                            tasks_manifest_list.append(
+                                {
+                                    "author_source": src_dir,
+                                    "task_id": tid,
+                                    "category": cat,
+                                    "is_clean_control": is_clean,
+                                    "qa_case_count": 1,
+                                    "ast_assert_count": 0,
+                                    "json_relpath": j_rel,
+                                    "json_bytes": len(j_bytes),
+                                    "json_sha256": j_sha,
+                                    "grader_relpath": p_rel,
+                                    "grader_bytes": len(p_bytes),
+                                    "grader_sha256": p_sha,
+                                }
+                            )
+                            sums_lines.append(f"{j_sha}  {j_rel}")
+                            sums_lines.append(f"{p_sha}  {p_rel}")
+
+            sums_lines.sort(key=lambda ln: ln.split("  ", 1)[1])
+            sums_bytes = ("\n".join(sums_lines) + "\n").encode("utf-8")
+            (suite_dir / runner.SEALED_SHA256SUMS_NAME).write_bytes(sums_bytes)
+
+            # Exact real suite_v2_sealed_manifest.json top-level & tasks schema
+            manifest_obj = {
+                "suite": "six-role-tot-bench-sealed/suite_v2",
+                "sealed_utc": "2026-12-26T12:45:36.223435+00:00",
+                "python_version": "3.12.0",
+                "total_tasks": 72,
+                "source_counts": {"source_a": 24, "source_b": 24, "source_c": 24},
+                "total_qa_cases": 72,
+                "source_c_audit_reference": {"audit_id": "INDEPENDENT-ZERO-TRUST-SC24-REAUDIT-V15", "verdict": "GO"},
+                "tasks": tasks_manifest_list,
+            }
+            manifest_bytes = (json.dumps(manifest_obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            (suite_dir / runner.SEALED_MANIFEST_NAME).write_bytes(manifest_bytes)
+
+            coin_seed, block_seed = runner._derive_seeds(20261226)
+            exp_sched = generate_cycle2b_manifest(
+                tasks=task_meta_list,
+                coin_seed=coin_seed,
+                block_seed=block_seed,
+                backend="gemini",
+                model_id="gemini-3.5-flash-lite",
+                max_output_tokens=8192,
+                temperature=0.3,
+                max_attempts=3,
+                experiment_id="CYCLE_2B_INDEPENDENT_HOLDOUT",
+            )
+            exp_core = runner._extract_schedule_core(exp_sched)
+            exp_msha, exp_bsha = runner.compute_schedule_hashes(exp_core)
+
+            lock_obj = {
+                "schema_version": "1.0.0",
+                "experiment_id": "CYCLE_2B_INDEPENDENT_HOLDOUT",
+                "design_profile": "DESIGN_V1",
+                "gate_a_commit_sha": "e58d9bc5d90e2061c76b49da43ae8f3a4925ee0a",
+                "target_model": "gemini-3.5-flash-lite",
+                "max_output_tokens": 8192,
+                "temperature": 0.3,
+                "groups": ["G3_six_role_tot", "G5_role_free_tot"],
+                "total_tasks": 72,
+                "replications_per_group": 3,
+                "total_slots": 432,
+                "assignment_seed": 20261226,
+                "coin_seed": coin_seed,
+                "block_seed": block_seed,
+                "author_source_mapping": dict(runner.EXPECTED_AUTHOR_SOURCE_MAP),
+                "expected_schedule_manifest_sha256": exp_msha,
+                "expected_schedule_body_canon_sha256": exp_bsha,
+                "bootstrap_iterations": 100000,
+                "bootstrap_seed": 20261225,
+                "sealed_suite_reference": {
+                    "suite": "six-role-tot-bench-sealed/suite_v2",
+                    "manifest_master_sha256": _sha256_bytes(manifest_bytes),
+                    "sha256sums_master_sha256": _sha256_bytes(sums_bytes),
+                },
+            }
+            lock_bytes = (json.dumps(lock_obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            lock_path = root / "real_schema_lock.json"
+            lock_path.write_bytes(lock_bytes)
+
+            trusted_manifest_obj = {
+                "schema_version": "1.0.0",
+                "files": {
+                    runner.TRUSTED_LOCK_REL_PATH: {
+                        "sha256": _sha256_bytes(lock_bytes),
+                        "bytes": len(lock_bytes),
+                    }
+                },
+            }
+            trusted_manifest_path = root / "trusted_manifest.json"
+            trusted_manifest_path.write_bytes(
+                (json.dumps(trusted_manifest_obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            )
+
+            # 1) verify-seal passes with 144 files verified
+            seal_info = runner.verify_sealed_suite(
+                suite_dir, lock_path, execution_mode="production", trusted_manifest_path=trusted_manifest_path
+            )
+            self.assertTrue(seal_info["verified"])
+            self.assertEqual(seal_info["verified_file_count"], 144)
+
+            # 2) load_verified_tasks + ensure_schedule passes and matches both expected schedule hashes
+            tasks = runner.load_verified_tasks(
+                seal_info["verified_bytes"], seal_info["verified_files"], seal_info["lock"]
+            )
+            self.assertEqual(len(tasks), 72)
+            self.assertEqual(tasks["SA_EMP_C_01"]["author_source"], "Source A")
+            self.assertTrue(tasks["SA_EMP_C_01"]["is_clean"])
+
+            work_dir = runner.resolve_work_dir(root / "out", "production")
+            schedule = runner.ensure_schedule(
+                tasks, seal_info["lock"], seal_info["lock_sha256"], work_dir,
+                execution_mode="production", run_id="real-schema-test",
+            )
+            self.assertEqual(schedule["manifest_sha256"], exp_msha)
+            self.assertEqual(schedule["schedule_body_canon_sha256"], exp_bsha)
+            self.assertEqual(schedule["slot_count"], 432)
+
 
 if __name__ == "__main__":
     unittest.main()
