@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 38,
+  "file_count": 41,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -23,6 +23,10 @@
       "sha256": "d5ec34cb783e86fad4b36b351e76ab4a45409b2c19e78da0ddd892f769c2e28b",
       "bytes": 108307
     },
+    "colab/run_cycle2b_432.py": {
+      "sha256": "daf8400c7b38f0944604cdff9bfab37c64665830ac0848146e49b6afa6b00a61",
+      "bytes": 39177
+    },
     "docs/EVALUATION_RUBRIC.md": {
       "sha256": "ae63915d460bd5515ea62bc11a465bcf7c926ac875f7b6876dbb0461744960ad",
       "bytes": 12142
@@ -42,6 +46,10 @@
     "docs/WORKFLOW_PROTOCOL.md": {
       "sha256": "53bf975bda4f713503ce49cbb2f0dc2311965eef7d4bd9e86b4fb529dfbb0e6b",
       "bytes": 11137
+    },
+    "manifests/cycle2b_preregistration_lock.json": {
+      "sha256": "bb200692204d962ba013bceff3ebc16f580e235002d78e080bb73f483dfb90e8",
+      "bytes": 1174
     },
     "prompts/g0_cot.md": {
       "sha256": "47bd4e2f737d8a4c4693c18740c7d325052528460afd0cee10f36f3ba5ee09c3",
@@ -154,6 +162,10 @@
     "tests/test_pipeline_integrity.py": {
       "sha256": "b60d90b01f25b6e020129949b246dff2a6cf139467d84932cf85102ddc52be00",
       "bytes": 215783
+    },
+    "tests/test_run_cycle2b_432.py": {
+      "sha256": "417e9c278ad9301c5e0d8a3116ca4d13c8290959ff6b2f372df5673d7ce1dfd5",
+      "bytes": 11662
     }
   }
 }

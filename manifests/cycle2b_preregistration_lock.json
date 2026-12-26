@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0.0",
+  "experiment_id": "CYCLE_2B_INDEPENDENT_HOLDOUT",
+  "design_profile": "DESIGN_V1",
+  "gate_a_commit_sha": "e58d9bc5d90e2061c76b49da43ae8f3a4925ee0a",
+  "target_model": "gemini-3.5-flash-lite",
+  "max_output_tokens": 8192,
+  "temperature": 0.3,
+  "groups": [
+    "G3_six_role_tot",
+    "G5_role_free_tot"
+  ],
+  "total_tasks": 72,
+  "replications_per_group": 3,
+  "total_slots": 432,
+  "assignment_seed": 20261226,
+  "sealed_suite_reference": {
+    "suite": "six-role-tot-bench-sealed/suite_v2",
+    "sealed_utc": "2026-12-26T12:45:36.223435+00:00",
+    "total_qa_cases": 1766,
+    "cleanroom_determinism_passed": "3532/3532",
+    "manifest_master_sha256": "cab1c3f2dbb09af14ecc073cd0264f98e9638328dc939d3f006604eb67856899",
+    "sha256sums_master_sha256": "5f59d64cbd7d6e60b6f32ada453833a4863c22bee91b22852b16afe62273c469",
+    "source_c_audit_id": "INDEPENDENT-ZERO-TRUST-SC24-REAUDIT-V15",
+    "source_c_audit_verdict": "GO",
+    "source_c_bundle_zip_sha256": "bce1e87b66a91e2ad122506894a9c7f0ac3a7466bb458375b9e1a490b7653bf2",
+    "source_c_bundle_manifest_sha256": "cb91675fe299f57139942d030c7fb2991b913ee1aa35517e28c9ec8ae67c45bb"
+  }
+}
