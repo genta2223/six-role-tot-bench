@@ -257,6 +257,148 @@ class TestFrontierMath5(unittest.TestCase):
             ):
                 self.assertNotIn(leak_tok, prompt_md)
 
+    def test_resume_skips_completed_and_retries_error_slots(self) -> None:
+        mod = _load_runner_module()
+        public_doc = json.loads(PUBLIC_PATH.read_text(encoding="utf-8"))
+        schedule = mod._build_schedule(list(public_doc["problems"]), seed=20261227)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            run_dir = Path(tmpdir) / "gemini-3.5-flash-lite"
+            run_dir.mkdir(parents=True, exist_ok=True)
+            ckpt_path = run_dir / "generations_checkpoint.jsonl"
+
+            # Seed 4 completed slots (0..3) and 1 failed slot (4)
+            seed_lines = []
+            for idx in range(5):
+                slot = schedule[idx]
+                pid = slot["problem_id"]
+                arm_id = slot["arm_id"]
+                if idx < 4:
+                    txt = f"### 最終解答\nRESUMED_OK_SLOT_{idx}\n\n### 完全な証明\nVerified cached proof."
+                    rec = {
+                        "slot_idx": idx,
+                        "problem_id": pid,
+                        "arm_id": arm_id,
+                        "model": "gemini-3.5-flash-lite",
+                        "mode": "dry-run",
+                        "requested_max_output_tokens": 12288,
+                        "model_output_limit": None,
+                        "effective_max_tokens": 12288,
+                        "temperature": 0.3,
+                        "prompt_chars": 100,
+                        "prompt_sha256": "0" * 64,
+                        "response_text": txt,
+                        "response_sha256": hashlib.sha256(txt.encode("utf-8")).hexdigest(),
+                        "in_tokens": 100,
+                        "out_tokens": 200,
+                        "thinking_tokens": 300,
+                        "total_tokens": 600,
+                        "finish_reason": "STOP",
+                        "latency_s": 1.23,
+                        "error": None,
+                        "utc_timestamp": "2026-12-28T00:00:00+00:00",
+                    }
+                else:
+                    rec = {
+                        "slot_idx": idx,
+                        "problem_id": pid,
+                        "arm_id": arm_id,
+                        "model": "gemini-3.5-flash-lite",
+                        "mode": "dry-run",
+                        "requested_max_output_tokens": 12288,
+                        "model_output_limit": None,
+                        "effective_max_tokens": 12288,
+                        "temperature": 0.3,
+                        "prompt_chars": 100,
+                        "prompt_sha256": "0" * 64,
+                        "response_text": "",
+                        "response_sha256": hashlib.sha256(b"").hexdigest(),
+                        "in_tokens": None,
+                        "out_tokens": None,
+                        "thinking_tokens": None,
+                        "total_tokens": None,
+                        "finish_reason": "API_ERROR",
+                        "latency_s": 600.0,
+                        "error": "TimeoutError: simulated timeout",
+                        "utc_timestamp": "2026-12-28T00:01:00+00:00",
+                    }
+                seed_lines.append(json.dumps(rec, ensure_ascii=False))
+            ckpt_path.write_bytes(("\n".join(seed_lines) + "\n").encode("utf-8"))
+
+            cmd = [
+                sys.executable,
+                str(RUNNER_PATH),
+                "--mode",
+                "dry-run",
+                "--model",
+                "gemini-3.5-flash-lite",
+                "--output-dir",
+                tmpdir,
+                "--seed",
+                "20261227",
+                "--resume",
+                "--request-timeout-s",
+                "600",
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + "\n" + proc.stdout)
+
+            # Verify progress logs on stderr (4 skipped, 6 started)
+            self.assertEqual(proc.stderr.count("SKIP (resumed from checkpoint"), 4)
+            self.assertEqual(proc.stderr.count("] START "), 6)
+
+            # Verify final generations_10.jsonl has 10 clean records sorted 0..9
+            gen_path = run_dir / "generations_10.jsonl"
+            records = [
+                json.loads(ln)
+                for ln in gen_path.read_text(encoding="utf-8").splitlines()
+                if ln.strip()
+            ]
+            self.assertEqual(len(records), 10)
+            self.assertEqual([r["slot_idx"] for r in records], list(range(10)))
+            for idx in range(4):
+                self.assertIn(f"RESUMED_OK_SLOT_{idx}", records[idx]["response_text"])
+                self.assertEqual(records[idx]["finish_reason"], "STOP")
+            # Slot 4 was retried and succeeded
+            self.assertIsNone(records[4]["error"])
+            self.assertEqual(records[4]["finish_reason"], "DRY_RUN")
+
+            lock = json.loads((run_dir / "run_lock.json").read_text(encoding="utf-8"))
+            self.assertTrue(lock["resume"])
+            self.assertEqual(lock["resumed_slots_count"], 4)
+            self.assertEqual(lock["request_timeout_s"], 600)
+            self.assertEqual(lock["api_error_count"], 0)
+
+            # Verify blind_key.json matches a fresh non-resume run with the same seed
+            with tempfile.TemporaryDirectory() as fresh_dir:
+                fresh_cmd = [
+                    sys.executable,
+                    str(RUNNER_PATH),
+                    "--mode",
+                    "dry-run",
+                    "--model",
+                    "gemini-3.5-flash-lite",
+                    "--output-dir",
+                    fresh_dir,
+                    "--seed",
+                    "20261227",
+                ]
+                pf = subprocess.run(fresh_cmd, capture_output=True, text=True, check=False)
+                self.assertEqual(pf.returncode, 0, msg=pf.stderr)
+                k_resumed = json.loads((run_dir / "blind_key.json").read_text(encoding="utf-8"))
+                k_fresh = json.loads(
+                    (Path(fresh_dir) / "gemini-3.5-flash-lite" / "blind_key.json").read_text(encoding="utf-8")
+                )
+                for pid in ("FM5_P1", "FM5_P2", "FM5_P3", "FM5_P4", "FM5_P5"):
+                    self.assertEqual(
+                        k_resumed["mapping"][pid]["Response A"]["arm_id"],
+                        k_fresh["mapping"][pid]["Response A"]["arm_id"],
+                    )
+                    self.assertEqual(
+                        k_resumed["mapping"][pid]["Response B"]["arm_id"],
+                        k_fresh["mapping"][pid]["Response B"]["arm_id"],
+                    )
+
     def test_ast_assert_zero_and_lf_unified(self) -> None:
         py_files = sorted(FM5_ROOT.rglob("*.py"))
         self.assertGreaterEqual(len(py_files), 2)

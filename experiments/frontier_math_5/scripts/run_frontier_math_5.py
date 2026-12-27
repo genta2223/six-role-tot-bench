@@ -16,6 +16,7 @@ import json
 import os
 import random
 import re
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -126,7 +127,30 @@ def _build_schedule(problems: List[Dict[str, Any]], seed: int) -> List[Dict[str,
     return slots
 
 
-def _create_genai_client() -> Tuple[Any, Any, str]:
+def _append_checkpoint_record(ckpt_path: Path, record: Dict[str, Any]) -> None:
+    ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(record, ensure_ascii=False) + "\n"
+    with ckpt_path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(line)
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def _load_checkpoint_completed(ckpt_path: Path) -> Dict[int, Dict[str, Any]]:
+    completed: Dict[int, Dict[str, Any]] = {}
+    if not ckpt_path.exists():
+        return completed
+    for raw_line in ckpt_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        rec = json.loads(line)
+        if rec.get("error") is None and rec.get("finish_reason") != "API_ERROR":
+            completed[int(rec["slot_idx"])] = rec
+    return completed
+
+
+def _create_genai_client(request_timeout_s: int = 600) -> Tuple[Any, Any, str]:
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable is not set.")
@@ -138,7 +162,8 @@ def _create_genai_client() -> Tuple[Any, Any, str]:
     if retry_cls is None or http_cls is None:
         raise RuntimeError("SDK_AUTO_RETRY_DISABLE_UNSUPPORTED_FAIL_CLOSED")
     retry_opts = retry_cls(attempts=1)
-    http_opts = http_cls(retry_options=retry_opts)
+    timeout_ms = max(1000, int(request_timeout_s) * 1000)
+    http_opts = http_cls(timeout=timeout_ms, retry_options=retry_opts)
     client = genai.Client(api_key=api_key, http_options=http_opts)
     try:
         sdk_ver = importlib.metadata.version("google-genai")
@@ -313,6 +338,8 @@ def run_benchmark(
     max_output_tokens: int,
     temperature: float,
     seed: int,
+    resume: bool = False,
+    request_timeout_s: int = 600,
 ) -> int:
     public_doc = _load_public_tasks()
     templates_doc = _load_arm_templates()
@@ -327,6 +354,13 @@ def run_benchmark(
     sanitized_model = _sanitize_model_name(model_name)
     run_dir = output_dir / sanitized_model
     run_dir.mkdir(parents=True, exist_ok=True)
+    ckpt_path = run_dir / "generations_checkpoint.jsonl"
+
+    completed_by_slot: Dict[int, Dict[str, Any]] = {}
+    if resume:
+        completed_by_slot = _load_checkpoint_completed(ckpt_path)
+    elif ckpt_path.exists():
+        ckpt_path.unlink()
 
     client: Any = None
     genai_types: Any = None
@@ -335,7 +369,7 @@ def run_benchmark(
     model_input_limit: Optional[int] = None
 
     if mode == "run":
-        client, genai_types, sdk_version = _create_genai_client()
+        client, genai_types, sdk_version = _create_genai_client(request_timeout_s=request_timeout_s)
         model_info = client.models.get(model=model_name)
         raw_out_lim = getattr(model_info, "output_token_limit", None)
         raw_in_lim = getattr(model_info, "input_token_limit", None)
@@ -351,10 +385,38 @@ def run_benchmark(
     )
 
     records: List[Dict[str, Any]] = []
+    resumed_slots_count = 0
+    total_slots = len(schedule)
+
     for slot in schedule:
         pid = str(slot["problem_id"])
         arm_id = str(slot["arm_id"])
         slot_idx = int(slot["slot_idx"])
+
+        if resume and slot_idx in completed_by_slot:
+            cached = completed_by_slot[slot_idx]
+            if str(cached.get("problem_id")) != pid or str(cached.get("arm_id")) != arm_id:
+                raise ValueError(
+                    f"CHECKPOINT_SCHEDULE_MISMATCH at slot {slot_idx}: "
+                    f"expected ({pid}, {arm_id}), got ({cached.get('problem_id')}, {cached.get('arm_id')})"
+                )
+            records.append(cached)
+            resumed_slots_count += 1
+            print(
+                f"[slot {slot_idx + 1}/{total_slots}] {pid} | {arm_id} | "
+                f"SKIP (resumed from checkpoint; out={cached.get('out_tokens')} "
+                f"think={cached.get('thinking_tokens')} fr={cached.get('finish_reason')})",
+                file=sys.stderr,
+                flush=True,
+            )
+            continue
+
+        print(
+            f"[slot {slot_idx + 1}/{total_slots}] START {pid} | {arm_id}",
+            file=sys.stderr,
+            flush=True,
+        )
+
         prompt_text = _render_arm_prompt(
             templates_doc=templates_doc,
             arm_id=arm_id,
@@ -408,7 +470,15 @@ def run_benchmark(
                 "error": None,
                 "utc_timestamp": datetime.now(timezone.utc).isoformat(),
             }
+            _append_checkpoint_record(ckpt_path, record)
             records.append(record)
+            print(
+                f"[slot {slot_idx + 1}/{total_slots}] {pid} | {arm_id} | "
+                f"out={record['out_tokens']} think={record['thinking_tokens']} "
+                f"fr={record['finish_reason']} lat={record['latency_s']}s",
+                file=sys.stderr,
+                flush=True,
+            )
             continue
 
         # Live execution (single attempt, fail-closed retry=1)
@@ -446,32 +516,40 @@ def run_benchmark(
         lat_s = time.perf_counter() - t0
 
         safe_text = raw_text if raw_text is not None else ""
-        records.append(
-            {
-                "slot_idx": slot_idx,
-                "problem_id": pid,
-                "arm_id": arm_id,
-                "model": model_name,
-                "mode": mode,
-                "requested_max_output_tokens": max_output_tokens,
-                "model_output_limit": model_output_limit,
-                "effective_max_tokens": effective_max_tokens,
-                "temperature": temperature,
-                "prompt_chars": len(prompt_text),
-                "prompt_sha256": prompt_sha,
-                "response_text": safe_text,
-                "response_sha256": _sha256_text(safe_text),
-                "in_tokens": in_tok,
-                "out_tokens": out_tok,
-                "thinking_tokens": think_tok,
-                "total_tokens": tot_tok,
-                "finish_reason": finish_reason,
-                "latency_s": round(lat_s, 4),
-                "error": err_str,
-                "utc_timestamp": datetime.now(timezone.utc).isoformat(),
-            }
+        record = {
+            "slot_idx": slot_idx,
+            "problem_id": pid,
+            "arm_id": arm_id,
+            "model": model_name,
+            "mode": mode,
+            "requested_max_output_tokens": max_output_tokens,
+            "model_output_limit": model_output_limit,
+            "effective_max_tokens": effective_max_tokens,
+            "temperature": temperature,
+            "prompt_chars": len(prompt_text),
+            "prompt_sha256": prompt_sha,
+            "response_text": safe_text,
+            "response_sha256": _sha256_text(safe_text),
+            "in_tokens": in_tok,
+            "out_tokens": out_tok,
+            "thinking_tokens": think_tok,
+            "total_tokens": tot_tok,
+            "finish_reason": finish_reason,
+            "latency_s": round(lat_s, 4),
+            "error": err_str,
+            "utc_timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+        _append_checkpoint_record(ckpt_path, record)
+        records.append(record)
+        print(
+            f"[slot {slot_idx + 1}/{total_slots}] {pid} | {arm_id} | "
+            f"out={out_tok} think={think_tok} fr={finish_reason} "
+            f"lat={record['latency_s']}s" + (f" err={err_str}" if err_str else ""),
+            file=sys.stderr,
+            flush=True,
         )
 
+    records.sort(key=lambda r: int(r["slot_idx"]))
     gen_path = run_dir / "generations_10.jsonl"
     jsonl_body = "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n"
     _write_text_lf(gen_path, jsonl_body)
@@ -485,13 +563,16 @@ def run_benchmark(
     )
 
     run_lock = {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
         "suite_id": "FRONTIER_MATH_5",
         "mode": mode,
         "model": model_name,
         "sanitized_model": sanitized_model,
         "sdk_version": sdk_version,
         "http_retry_attempts": 1,
+        "request_timeout_s": int(request_timeout_s),
+        "resume": bool(resume),
+        "resumed_slots_count": resumed_slots_count,
         "seed": seed,
         "temperature": temperature,
         "requested_max_output_tokens": max_output_tokens,
@@ -714,6 +795,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--max-output-tokens", type=int, default=12288, help="Requested max output tokens.")
     parser.add_argument("--temperature", type=float, default=0.3, help="Sampling temperature.")
     parser.add_argument("--seed", type=int, default=20261227, help="Deterministic shuffle & blind seed.")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume from existing generations_checkpoint.jsonl, skipping error-free completed slots.",
+    )
+    parser.add_argument(
+        "--request-timeout-s",
+        type=int,
+        default=600,
+        help="Per-request HTTP timeout in seconds (default: 600).",
+    )
     args = parser.parse_args(argv)
 
     if args.mode == "list-models":
@@ -729,6 +821,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         max_output_tokens=int(args.max_output_tokens),
         temperature=float(args.temperature),
         seed=int(args.seed),
+        resume=bool(args.resume),
+        request_timeout_s=int(args.request_timeout_s),
     )
 
 
