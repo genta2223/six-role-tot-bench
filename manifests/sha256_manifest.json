@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 261,
+  "file_count": 263,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -874,6 +874,14 @@
     "experiments/frontier_math_5/prompts/arm_templates.json": {
       "sha256": "b4865e943bca51e7614bcc8488b51a81ca2f280b850153e143d0b6972865aeaf",
       "bytes": 4480
+    },
+    "experiments/frontier_math_5/reports/frontier_math_5_4models_metrics.json": {
+      "sha256": "89ac4e0636245245cdb6e196840432f6dfd00bd3f757aedcdd8ae3d53623378a",
+      "bytes": 24655
+    },
+    "experiments/frontier_math_5/reports/frontier_math_5_4models_summary.md": {
+      "sha256": "82fe306dafc88de0938c1d600522d4e4ca954abfbf4b9f21708b8ee565d33b4f",
+      "bytes": 6280
     },
     "experiments/frontier_math_5/scripts/run_frontier_math_5.py": {
       "sha256": "73a73c688e75678633eb2c47519242ac5dfb495e164c9a614173356736b71297",

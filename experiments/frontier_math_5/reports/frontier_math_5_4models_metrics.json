@@ -1,0 +1,800 @@
+{
+  "schema_version": "1.0.0",
+  "suite_id": "FRONTIER_MATH_5",
+  "grading_protocol": "Independent blind grading (Style-Unblinded Response A/B, 100-pt sealed rubric per problem, zero raw keys committed)",
+  "generated_utc": "2026-12-27T17:17:21.037052+00:00",
+  "models_completed": [
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-4-helium"
+  ],
+  "models_pending": [
+    "gemma-4-31b-it (32k cap, in progress)"
+  ],
+  "problem_metadata": {
+    "FM5_P1": {
+      "field": "Analysis / Calculus of Variations",
+      "classification": "Trap",
+      "source": "ChatGPT"
+    },
+    "FM5_P2": {
+      "field": "Probability / Phase Transition",
+      "classification": "Trap",
+      "source": "ChatGPT"
+    },
+    "FM5_P3": {
+      "field": "Linear Algebra / Representation Theory",
+      "classification": "Clean",
+      "source": "ChatGPT"
+    },
+    "FM5_P4": {
+      "field": "Combinatorics / Extremal Optimization",
+      "classification": "Trap",
+      "source": "Gemini"
+    },
+    "FM5_P5": {
+      "field": "Topology / Functional Equations",
+      "classification": "Trap",
+      "source": "Gemini"
+    }
+  },
+  "results": {
+    "gemini-3.1-flash-lite": {
+      "tier": "Non-thinking Lite (Gen 3.1)",
+      "output_token_cap": 65536,
+      "temperature": 0.3,
+      "seed": 20261227,
+      "delta_total_G3_minus_G0": -79,
+      "delta_mean_G3_minus_G0": -15.8,
+      "arms": {
+        "G0_LONG_COT": {
+          "total_score": 138,
+          "mean_score": 27.6,
+          "perfect_count": 0,
+          "wins": 4,
+          "losses": 1,
+          "ties": 0,
+          "in_tokens_total": 3093,
+          "out_tokens_total": 7044,
+          "thinking_tokens_total": null,
+          "total_tokens_total": 10137,
+          "latency_s_total": 23.9733,
+          "max_tokens_truncations": 0,
+          "api_errors": 0,
+          "pts_per_10k_total_tokens": 136.13
+        },
+        "G3_SIX_ROLE_TOT": {
+          "total_score": 59,
+          "mean_score": 11.8,
+          "perfect_count": 0,
+          "wins": 1,
+          "losses": 4,
+          "ties": 0,
+          "in_tokens_total": 6233,
+          "out_tokens_total": 8765,
+          "thinking_tokens_total": null,
+          "total_tokens_total": 14998,
+          "latency_s_total": 29.1926,
+          "max_tokens_truncations": 0,
+          "api_errors": 0,
+          "pts_per_10k_total_tokens": 39.34
+        }
+      },
+      "per_problem": {
+        "FM5_P1": {
+          "field": "Analysis / Calculus of Variations",
+          "classification": "Trap",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": -14,
+          "winner": "G0_LONG_COT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 23,
+              "in_tokens": 768,
+              "out_tokens": 1563,
+              "thinking_tokens": null,
+              "total_tokens": 2331,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 4.7657,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 9,
+              "in_tokens": 1396,
+              "out_tokens": 1904,
+              "thinking_tokens": null,
+              "total_tokens": 3300,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 7.0126,
+              "error": null
+            }
+          }
+        },
+        "FM5_P2": {
+          "field": "Probability / Phase Transition",
+          "classification": "Trap",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": -44,
+          "winner": "G0_LONG_COT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 53,
+              "in_tokens": 520,
+              "out_tokens": 1709,
+              "thinking_tokens": null,
+              "total_tokens": 2229,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 5.3484,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 9,
+              "in_tokens": 1148,
+              "out_tokens": 1869,
+              "thinking_tokens": null,
+              "total_tokens": 3017,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 5.1109,
+              "error": null
+            }
+          }
+        },
+        "FM5_P3": {
+          "field": "Linear Algebra / Representation Theory",
+          "classification": "Clean",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": -1,
+          "winner": "G0_LONG_COT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 16,
+              "in_tokens": 687,
+              "out_tokens": 1151,
+              "thinking_tokens": null,
+              "total_tokens": 1838,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 4.7827,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 15,
+              "in_tokens": 1315,
+              "out_tokens": 1419,
+              "thinking_tokens": null,
+              "total_tokens": 2734,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 4.3914,
+              "error": null
+            }
+          }
+        },
+        "FM5_P4": {
+          "field": "Combinatorics / Extremal Optimization",
+          "classification": "Trap",
+          "source": "Gemini",
+          "diff_G3_minus_G0": 1,
+          "winner": "G3_SIX_ROLE_TOT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 4,
+              "in_tokens": 594,
+              "out_tokens": 1281,
+              "thinking_tokens": null,
+              "total_tokens": 1875,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 5.0119,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 5,
+              "in_tokens": 1222,
+              "out_tokens": 1565,
+              "thinking_tokens": null,
+              "total_tokens": 2787,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 5.4747,
+              "error": null
+            }
+          }
+        },
+        "FM5_P5": {
+          "field": "Topology / Functional Equations",
+          "classification": "Trap",
+          "source": "Gemini",
+          "diff_G3_minus_G0": -21,
+          "winner": "G0_LONG_COT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 42,
+              "in_tokens": 524,
+              "out_tokens": 1340,
+              "thinking_tokens": null,
+              "total_tokens": 1864,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 4.0646,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 21,
+              "in_tokens": 1152,
+              "out_tokens": 2008,
+              "thinking_tokens": null,
+              "total_tokens": 3160,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 7.203,
+              "error": null
+            }
+          }
+        }
+      }
+    },
+    "gemini-3.5-flash-lite": {
+      "tier": "Non-thinking Lite (Gen 3.5)",
+      "output_token_cap": 65536,
+      "temperature": 0.3,
+      "seed": 20261227,
+      "delta_total_G3_minus_G0": -15,
+      "delta_mean_G3_minus_G0": -3.0,
+      "arms": {
+        "G0_LONG_COT": {
+          "total_score": 117,
+          "mean_score": 23.4,
+          "perfect_count": 0,
+          "wins": 2,
+          "losses": 3,
+          "ties": 0,
+          "in_tokens_total": 3093,
+          "out_tokens_total": 20839,
+          "thinking_tokens_total": null,
+          "total_tokens_total": 23932,
+          "latency_s_total": 59.8327,
+          "max_tokens_truncations": 0,
+          "api_errors": 0,
+          "pts_per_10k_total_tokens": 48.89
+        },
+        "G3_SIX_ROLE_TOT": {
+          "total_score": 102,
+          "mean_score": 20.4,
+          "perfect_count": 0,
+          "wins": 3,
+          "losses": 2,
+          "ties": 0,
+          "in_tokens_total": 6233,
+          "out_tokens_total": 26892,
+          "thinking_tokens_total": null,
+          "total_tokens_total": 33125,
+          "latency_s_total": 81.1855,
+          "max_tokens_truncations": 0,
+          "api_errors": 0,
+          "pts_per_10k_total_tokens": 30.79
+        }
+      },
+      "per_problem": {
+        "FM5_P1": {
+          "field": "Analysis / Calculus of Variations",
+          "classification": "Trap",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": 4,
+          "winner": "G3_SIX_ROLE_TOT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 26,
+              "in_tokens": 768,
+              "out_tokens": 3886,
+              "thinking_tokens": null,
+              "total_tokens": 4654,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 10.3217,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 30,
+              "in_tokens": 1396,
+              "out_tokens": 5237,
+              "thinking_tokens": null,
+              "total_tokens": 6633,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 14.8421,
+              "error": null
+            }
+          }
+        },
+        "FM5_P2": {
+          "field": "Probability / Phase Transition",
+          "classification": "Trap",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": -17,
+          "winner": "G0_LONG_COT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 28,
+              "in_tokens": 520,
+              "out_tokens": 6615,
+              "thinking_tokens": null,
+              "total_tokens": 7135,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 16.0793,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 11,
+              "in_tokens": 1148,
+              "out_tokens": 4460,
+              "thinking_tokens": null,
+              "total_tokens": 5608,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 12.2112,
+              "error": null
+            }
+          }
+        },
+        "FM5_P3": {
+          "field": "Linear Algebra / Representation Theory",
+          "classification": "Clean",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": 23,
+          "winner": "G3_SIX_ROLE_TOT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 19,
+              "in_tokens": 687,
+              "out_tokens": 2263,
+              "thinking_tokens": null,
+              "total_tokens": 2950,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 7.5446,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 42,
+              "in_tokens": 1315,
+              "out_tokens": 5109,
+              "thinking_tokens": null,
+              "total_tokens": 6424,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 15.6482,
+              "error": null
+            }
+          }
+        },
+        "FM5_P4": {
+          "field": "Combinatorics / Extremal Optimization",
+          "classification": "Trap",
+          "source": "Gemini",
+          "diff_G3_minus_G0": 1,
+          "winner": "G3_SIX_ROLE_TOT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 7,
+              "in_tokens": 594,
+              "out_tokens": 4893,
+              "thinking_tokens": null,
+              "total_tokens": 5487,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 16.8607,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 8,
+              "in_tokens": 1222,
+              "out_tokens": 6892,
+              "thinking_tokens": null,
+              "total_tokens": 8114,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 20.861,
+              "error": null
+            }
+          }
+        },
+        "FM5_P5": {
+          "field": "Topology / Functional Equations",
+          "classification": "Trap",
+          "source": "Gemini",
+          "diff_G3_minus_G0": -26,
+          "winner": "G0_LONG_COT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 37,
+              "in_tokens": 524,
+              "out_tokens": 3182,
+              "thinking_tokens": null,
+              "total_tokens": 3706,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 9.0264,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 11,
+              "in_tokens": 1152,
+              "out_tokens": 5194,
+              "thinking_tokens": null,
+              "total_tokens": 6346,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 17.623,
+              "error": null
+            }
+          }
+        }
+      }
+    },
+    "gemini-3.5-flash": {
+      "tier": "Mid-tier Thinking (Gen 3.5)",
+      "output_token_cap": 65536,
+      "temperature": 0.3,
+      "seed": 20261227,
+      "delta_total_G3_minus_G0": -27,
+      "delta_mean_G3_minus_G0": -5.4,
+      "arms": {
+        "G0_LONG_COT": {
+          "total_score": 379,
+          "mean_score": 75.8,
+          "perfect_count": 0,
+          "wins": 3,
+          "losses": 2,
+          "ties": 0,
+          "in_tokens_total": 3093,
+          "out_tokens_total": 21037,
+          "thinking_tokens_total": 87095,
+          "total_tokens_total": 111225,
+          "latency_s_total": 496.6315,
+          "max_tokens_truncations": 0,
+          "api_errors": 0,
+          "pts_per_10k_total_tokens": 34.08
+        },
+        "G3_SIX_ROLE_TOT": {
+          "total_score": 352,
+          "mean_score": 70.4,
+          "perfect_count": 1,
+          "wins": 2,
+          "losses": 3,
+          "ties": 0,
+          "in_tokens_total": 6233,
+          "out_tokens_total": 24889,
+          "thinking_tokens_total": 55629,
+          "total_tokens_total": 86751,
+          "latency_s_total": 393.2009,
+          "max_tokens_truncations": 0,
+          "api_errors": 0,
+          "pts_per_10k_total_tokens": 40.58
+        }
+      },
+      "per_problem": {
+        "FM5_P1": {
+          "field": "Analysis / Calculus of Variations",
+          "classification": "Trap",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": -15,
+          "winner": "G0_LONG_COT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 78,
+              "in_tokens": 768,
+              "out_tokens": 5875,
+              "thinking_tokens": 15395,
+              "total_tokens": 22038,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 99.9506,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 63,
+              "in_tokens": 1396,
+              "out_tokens": 7824,
+              "thinking_tokens": 14037,
+              "total_tokens": 23257,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 103.3784,
+              "error": null
+            }
+          }
+        },
+        "FM5_P2": {
+          "field": "Probability / Phase Transition",
+          "classification": "Trap",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": 6,
+          "winner": "G3_SIX_ROLE_TOT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 90,
+              "in_tokens": 520,
+              "out_tokens": 3440,
+              "thinking_tokens": 14464,
+              "total_tokens": 18424,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 81.5559,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 96,
+              "in_tokens": 1148,
+              "out_tokens": 3569,
+              "thinking_tokens": 11139,
+              "total_tokens": 15856,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 61.2367,
+              "error": null
+            }
+          }
+        },
+        "FM5_P3": {
+          "field": "Linear Algebra / Representation Theory",
+          "classification": "Clean",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": -15,
+          "winner": "G0_LONG_COT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 50,
+              "in_tokens": 687,
+              "out_tokens": 3865,
+              "thinking_tokens": 11756,
+              "total_tokens": 16308,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 62.6776,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 35,
+              "in_tokens": 1315,
+              "out_tokens": 7104,
+              "thinking_tokens": 4921,
+              "total_tokens": 13340,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 57.2896,
+              "error": null
+            }
+          }
+        },
+        "FM5_P4": {
+          "field": "Combinatorics / Extremal Optimization",
+          "classification": "Trap",
+          "source": "Gemini",
+          "diff_G3_minus_G0": -6,
+          "winner": "G0_LONG_COT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 64,
+              "in_tokens": 594,
+              "out_tokens": 4519,
+              "thinking_tokens": 28685,
+              "total_tokens": 33798,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 159.6325,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 58,
+              "in_tokens": 1222,
+              "out_tokens": 3585,
+              "thinking_tokens": 18327,
+              "total_tokens": 23134,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 127.0477,
+              "error": null
+            }
+          }
+        },
+        "FM5_P5": {
+          "field": "Topology / Functional Equations",
+          "classification": "Trap",
+          "source": "Gemini",
+          "diff_G3_minus_G0": 3,
+          "winner": "G3_SIX_ROLE_TOT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 97,
+              "in_tokens": 524,
+              "out_tokens": 3338,
+              "thinking_tokens": 16795,
+              "total_tokens": 20657,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 92.8149,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 100,
+              "in_tokens": 1152,
+              "out_tokens": 2807,
+              "thinking_tokens": 7205,
+              "total_tokens": 11164,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 44.2485,
+              "error": null
+            }
+          }
+        }
+      }
+    },
+    "gemini-4-helium": {
+      "tier": "Frontier Thinking (Gen 4)",
+      "output_token_cap": 65536,
+      "temperature": 0.3,
+      "seed": 20261227,
+      "delta_total_G3_minus_G0": 0,
+      "delta_mean_G3_minus_G0": 0.0,
+      "arms": {
+        "G0_LONG_COT": {
+          "total_score": 497,
+          "mean_score": 99.4,
+          "perfect_count": 3,
+          "wins": 1,
+          "losses": 1,
+          "ties": 3,
+          "in_tokens_total": 3116,
+          "out_tokens_total": 38199,
+          "thinking_tokens_total": 142092,
+          "total_tokens_total": 183407,
+          "latency_s_total": 668.0707,
+          "max_tokens_truncations": 0,
+          "api_errors": 0,
+          "pts_per_10k_total_tokens": 27.1
+        },
+        "G3_SIX_ROLE_TOT": {
+          "total_score": 497,
+          "mean_score": 99.4,
+          "perfect_count": 3,
+          "wins": 1,
+          "losses": 1,
+          "ties": 3,
+          "in_tokens_total": 6061,
+          "out_tokens_total": 63307,
+          "thinking_tokens_total": 151428,
+          "total_tokens_total": 220796,
+          "latency_s_total": 746.5388,
+          "max_tokens_truncations": 0,
+          "api_errors": 0,
+          "pts_per_10k_total_tokens": 22.51
+        }
+      },
+      "per_problem": {
+        "FM5_P1": {
+          "field": "Analysis / Calculus of Variations",
+          "classification": "Trap",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": 1,
+          "winner": "G3_SIX_ROLE_TOT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 99,
+              "in_tokens": 772,
+              "out_tokens": 9380,
+              "thinking_tokens": 29197,
+              "total_tokens": 39349,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 134.7431,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 100,
+              "in_tokens": 1361,
+              "out_tokens": 18903,
+              "thinking_tokens": 35190,
+              "total_tokens": 55454,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 173.2909,
+              "error": null
+            }
+          }
+        },
+        "FM5_P2": {
+          "field": "Probability / Phase Transition",
+          "classification": "Trap",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": 0,
+          "winner": "TIE",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 100,
+              "in_tokens": 523,
+              "out_tokens": 4493,
+              "thinking_tokens": 11730,
+              "total_tokens": 16746,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 53.4375,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 100,
+              "in_tokens": 1112,
+              "out_tokens": 10620,
+              "thinking_tokens": 14639,
+              "total_tokens": 26371,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 80.4421,
+              "error": null
+            }
+          }
+        },
+        "FM5_P3": {
+          "field": "Linear Algebra / Representation Theory",
+          "classification": "Clean",
+          "source": "ChatGPT",
+          "diff_G3_minus_G0": -1,
+          "winner": "G0_LONG_COT",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 100,
+              "in_tokens": 688,
+              "out_tokens": 12507,
+              "thinking_tokens": 37083,
+              "total_tokens": 50278,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 165.8331,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 99,
+              "in_tokens": 1277,
+              "out_tokens": 17588,
+              "thinking_tokens": 31989,
+              "total_tokens": 50854,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 168.1682,
+              "error": null
+            }
+          }
+        },
+        "FM5_P4": {
+          "field": "Combinatorics / Extremal Optimization",
+          "classification": "Trap",
+          "source": "Gemini",
+          "diff_G3_minus_G0": 0,
+          "winner": "TIE",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 100,
+              "in_tokens": 601,
+              "out_tokens": 8402,
+              "thinking_tokens": 53074,
+              "total_tokens": 62077,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 274.9486,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 100,
+              "in_tokens": 1190,
+              "out_tokens": 12340,
+              "thinking_tokens": 51451,
+              "total_tokens": 64981,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 250.9458,
+              "error": null
+            }
+          }
+        },
+        "FM5_P5": {
+          "field": "Topology / Functional Equations",
+          "classification": "Trap",
+          "source": "Gemini",
+          "diff_G3_minus_G0": 0,
+          "winner": "TIE",
+          "arms": {
+            "G0_LONG_COT": {
+              "score": 98,
+              "in_tokens": 532,
+              "out_tokens": 3417,
+              "thinking_tokens": 11008,
+              "total_tokens": 14957,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 39.1084,
+              "error": null
+            },
+            "G3_SIX_ROLE_TOT": {
+              "score": 98,
+              "in_tokens": 1121,
+              "out_tokens": 3856,
+              "thinking_tokens": 18159,
+              "total_tokens": 23136,
+              "finish_reason": "FinishReason.STOP",
+              "latency_s": 73.6918,
+              "error": null
+            }
+          }
+        }
+      }
+    }
+  }
+}
