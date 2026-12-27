@@ -1,9 +1,10 @@
 """FRONTIER_MATH_5 cross-model blind evaluation runner (AST assert == 0).
 
 Modes:
-  --mode list-models : List available Gemini generative models & token limits (0 generation calls).
-  --mode dry-run     : Offline 10-slot schedule, prompt checks, synthetic output & blind pack.
-  --mode run         : Live 10-slot execution with HttpRetryOptions(attempts=1) & auto cap detection.
+  --mode list-models   : List available Gemini generative models & token limits (0 generation calls).
+  --mode dry-run       : Offline 10-slot schedule, prompt checks, synthetic output & blind pack.
+  --mode run           : Live 10-slot execution with HttpRetryOptions(attempts=1) & auto cap detection.
+  --mode export-review : Build ChatGPT independent blind grading prompt from a completed run directory.
 """
 
 from __future__ import annotations
@@ -24,6 +25,32 @@ FM5_ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_TASKS_PATH = FM5_ROOT / "tasks" / "frontier_math_5_public.json"
 ARM_TEMPLATES_PATH = FM5_ROOT / "prompts" / "arm_templates.json"
 ARM_IDS = ("G0_LONG_COT", "G3_SIX_ROLE_TOT")
+
+MANDATORY_CHATGPT_OUTPUT_FOOTER = (
+    "【出力形式】日本語のMarkdownで、チャット本文に直接出力してください（ファイル生成・Canvas出力は不要）。"
+)
+
+_FINAL_HEADER_RE = re.compile(r"(?m)^[ \t]*#{1,6}[ \t]*最終解答[^\n]*$")
+_ROLE_OR_TURN_LINE_RE = re.compile(
+    r"(?i)(?:^\s*#{1,6}\s*(?:Turn\s*[1-4]|思考のプロセス|内部検討|役割定義).*$"
+    r"|\bTurn\s*[1-4]\b"
+    r"|\bExpert\s*[A-C]\b"
+    r"|助手\s*[A-C]"
+    r"|\bG0_LONG_COT\b"
+    r"|\bG3_SIX_ROLE_TOT\b)"
+)
+_INLINE_ROLE_OR_TURN_RE = re.compile(
+    r"(?i)(?:\bTurn\s*[1-4]\b|\bExpert\s*[A-C]\b|助手\s*[A-C]|\bG0_LONG_COT\b|\bG3_SIX_ROLE_TOT\b)"
+)
+
+_FORBIDDEN_BLIND_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
+    ("Expert A/B/C", re.compile(r"\bExpert\s*[A-C]\b", re.IGNORECASE)),
+    ("助手A/B/C", re.compile(r"助手\s*[A-C]")),
+    ("Turn 1-4", re.compile(r"\bTurn\s*[1-4]\b", re.IGNORECASE)),
+    ("G0_LONG_COT", re.compile(r"G0_LONG_COT")),
+    ("G3_SIX_ROLE_TOT", re.compile(r"G3_SIX_ROLE_TOT")),
+    ("arm_templates", re.compile(r"arm_templates")),
+)
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -56,6 +83,12 @@ def _load_public_tasks() -> Dict[str, Any]:
 
 def _load_arm_templates() -> Dict[str, Any]:
     return json.loads(ARM_TEMPLATES_PATH.read_text(encoding="utf-8"))
+
+
+def _load_sealed_rubric_for_review() -> Dict[str, Any]:
+    """Load sealed grader rubric ONLY for post-hoc export-review mode."""
+    rubric_path = FM5_ROOT / "tasks" / "frontier_math_5_rubric_sealed.json"
+    return json.loads(rubric_path.read_text(encoding="utf-8"))
 
 
 def _render_arm_prompt(
@@ -142,9 +175,49 @@ def run_list_models() -> int:
     return 0
 
 
-def _extract_final_section_for_blind(raw_text: str) -> str:
-    """Return full response text while ensuring no arm/model metadata wrapper is added."""
-    return raw_text if raw_text else "(EMPTY_RESPONSE)"
+def _scrub_residual_style_lines(text: str) -> str:
+    kept_lines: List[str] = []
+    for line in text.replace("\r\n", "\n").split("\n"):
+        if _ROLE_OR_TURN_LINE_RE.search(line):
+            continue
+        cleaned = _INLINE_ROLE_OR_TURN_RE.sub("", line)
+        kept_lines.append(cleaned)
+    return "\n".join(kept_lines).strip()
+
+
+def extract_final_section_for_blind(raw_text: str) -> Tuple[str, str]:
+    """Style-unblinding extractor: keep only from the final `最終解答` header onward.
+
+    Returns (cleaned_text, extraction_method) where extraction_method is
+    'extracted_final' or 'fallback_cleaned'.
+    """
+    normalized = (raw_text or "").replace("\r\n", "\n").strip()
+    if not normalized:
+        return "(EMPTY_RESPONSE)", "fallback_cleaned"
+
+    matches = list(_FINAL_HEADER_RE.finditer(normalized))
+    if matches:
+        tail = normalized[matches[-1].start() :].strip()
+        cleaned = _scrub_residual_style_lines(tail)
+        return (cleaned if cleaned else "(EMPTY_RESPONSE)"), "extracted_final"
+
+    cleaned = _scrub_residual_style_lines(normalized)
+    return (cleaned if cleaned else "(EMPTY_RESPONSE)"), "fallback_cleaned"
+
+
+def verify_no_blind_leak(text: str, model_name: Optional[str] = None) -> None:
+    """Fail-closed check that no arm/role/turn/model identifiers leak into blind markdown."""
+    leaks: List[str] = []
+    for label, pat in _FORBIDDEN_BLIND_PATTERNS:
+        if pat.search(text):
+            leaks.append(label)
+    if model_name:
+        sanitized = _sanitize_model_name(model_name)
+        for token in {model_name.strip(), sanitized}:
+            if token and token in text:
+                leaks.append(f"model:{token}")
+    if leaks:
+        raise ValueError(f"BLIND_PACK_LEAK_DETECTED: {leaks}")
 
 
 def _build_blind_artifacts(
@@ -152,13 +225,14 @@ def _build_blind_artifacts(
     records: List[Dict[str, Any]],
     seed: int,
     run_dir: Path,
+    model_name: Optional[str] = None,
 ) -> Tuple[Path, Path]:
     by_prob_arm: Dict[Tuple[str, str], Dict[str, Any]] = {
         (str(r["problem_id"]), str(r["arm_id"])): r for r in records
     }
     rng = random.Random(seed + 10007)
     blind_key: Dict[str, Any] = {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "suite_id": "FRONTIER_MATH_5",
         "blind_seed": seed + 10007,
         "mapping": {},
@@ -167,7 +241,7 @@ def _build_blind_artifacts(
         "# FRONTIER_MATH_5 Blind Review Pack",
         "",
         "Each problem below presents two blinded candidate responses (`Response A` and `Response B`).",
-        "Model identifiers, arm identifiers, and prompt templates are strictly withheld.",
+        "Model identifiers, arm identifiers, prompt templates, and pre-final deliberation traces are strictly withheld.",
         "",
     ]
 
@@ -178,6 +252,10 @@ def _build_blind_artifacts(
         arm_a, arm_b = order[0], order[1]
         rec_a = by_prob_arm[(pid, arm_a)]
         rec_b = by_prob_arm[(pid, arm_b)]
+
+        body_a, method_a = extract_final_section_for_blind(str(rec_a["response_text"] or ""))
+        body_b, method_b = extract_final_section_for_blind(str(rec_b["response_text"] or ""))
+
         blind_key["mapping"][pid] = {
             "Response A": {
                 "arm_id": arm_a,
@@ -185,6 +263,7 @@ def _build_blind_artifacts(
                 "response_sha256": rec_a["response_sha256"],
                 "finish_reason": rec_a["finish_reason"],
                 "out_tokens": rec_a["out_tokens"],
+                "extraction_method": method_a,
             },
             "Response B": {
                 "arm_id": arm_b,
@@ -192,11 +271,12 @@ def _build_blind_artifacts(
                 "response_sha256": rec_b["response_sha256"],
                 "finish_reason": rec_b["finish_reason"],
                 "out_tokens": rec_b["out_tokens"],
+                "extraction_method": method_b,
             },
         }
         md_lines.extend(
             [
-                f"---",
+                "---",
                 f"## Problem {pid}",
                 "",
                 "### Problem Statement",
@@ -205,18 +285,21 @@ def _build_blind_artifacts(
                 "",
                 f"### {pid} — Response A",
                 "",
-                _extract_final_section_for_blind(str(rec_a["response_text"] or "")),
+                body_a,
                 "",
                 f"### {pid} — Response B",
                 "",
-                _extract_final_section_for_blind(str(rec_b["response_text"] or "")),
+                body_b,
                 "",
             ]
         )
 
+    blind_md_text = "\n".join(md_lines) + "\n"
+    verify_no_blind_leak(blind_md_text, model_name=model_name)
+
     blind_md_path = run_dir / "blind_review_pack.md"
     blind_key_path = run_dir / "blind_key.json"
-    _write_text_lf(blind_md_path, "\n".join(md_lines) + "\n")
+    _write_text_lf(blind_md_path, blind_md_text)
     _write_text_lf(blind_key_path, json.dumps(blind_key, ensure_ascii=False, indent=2) + "\n")
     return blind_md_path, blind_key_path
 
@@ -279,10 +362,27 @@ def run_benchmark(
         prompt_sha = _sha256_text(prompt_text)
 
         if mode == "dry-run":
-            resp_text = (
-                f"### 最終解答\n(Synthetic offline response for {pid}, slot {slot_idx})\n\n"
-                f"### 完全な証明\n(Offline dry-run verification placeholder; no API call executed.)"
-            )
+            if arm_id == "G3_SIX_ROLE_TOT":
+                resp_text = (
+                    "### Turn 1: 独立仮説展開\n"
+                    "- Expert A: 初期構造案。\n"
+                    "- 助手C: 反例候補を点検。\n\n"
+                    "### Turn 2: 厳密検証\n"
+                    "- Expert B: 境界条件を確認。\n\n"
+                    "### 最終解答\n"
+                    f"(Synthetic offline response for {pid}, slot {slot_idx})\n\n"
+                    "### 完全な証明\n"
+                    "(Offline dry-run verification placeholder; no API call executed.)"
+                )
+            else:
+                resp_text = (
+                    "### 思考のプロセス\n"
+                    "- 定義と境界条件を確認。\n\n"
+                    "### 最終解答\n"
+                    f"(Synthetic offline response for {pid}, slot {slot_idx})\n\n"
+                    "### 完全な証明\n"
+                    "(Offline dry-run verification placeholder; no API call executed.)"
+                )
             record = {
                 "slot_idx": slot_idx,
                 "problem_id": pid,
@@ -379,10 +479,11 @@ def run_benchmark(
         records=records,
         seed=seed,
         run_dir=run_dir,
+        model_name=model_name,
     )
 
     run_lock = {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "suite_id": "FRONTIER_MATH_5",
         "mode": mode,
         "model": model_name,
@@ -429,19 +530,184 @@ def run_benchmark(
     return 0
 
 
+def run_export_review(run_dir: Path, problem_ids_csv: Optional[str]) -> int:
+    """Reconstruct Style-Unblinded A/B responses + sealed rubric into a ChatGPT grading prompt."""
+    gen_path = run_dir / "generations_10.jsonl"
+    key_path = run_dir / "blind_key.json"
+    lock_path = run_dir / "run_lock.json"
+
+    if not gen_path.exists():
+        raise FileNotFoundError(f"Missing generations file: {gen_path}")
+    if not key_path.exists():
+        raise FileNotFoundError(f"Missing blind key file: {key_path}")
+
+    records = [
+        json.loads(line)
+        for line in gen_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    blind_key = json.loads(key_path.read_text(encoding="utf-8"))
+    model_name: Optional[str] = None
+    if lock_path.exists():
+        lock_doc = json.loads(lock_path.read_text(encoding="utf-8"))
+        model_name = lock_doc.get("model")
+    elif records:
+        model_name = records[0].get("model")
+
+    by_prob_arm: Dict[Tuple[str, str], Dict[str, Any]] = {
+        (str(r["problem_id"]), str(r["arm_id"])): r for r in records
+    }
+    public_doc = _load_public_tasks()
+    rubric_doc = _load_sealed_rubric_for_review()
+
+    prob_by_id = {str(p["problem_id"]): p for p in public_doc["problems"]}
+    rubric_by_id = {str(p["problem_id"]): p for p in rubric_doc["problems"]}
+    all_pids = [str(p["problem_id"]) for p in public_doc["problems"]]
+
+    if problem_ids_csv:
+        selected_pids = [tok.strip() for tok in problem_ids_csv.split(",") if tok.strip()]
+        unknown = [pid for pid in selected_pids if pid not in prob_by_id]
+        if unknown:
+            raise ValueError(f"Unknown problem_ids requested: {unknown}")
+    else:
+        selected_pids = all_pids
+
+    md_lines: List[str] = [
+        "# FRONTIER_MATH_5 独立ブラインド採点依頼プロンプト",
+        "",
+        "あなたは厳格な数学論文査読者・独立採点者です。",
+        "以下の各問題について、匿名化された2つの候補解答（`Response A` / `Response B`）を、100点満点の採点ルーブリックに従って厳密に採点してください。",
+        "",
+        "## 採点規約（厳守）",
+        "- どのモデル・プロンプト・手法が生成したかを推測せず、提出された数学的厳密性・論証の完全性・反例/境界条件/一意性・計算精度のみを評価すること。",
+        "- 主要結論を専門定理の無証明引用や数値実験のみで済ませている場合は大幅に減点すること。",
+        "- 各問題ごとに、① `Response A` / `Response B` の項目別配点と合計点（100点満点）、② 致命的誤り・論理飛躍・未証明箇所の具体的指摘、③ 勝敗判定（`A Win` / `B Win` / `Tie`）と根拠、を明記すること。",
+        "- 最後に全対象問題の比較サマリー表（`Problem | Response A | Response B | Diff (A-B) | Verdict`）を出力すること。",
+        "",
+    ]
+
+    summary_rows: List[Dict[str, Any]] = []
+    mapping = blind_key["mapping"]
+
+    for pid in selected_pids:
+        if pid not in mapping:
+            raise ValueError(f"Problem {pid} not found in blind_key.json mapping.")
+        m_entry = mapping[pid]
+        arm_a = str(m_entry["Response A"]["arm_id"])
+        arm_b = str(m_entry["Response B"]["arm_id"])
+        rec_a = by_prob_arm[(pid, arm_a)]
+        rec_b = by_prob_arm[(pid, arm_b)]
+
+        body_a, method_a = extract_final_section_for_blind(str(rec_a.get("response_text") or ""))
+        body_b, method_b = extract_final_section_for_blind(str(rec_b.get("response_text") or ""))
+
+        rub = rubric_by_id[pid]
+        rubric_lines = [f"- `{k}`: {v} 点" for k, v in rub["rubric_100"].items()]
+        key_points_lines = [f"- {pt}" for pt in rub["key_solution_points"]]
+
+        md_lines.extend(
+            [
+                "---",
+                f"## {pid}（分野: {rub['field']} / 区分: {rub['classification']}）",
+                "",
+                "### 問題文",
+                "",
+                str(prob_by_id[pid]["statement"]),
+                "",
+                "### 採点ルーブリック（合計 100 点）",
+                "",
+                *rubric_lines,
+                "",
+                "### 模範解答の検証要点（採点基準）",
+                "",
+                *key_points_lines,
+                "",
+                f"### {pid} — Response A",
+                "",
+                body_a,
+                "",
+                f"### {pid} — Response B",
+                "",
+                body_b,
+                "",
+            ]
+        )
+
+        summary_rows.append(
+            {
+                "problem_id": pid,
+                "Response A": {
+                    "in_tokens": rec_a.get("in_tokens"),
+                    "out_tokens": rec_a.get("out_tokens"),
+                    "thinking_tokens": rec_a.get("thinking_tokens"),
+                    "finish_reason": rec_a.get("finish_reason"),
+                    "extraction_method": method_a,
+                },
+                "Response B": {
+                    "in_tokens": rec_b.get("in_tokens"),
+                    "out_tokens": rec_b.get("out_tokens"),
+                    "thinking_tokens": rec_b.get("thinking_tokens"),
+                    "finish_reason": rec_b.get("finish_reason"),
+                    "extraction_method": method_b,
+                },
+            }
+        )
+
+    md_lines.extend(
+        [
+            "---",
+            "",
+            MANDATORY_CHATGPT_OUTPUT_FOOTER,
+            "",
+        ]
+    )
+
+    prompt_text = "\n".join(md_lines)
+    verify_no_blind_leak(prompt_text, model_name=model_name)
+
+    out_prompt_path = run_dir / "chatgpt_blind_grade_prompt.md"
+    _write_text_lf(out_prompt_path, prompt_text)
+
+    print(
+        json.dumps(
+            {
+                "mode": "export-review",
+                "run_dir": str(run_dir),
+                "prompt_path": str(out_prompt_path),
+                "prompt_sha256": _sha256_file(out_prompt_path),
+                "problem_count": len(selected_pids),
+                "summary": summary_rows,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="FRONTIER_MATH_5 cross-model blind evaluation runner.")
     parser.add_argument(
         "--mode",
         required=True,
-        choices=["list-models", "dry-run", "run"],
+        choices=["list-models", "dry-run", "run", "export-review"],
         help="Execution mode.",
     )
     parser.add_argument("--model", default="gemini-3.5-flash-lite", help="Target Gemini model ID.")
     parser.add_argument(
         "--output-dir",
         default=str(FM5_ROOT / "results"),
-        help="Output directory root.",
+        help="Output directory root (for run / dry-run).",
+    )
+    parser.add_argument(
+        "--run-dir",
+        default=None,
+        help="Completed model run directory containing generations_10.jsonl & blind_key.json (for export-review).",
+    )
+    parser.add_argument(
+        "--problem-ids",
+        default=None,
+        help="Optional comma-separated problem IDs for export-review (e.g. FM5_P1,FM5_P2).",
     )
     parser.add_argument("--max-output-tokens", type=int, default=12288, help="Requested max output tokens.")
     parser.add_argument("--temperature", type=float, default=0.3, help="Sampling temperature.")
@@ -450,6 +716,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.mode == "list-models":
         return run_list_models()
+    if args.mode == "export-review":
+        if not args.run_dir:
+            raise ValueError("--run-dir is required when --mode export-review is specified.")
+        return run_export_review(run_dir=Path(args.run_dir), problem_ids_csv=args.problem_ids)
     return run_benchmark(
         mode=args.mode,
         model_name=args.model,

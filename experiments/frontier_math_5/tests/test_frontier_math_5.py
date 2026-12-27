@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import importlib.util
 import json
 import subprocess
 import sys
@@ -17,9 +18,22 @@ RUBRIC_PATH = FM5_ROOT / "tasks" / "frontier_math_5_rubric_sealed.json"
 TEMPLATES_PATH = FM5_ROOT / "prompts" / "arm_templates.json"
 RUNNER_PATH = FM5_ROOT / "scripts" / "run_frontier_math_5.py"
 
+EXPECTED_CHATGPT_FOOTER = (
+    "【出力形式】日本語のMarkdownで、チャット本文に直接出力してください（ファイル生成・Canvas出力は不要）。"
+)
+
 
 def _sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _load_runner_module():
+    spec = importlib.util.spec_from_file_location("run_frontier_math_5", str(RUNNER_PATH))
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Failed to load run_frontier_math_5 module spec.")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 class TestFrontierMath5(unittest.TestCase):
@@ -63,12 +77,57 @@ class TestFrontierMath5(unittest.TestCase):
         for prob in problems:
             self.assertEqual(sum(prob["rubric_100"].values()), 100)
 
-    def test_runner_never_references_sealed_rubric_and_sets_retry_1(self) -> None:
+    def test_run_and_dry_run_never_touch_sealed_rubric_and_retry_1(self) -> None:
         src = RUNNER_PATH.read_text(encoding="utf-8")
-        self.assertNotIn("rubric_sealed", src)
-        self.assertNotIn("frontier_math_5_rubric_sealed", src)
         self.assertIn("HttpRetryOptions", src)
         self.assertIn("attempts=1", src)
+
+        tree = ast.parse(src, filename=str(RUNNER_PATH))
+        funcs = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+        self.assertIn("run_benchmark", funcs)
+        self.assertIn("run_list_models", funcs)
+        self.assertIn("run_export_review", funcs)
+
+        # Verify run_benchmark and run_list_models never call _load_sealed_rubric_for_review or reference rubric_sealed
+        for fname in ("run_benchmark", "run_list_models", "_build_blind_artifacts"):
+            fnode = funcs[fname]
+            for sub in ast.walk(fnode):
+                if isinstance(sub, ast.Name):
+                    self.assertNotEqual(sub.id, "_load_sealed_rubric_for_review")
+                if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                    self.assertNotIn("rubric_sealed", sub.value)
+
+    def test_style_unblinding_strips_turn_and_role_preamble(self) -> None:
+        mod = _load_runner_module()
+        g3_dummy = (
+            "### Turn 1: 独立仮説展開\n"
+            "- Expert A: 対称性から考える。\n"
+            "- 助手C: 反例をチェック。\n\n"
+            "### Turn 2: 厳密検証\n"
+            "- Expert B: 境界条件を点検。\n\n"
+            "#### 最終解答\n"
+            "最小値は 3 である。\n\n"
+            "### 完全な証明\n"
+            "構成と非存在証明をここに示す。\n"
+        )
+        cleaned, method = mod.extract_final_section_for_blind(g3_dummy)
+        self.assertEqual(method, "extracted_final")
+        self.assertIn("最小値は 3 である。", cleaned)
+        self.assertIn("構成と非存在証明をここに示す。", cleaned)
+        for forbidden in ("Turn 1", "Turn 2", "Expert A", "Expert B", "助手C"):
+            self.assertNotIn(forbidden, cleaned)
+
+        no_header_dummy = (
+            "### Turn 1: 検討\n"
+            "- Expert A: 仮説\n"
+            "- 助手C: 点検\n"
+            "結論として m = 3 が成り立つ。\n"
+        )
+        fb_cleaned, fb_method = mod.extract_final_section_for_blind(no_header_dummy)
+        self.assertEqual(fb_method, "fallback_cleaned")
+        self.assertIn("結論として m = 3 が成り立つ。", fb_cleaned)
+        for forbidden in ("Turn 1", "Expert A", "助手C"):
+            self.assertNotIn(forbidden, fb_cleaned)
 
     def test_dry_run_end_to_end_and_blind_pack_zero_leak(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -116,7 +175,20 @@ class TestFrontierMath5(unittest.TestCase):
             self.assertEqual(lock["output_hashes"]["blind_key.json"], _sha256_file(blind_key_path))
 
             blind_md = blind_md_path.read_text(encoding="utf-8")
-            for leak_tok in ("G0_LONG_COT", "G3_SIX_ROLE_TOT", "gemini-3.5-flash-lite", "arm_templates"):
+            for leak_tok in (
+                "G0_LONG_COT",
+                "G3_SIX_ROLE_TOT",
+                "gemini-3.5-flash-lite",
+                "arm_templates",
+                "Expert A",
+                "Expert B",
+                "助手C",
+                "Turn 1",
+                "Turn 2",
+                "思考のプロセス",
+                "extracted_final",
+                "fallback_cleaned",
+            ):
                 self.assertNotIn(leak_tok, blind_md)
             for pid in ("FM5_P1", "FM5_P2", "FM5_P3", "FM5_P4", "FM5_P5"):
                 self.assertIn(f"### {pid} — Response A", blind_md)
@@ -127,6 +199,61 @@ class TestFrontierMath5(unittest.TestCase):
             for pid, entry in blind_key["mapping"].items():
                 arms = {entry["Response A"]["arm_id"], entry["Response B"]["arm_id"]}
                 self.assertEqual(arms, {"G0_LONG_COT", "G3_SIX_ROLE_TOT"}, f"Invalid bijection for {pid}")
+                self.assertEqual(entry["Response A"]["extraction_method"], "extracted_final")
+                self.assertEqual(entry["Response B"]["extraction_method"], "extracted_final")
+
+    def test_export_review_generates_blind_chatgpt_prompt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dry_cmd = [
+                sys.executable,
+                str(RUNNER_PATH),
+                "--mode",
+                "dry-run",
+                "--model",
+                "gemini-3.5-flash-lite",
+                "--output-dir",
+                tmpdir,
+            ]
+            p1 = subprocess.run(dry_cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(p1.returncode, 0, msg=p1.stderr)
+            run_dir = Path(tmpdir) / "gemini-3.5-flash-lite"
+
+            exp_cmd = [
+                sys.executable,
+                str(RUNNER_PATH),
+                "--mode",
+                "export-review",
+                "--run-dir",
+                str(run_dir),
+                "--problem-ids",
+                "FM5_P1,FM5_P2",
+            ]
+            p2 = subprocess.run(exp_cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(p2.returncode, 0, msg=p2.stderr + "\n" + p2.stdout)
+
+            summary = json.loads(p2.stdout)
+            self.assertEqual(summary["mode"], "export-review")
+            self.assertEqual(summary["problem_count"], 2)
+            prompt_path = Path(summary["prompt_path"])
+            self.assertTrue(prompt_path.exists())
+
+            prompt_md = prompt_path.read_text(encoding="utf-8")
+            self.assertIn(EXPECTED_CHATGPT_FOOTER, prompt_md)
+            self.assertIn("### FM5_P1 — Response A", prompt_md)
+            self.assertIn("### FM5_P2 — Response B", prompt_md)
+            self.assertNotIn("### FM5_P3 — Response A", prompt_md)
+            self.assertIn("採点ルーブリック（合計 100 点）", prompt_md)
+
+            for leak_tok in (
+                "G0_LONG_COT",
+                "G3_SIX_ROLE_TOT",
+                "gemini-3.5-flash-lite",
+                "Expert A",
+                "助手C",
+                "Turn 1",
+                "思考のプロセス",
+            ):
+                self.assertNotIn(leak_tok, prompt_md)
 
     def test_ast_assert_zero_and_lf_unified(self) -> None:
         py_files = sorted(FM5_ROOT.rglob("*.py"))

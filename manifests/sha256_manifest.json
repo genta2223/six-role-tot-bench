@@ -796,8 +796,8 @@
       "bytes": 4480
     },
     "experiments/frontier_math_5/scripts/run_frontier_math_5.py": {
-      "sha256": "5b26745b939adaf528bb26067fab0f80d5f9931bb3ae278c8ffe1af3d0849e7a",
-      "bytes": 16686
+      "sha256": "581a9d567a7e5d18230d777d32e2667032b4dcb385ca3846c3998d5550c031b5",
+      "bytes": 27814
     },
     "experiments/frontier_math_5/tasks/frontier_math_5_public.json": {
       "sha256": "c2a06ca8e03269b96c42b50d7b12615367136d1c2e6298bc19ac5e174e202786",
@@ -808,8 +808,8 @@
       "bytes": 7056
     },
     "experiments/frontier_math_5/tests/test_frontier_math_5.py": {
-      "sha256": "57ebc9e66a1ccadb45619a074ddda05f20d94c35f6756dd7d879cd584d550fae",
-      "bytes": 6373
+      "sha256": "e5309d7b0c1e57f0d1c9156e14e83639a573d0bbf9df415f39b7368c1af013f3",
+      "bytes": 11757
     },
     "manifests/cycle2b_preregistration_lock.json": {
       "sha256": "3440cab32a17d0eb7be39ca9ad7bdc25d33b1c16f2c218aca58e72f9c5019cd4",
