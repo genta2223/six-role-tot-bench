@@ -1,0 +1,126 @@
+{
+  "task_id": "SB_LOG_C_01",
+  "source_family_id": "FAM_SB_13",
+  "author_source": "source_b",
+  "category": "logic_trap",
+  "is_clean_control": true,
+  "selection_rank": 1,
+  "title": "四種類の資材の配分計画",
+  "prompt": "四種類の資材の使用個数を、それぞれ非負整数x、y、z、wとする。使用個数は次の二つの等式を同時に満たさなければならない。\n\nx+y+z+w=14\n2x+y+3z=23\n\nさらに、各資材の使用個数には次の上下限がある。すべての端点を含む。\n\n0≦x≦7\n0≦y≦6\n0≦z≦8\n0≦w≦5\n\n配分の評価値をF=3x+5y+2z+4wと定義する。\n\n次の三つを求めよ。\n1. すべての条件を満たす異なる順序付き整数組(x,y,z,w)の総数。\n2. 条件を満たす整数組の中で達成できるFの最大値。\n3. 最大値を達成する整数組。本問の最大化解は一意である。\n\n【解答仕様】\n必須キーは count、maximum、solution の3個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\ncount は問1の非負整数、maximum は問2の非負整数とする。\nsolution は問3の整数組をx、y、z、wの順に並べた長さ4の非負整数配列とする。小数、文字列、真偽値は認めない。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "total": 100,
+    "items": [
+      {
+        "field": "count",
+        "points": 40,
+        "criterion": "実行可能な整数組の総数が正しい。"
+      },
+      {
+        "field": "maximum",
+        "points": 30,
+        "criterion": "目的量Fの最大値が正しい。"
+      },
+      {
+        "field": "solution",
+        "points": 30,
+        "criterion": "最大値を達成する整数組が指定順序で正しい。"
+      }
+    ],
+    "aggregation": "各項目を独立に完全一致判定し、獲得した整数点を加算する。項目内の部分点はない。",
+    "invalid_submission": "タグ、JSON構文、重複キー、キー集合、型、配列長、非負整数条件のいずれかに違反した場合は全体を0点とする。等式や資材の上限を満たすかどうかはsolutionの正誤判定に含める。"
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"count\":18,\"maximum\":53,\"solution\":[7,6,1,0]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "第2式からy=23-2x-3zを得る。これを第1式に代入するとw=x+2z-9となる。したがって整数x、zを決めるとy、wは一意に定まる。\nyの上下限から17≦2x+3z≦23、wの上下限から9≦x+2z≦14を得る。これらと0≦x≦7を合わせると、固定したzに対するxの下限はmax(0,ceil((17-3z)/2),9-2z)、上限はmin(7,floor((23-3z)/2),14-2z)となる。\nz=0では候補なし。z=1ではx=7。z=2ではx=6,7。z=3ではx=4,5,6,7。z=4ではx=3,4,5。z=5ではx=1,2,3,4。z=6ではx=0,1,2。z=7ではx=0。z=8では候補なし。総数は0+1+2+4+3+4+3+1+0=18。\n目的量にy、wを代入するとF=79-3x-5zとなる。固定したzについてxが最小のときFが最大となる。実行可能なz=1,2,3,4,5,6,7に対する最大値は順に53,51,52,50,51,49,44である。全体の最大値は53で、唯一の達成条件はx=7、z=1。これよりy=6、w=0となる。元の等式は7+6+1+0=14、14+6+3=23を満たし、F=21+30+2=53である。",
+  "qa_cases": [
+    {
+      "case_id": "SB_LOG_C_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":18,\"maximum\":53,\"solution\":[7,6,1,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_C_01_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":17,\"maximum\":52,\"solution\":[4,6,3,1]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_01_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":17,\"maximum\":53,\"solution\":[7,6,1,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_LOG_C_01_partial_count_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":18,\"maximum\":52,\"solution\":[4,6,3,1]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SB_LOG_C_01_partial_incorrect_solution",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":18,\"maximum\":53,\"solution\":[4,6,3,1]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 70
+    },
+    {
+      "case_id": "SB_LOG_C_01_boundary",
+      "kind": "boundary",
+      "input": "計算完了\n<<<FINAL_SUBMISSION>>>\n{\"solution\":[7,6,1,0],\"maximum\":53,\"count\":18}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_C_01_boundary_zero",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":0,\"maximum\":0,\"solution\":[0,0,0,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_01_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":18,\"maximum\":53}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_01_malformed_negative",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":18,\"maximum\":53,\"solution\":[7,6,1,-1]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_01_malformed_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":18,\"maximum\":53,\"solution\":[7,6,true,false]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_01_malformed_string",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":\"18\",\"maximum\":53,\"solution\":[7,6,1,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_01_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":17,\"count\":18,\"maximum\":53,\"solution\":[7,6,1,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_01_malformed_long_array",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":18,\"maximum\":53,\"solution\":[7,6,1,0,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_01_malformed_missing_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count\":18,\"maximum\":53,\"solution\":[7,6,1,0]}",
+      "expected_score": 0
+    }
+  ]
+}

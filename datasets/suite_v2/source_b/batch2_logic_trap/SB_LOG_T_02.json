@@ -1,0 +1,125 @@
+{
+  "task_id": "SB_LOG_T_02",
+  "source_family_id": "FAM_SB_10",
+  "author_source": "source_b",
+  "category": "logic_trap",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "運用方式の選択と保証利得",
+  "prompt": "ある設備について、運用方式A、B、C、Dのうち一つを選択する。環境状態はS1、S2、S3、S4のいずれか一つである。各運用方式の利得は、状態S1、S2、S3、S4の順に次のとおりである。\n\nA：[7,3,8,5]\nB：[4,9,4,6]\nC：[6,4,7,9]\nD：[7,6,2,9]\n\n利得は大きいほど望ましい。すべての状態が発生し得る。状態の発生確率は与えられていない。運用方式の混合、確率的な選択、複数方式の同時使用は認めない。\n\n以下の二つの運用規則を考える。\n\n規則I：環境状態を知る前に一つの運用方式を確定し、その後は変更できない。\n規則II：環境状態を正確に知った後、その状態に応じて一つの運用方式を選択できる。\n\n保証利得とは、採用した選択方法について、発生し得るすべての状態にわたる利得の最小値をいう。\n\n次の四つを求めよ。\n1. 規則Iで達成できる最大の保証利得。\n2. 規則Iで問1の保証利得を達成する運用方式の集合。\n3. 規則IIで達成できる最大の保証利得。\n4. 各状態について、その状態で得られる利得自体を最大にする運用方式の集合。最大利得を与える方式が複数あればすべて含める。\n\n【解答仕様】\n必須キーは fixed、actions、adaptive、by_state の4個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\nfixed は問1の整数、actions は問2の集合を表す文字列、adaptive は問3の整数とする。\nby_state は問4の集合をS1、S2、S3、S4の順に並べた長さ4の文字列配列とする。\n各集合はA、B、C、Dの順に対応する長さ4の半角文字列で表す。含む方式を1、含まない方式を0とする。例えば集合{A,C}は \"1010\" と表す。各集合には少なくとも一つの方式を含める。整数欄に小数、文字列、真偽値は認めない。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "total": 100,
+    "items": [
+      {
+        "field": "fixed",
+        "points": 25,
+        "criterion": "規則Iの最大保証利得が正しい。"
+      },
+      {
+        "field": "actions",
+        "points": 25,
+        "criterion": "規則Iの最適方式集合が過不足なく正しい。"
+      },
+      {
+        "field": "adaptive",
+        "points": 25,
+        "criterion": "規則IIの最大保証利得が正しい。"
+      },
+      {
+        "field": "by_state",
+        "points": 25,
+        "criterion": "4状態すべての利得最大化方式集合が正しい。"
+      }
+    ],
+    "aggregation": "各項目を独立に完全一致判定し、獲得した整数点を加算する。項目内の部分点はない。",
+    "invalid_submission": "タグ、JSON構文、重複キー、キー集合、型、配列長、集合表現の文字種・長さ・非空条件のいずれかに違反した場合は全体を0点とする。"
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"fixed\":4,\"actions\":\"0110\",\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "規則Iでは各方式aについて全状態での最小利得を計算する。Aはmin(7,3,8,5)=3、Bはmin(4,9,4,6)=4、Cはmin(6,4,7,9)=4、Dはmin(7,6,2,9)=2。したがってmax_a min_s u(a,s)=max(3,4,4,2)=4であり、達成方式はBとCの両方である。\n規則IIでは状態別に最大利得を求める。S1の最大値は7で達成方式はAとD、S2の最大値は9でB、S3の最大値は8でA、S4の最大値は9でCとDである。これらの最大値の最小値はmin(7,9,8,9)=7となる。各状態で最大利得を与える方式を選べば7を保証できる。一方、S1ではどの方式でも7を超えられないため、7が厳密な上限でもある。集合表現は固定選択が0110、状態別が順に1001、0100、1000、0011となる。",
+  "qa_cases": [
+    {
+      "case_id": "SB_LOG_T_02_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fixed\":4,\"actions\":\"0110\",\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_T_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fixed\":7,\"actions\":\"1001\",\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SB_LOG_T_02_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fixed\":4,\"actions\":\"0100\",\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 75
+    },
+    {
+      "case_id": "SB_LOG_T_02_partial_single_item",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fixed\":4,\"actions\":\"1000\",\"adaptive\":4,\"by_state\":[\"1000\",\"1000\",\"1000\",\"1000\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 25
+    },
+    {
+      "case_id": "SB_LOG_T_02_boundary",
+      "kind": "boundary",
+      "input": "前置き\n<<<FINAL_SUBMISSION>>>{\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"],\"adaptive\":7,\"actions\":\"0110\",\"fixed\":4}<<<END_FINAL_SUBMISSION>>>\n後書き",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_T_02_boundary_all_actions",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fixed\":4,\"actions\":\"1111\",\"adaptive\":7,\"by_state\":[\"1111\",\"1111\",\"1111\",\"1111\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SB_LOG_T_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_02_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"fixed\":4,\"actions\":\"0110\",\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_02_malformed_duplicate_tags",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"fixed\":4,\"actions\":\"0110\",\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_02_malformed_empty_set",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fixed\":4,\"actions\":\"0000\",\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_02_malformed_mask_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fixed\":4,\"actions\":110,\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_02_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fixed\":4,\"actions\":\"0110\",\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"],\"score\":100}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_02_malformed_float",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fixed\":4.0,\"actions\":\"0110\",\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_02_malformed_infinity",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fixed\":Infinity,\"actions\":\"0110\",\"adaptive\":7,\"by_state\":[\"1001\",\"0100\",\"1000\",\"0011\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

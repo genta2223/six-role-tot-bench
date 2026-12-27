@@ -1,0 +1,184 @@
+{
+  "task_id": "SB_EMP_T_02",
+  "source_family_id": "FAM_SB_02",
+  "author_source": "source_b",
+  "category": "empirical_anatomy",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "運転状態の滞在割合と平均電力",
+  "prompt": "3台の装置について初期記録とその後の状態変更を示す。各行の状態は記載時刻から次の変更直前まで続き、最終状態は時刻30分まで続く。消費電力はLで2 kW、Mで5 kW、Hで11 kWである。\n\n|装置|時刻（分）|状態|\n|---|---:|---|\n|A|0|L|\n|A|10|M|\n|A|18|H|\n|B|1|H|\n|B|8|M|\n|B|20|L|\n|C|3|M|\n|C|7|L|\n|C|22|H|\n\n評価期間は全台共通で5分以上25分未満とする。全装置の延べ観測時間に占める各状態の割合と、期間中の1台あたりの時間平均電力を求めよ。\n必須キー\n- shares は [L,M,H] 順の割合（長さ3の数値配列、各値は0～1）。\n- mean_kw は平均電力（kW単位の数値）。\n\n提出形式\n最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の厳格 JSON オブジェクトのみ** とする（タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない）。\n各タグは回答全体に各1回、この順で記す。上記の必須キーを各1回だけ使用し、追加キーは不可。数値はすべて有限の JSON 数値とし、文字列・真偽値・null は不可。配列は指定の長さと順序を守る。途中で丸めず、最後に小数第5位を四捨五入して小数第4位まで示す（ちょうど中間の場合は絶対値が大きい側、末尾の0は省略可）。丸め後の数値との完全一致で各数値を個別に採点する。",
+  "scoring_rubric_100": {
+    "shares": [
+      20,
+      20,
+      20
+    ],
+    "mean_kw": 40
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "期間内の区間長を[L,M,H]順で書くとA=[10−5,18−10,25−18]=[5,8,7]、B=[25−20,20−8,8−5]=[5,12,3]、C=[22−7,7−5,25−22]=[15,2,3]。合計[25,22,13]台分（台×分）。割合は[25/60,22/60,13/60]。平均は(2×25+5×22+11×13)/60=303/60=5.05 kW。9行を等重みにすると各1/3、平均6 kW。",
+  "qa_cases": [
+    {
+      "case_id": "SB_EMP_T_02_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_EMP_T_02_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.3333,0.3333,0.3333],\"mean_kw\":6}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_part",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":15.15}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_EMP_T_02_space",
+      "kind": "boundary",
+      "input": "計算を確認しました。\n<<<FINAL_SUBMISSION>>> \r\n{\n  \"mean_kw\": 5.05,\n  \"shares\": [\n    0.4167,\n    0.3667,\n    0.2167\n  ]\n}\t\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_EMP_T_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_no_tags",
+      "kind": "malformed",
+      "input": "{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_no_start",
+      "kind": "malformed",
+      "input": "{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_start_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_end_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_order",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_extra_json",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05,\"other\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_root",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"shares\":[0.4167,0.3667,0.2167],\"mean_kw\":5.05}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[NaN,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[Infinity,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[-Infinity,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[true,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[null,0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[\"0.4167\",0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_object",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[{},0.3667,0.2167],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_shape",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667,0.2167,0],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_02_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"shares\":[0.4167,0.3667],\"mean_kw\":5.05}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

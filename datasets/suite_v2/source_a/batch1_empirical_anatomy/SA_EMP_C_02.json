@@ -1,0 +1,176 @@
+{
+  "task_id": "SA_EMP_C_02",
+  "source_family_id": "FAM_SA_06",
+  "author_source": "source_a",
+  "category": "empirical_anatomy",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "2×2分割表の疫学・連関指標",
+  "prompt": "ある観察研究（総対象者数 N=300）における曝露の有無と発症の有無の2×2分割表は次のとおりである。\n\n曝露あり：発症 36人、非発症 84人（計 120人）\n曝露なし：発症 24人、非発症 156人（計 180人）\n\n次の4項目を求めよ。\n1. リスク差（rd = 曝露群の発症率 − 非曝露群の発症率）。\n2. 相対リスク（rr = 曝露群の発症率 / 非曝露群の発症率）。\n3. オッズ比（or = (36×156) / (84×24)）。\n4. 連続性補正なしの Pearson カイ二乗統計量（chi2）。\n\n【解答仕様】\n必須キーは rd、rr、or、chi2 の4個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n途中で丸めず、最後に小数第5位を四捨五入（ちょうど中間の場合は絶対値が大きい側）して小数第4位までの JSON 数値で示す（末尾の0は省略可、整数値はそのまま整数で示してよい）。文字列、真偽値、null は認めない。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "rd": 25,
+    "rr": 25,
+    "or": 25,
+    "chi2": 25
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "曝露群発症率 r1 = 36/120 = 3/10、非曝露群発症率 r0 = 24/180 = 2/15。rd = 3/10 - 2/15 = 1/6 = 0.1667。rr = (3/10)/(2/15) = 9/4 = 2.25。or = (36*156)/(84*24) = 5616/2016 = 39/14 = 2.7857。期待度数は (24, 96, 36, 144) より chi2 = 144/24 + 144/96 + 144/36 + 144/144 = 6 + 1.5 + 4 + 1 = 25/2 = 12.5。",
+  "qa_cases": [
+    {
+      "case_id": "SA_EMP_C_02_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_C_02_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.7857,\"or\":2.25,\"chi2\":11.4844}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 25
+    },
+    {
+      "case_id": "SA_EMP_C_02_partial_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.25,\"or\":0,\"chi2\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SA_EMP_C_02_partial_02",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":11.4844}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 75
+    },
+    {
+      "case_id": "SA_EMP_C_02_boundary_prose_reordered",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n  {\"chi2\": 12.5, \"or\": 2.7857, \"rr\": 2.25, \"rd\": 0.1667}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_C_02_boundary_01",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.2500,\"or\":2.7857,\"chi2\":12.5000}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_C_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_empty_inside_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>   <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_missing_start_tag",
+      "kind": "malformed",
+      "input": "{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_duplicate_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_json_fence_inside",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":0,\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":0.1667,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5,\"extra_field\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_bool_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":true,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_null_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":null,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_string_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":\"0.1667\",\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_list_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":[0.1667],\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":NaN,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_infinity_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":Infinity,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_02_malformed_neg_infinity_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rd\":-Infinity,\"rr\":2.25,\"or\":2.7857,\"chi2\":12.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

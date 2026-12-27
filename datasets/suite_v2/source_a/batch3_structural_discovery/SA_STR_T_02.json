@@ -1,0 +1,170 @@
+{
+  "task_id": "SA_STR_T_02",
+  "source_family_id": "FAM_SA_18",
+  "author_source": "source_a",
+  "category": "structural_discovery",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "未知の折れ点を持つ連続区分線形関数の同定",
+  "prompt": "実数全体で定義された連続な区分線形関数 f(x) があり、未知の整数点 x_0 をただ一つの折れ点として、x <= x_0 では傾き m_1 の一次関数、x >= x_0 では傾き m_2（m_2 != m_1）の一次関数となる。折れ点座標 (x_0, f(x_0)) および左右の傾き m_1, m_2 はすべて整数である。\n\nこの関数から得られた6個の観測点 (x, f(x)) は次のとおりである。\n(-2, -3), (0, 3), (3, 12), (5, 13), (8, 7), (11, 1)\n\n観測点から関数 f(x) を一意に同定し、次の4項目を求めよ。\n1. 折れ点の x 座標（整数、knot_x）。\n2. 折れ点の y 座標 f(x_0)（整数、knot_y）。\n3. 左側傾きと右側傾きの配列 [m_1, m_2]（長さ2の整数配列、slopes）。\n4. x = -5, 4, 15 における関数値 [f(-5), f(4), f(15)]（長さ3の整数配列、predictions）。\n\n【解答仕様】\n必須キーは knot_x、knot_y、slopes、predictions の4個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n数値はすべて厳密整数とし、小数、文字列、真偽値は認めない。\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "knot_x": 20,
+    "knot_y": 20,
+    "slopes": 20,
+    "predictions": 40
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"knot_x\":4,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "左3点 (-2,-3), (0,3), (3,12) は直線 y = 3x + 3 上にあり、右3点 (5,13), (8,7), (11,1) は直線 y = -2x + 23 上にある。2直線の交点は 3x + 3 = -2x + 23 より x_0 = 4, y_0 = 15（3 < 4 < 5 を満たす）。全分割を検証しても整数パラメータの連続区分線形解はこの1組のみ一意。未見予測は f(-5) = -12, f(4) = 15, f(15) = -7 より predictions = [-12, 15, -7]。",
+  "qa_cases": [
+    {
+      "case_id": "SA_STR_T_02_qa_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":4,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":3,\"knot_y\":12,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":4,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[0,0,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_04_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":4,\"knot_y\":15,\"slopes\":[-2,3],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 80
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_05_boundary_prose_reordered",
+      "kind": "boundary",
+      "input": "導出完了。\n<<<FINAL_SUBMISSION>>>\n{\n  \"predictions\": [\n    -12,\n    15,\n    -7\n  ],\n  \"slopes\": [\n    3,\n    -2\n  ],\n  \"knot_y\": 15,\n  \"knot_x\": 4\n}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_06_boundary_extra",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":-10,\"knot_y\":-10,\"slopes\":[1,1],\"predictions\":[0,0,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_07_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_08_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>   <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_09_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"knot_x\":4,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_10_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":4,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_11_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"knot_x\":4,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_12_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"knot_x\":4,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_13_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{broken json<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_14_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":4,\"knot_x\":4,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_15_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_16_malformed_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":Infinity}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_17_malformed_neg_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":-Infinity}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_18_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":4,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7],\"extra_key\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_19_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_20_malformed_bool_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":true,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_21_malformed_null_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":null,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_22_malformed_float_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":1.5,\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_23_malformed_str_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":\"invalid_type_value\",\"knot_y\":15,\"slopes\":[3,-2],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_24_malformed_json_array_root",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[1,2,3]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_02_qa_25_malformed_bad_slopes_len",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"knot_x\":4,\"knot_y\":15,\"slopes\":[3],\"predictions\":[-12,15,-7]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

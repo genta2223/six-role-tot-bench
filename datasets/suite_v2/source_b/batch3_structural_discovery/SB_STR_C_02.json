@@ -1,0 +1,216 @@
+{
+  "task_id": "SB_STR_C_02",
+  "source_family_id": "FAM_SB_22",
+  "author_source": "source_b",
+  "category": "structural_discovery",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "九つの位置を移動する記号列",
+  "prompt": "長さ9の半角英大文字列に対し、毎回同じ未知の位置置換を適用する。位置番号は左端から1～9とする。候補は9位置のすべての全単射pであり、1回の操作で入力位置iにある文字が出力位置p(i)へ移る。全位置を同時に移動し、文字そのものは変更しない。\n\n次はそれぞれ独立した1回の操作の観測である。\nAAABBBCCC → ACCABCABB\nABCABCABC → CCBACABAB\n\n置換を同定し、新しい文字列 MOUNTAINS に同じ操作をちょうど 1000000000000000003 回適用した後の文字列を求めよ。初期列を0回目とする。\n\n【解答仕様】\n必須キーは mapping、output のみ。追加キー不可。キー順は任意。mapping は p(1),…,p(9) の順に移動先を記した長さ9の整数配列で、1～9を各1回含む。output は操作後に左から読んだ長さ9の文字列で文字種はA～Z。\n整数はJSON整数で表し、小数・指数表記・数値文字列・真偽値は整数として認めない。文字列は指定された半角文字を使い、大文字と小文字を区別する。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグをこの順で各1回だけ使用すること。重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "mapping": 45,
+    "output": 55
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "入力2例を同じ位置で縦に読むと、AA,AB,AC,BA,BB,BC,CA,CB,CCの9組がすべて異なる。出力側の組はAC,CC,CB,AA,BC,CA,AB,BA,BB。各入力の移動先は[4,7,1,8,9,5,6,3,2]。9!=362880個の全単射のうち両観測に一致するのはこの1個である。巡回分解は(1 4 8 3)(2 7 6 5 9)。指定回数を4と5で割った余りはいずれも3。両巡回で3つ先へ送ると、出力位置1～9に来る入力位置は[4,6,1,8,2,9,5,3,7]となり、結果はNAMNOSTUI。",
+  "qa_cases": [
+    {
+      "case_id": "SB_STR_C_02_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_C_02_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"USNMAIONT\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 45
+    },
+    {
+      "case_id": "SB_STR_C_02_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"USNMAIONT\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 45
+    },
+    {
+      "case_id": "SB_STR_C_02_other",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[1,2,3,4,5,6,7,8,9],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 55
+    },
+    {
+      "case_id": "SB_STR_C_02_order",
+      "kind": "boundary",
+      "input": "説明\n<<<FINAL_SUBMISSION>>>\n {\"output\":\"NAMNOSTUI\",\"mapping\":[4,7,1,8,9,5,6,3,2]}\t\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_C_02_limit",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[9,8,7,6,5,4,3,2,1],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 55
+    },
+    {
+      "case_id": "SB_STR_C_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_no_tags",
+      "kind": "malformed",
+      "input": "{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_no_start",
+      "kind": "malformed",
+      "input": "{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_repeat_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\",}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_two",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_array",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":null,\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\",\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":NaN,\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":Infinity,\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":-Infinity,\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_overflow",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":1e5000,\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_boolean",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":true,\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":null,\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_float",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":1.0,\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_string",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":\"0\",\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_mapping_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_mapping_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2,4],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_mapping_element",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[false,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_output_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTU\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_output_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[4,7,1,8,9,5,6,3,2],\"output\":\"NAMNOSTUIN\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_02_domain",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mapping\":[1,1,1,1,1,1,1,1,1],\"output\":\"NAMNOSTUI\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

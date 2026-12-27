@@ -1,0 +1,229 @@
+{
+  "task_id": "SB_STR_C_01",
+  "source_family_id": "FAM_SB_21",
+  "author_source": "source_b",
+  "category": "structural_discovery",
+  "is_clean_control": true,
+  "selection_rank": 1,
+  "title": "中継点を結ぶ木の距離",
+  "prompt": "端点A,B,C,D,E,Fと中継点U,V,W,Oからなる無向の木を考える。辺は AU,BU,CV,DV,EW,FW,UO,VO,WO の9本だけで、各辺の長さは未知の正整数である。2頂点間の距離はそれらを結ぶ唯一の単純経路に含まれる辺の長さの和とする。端点対は順序を区別しない。\n\n観測距離（誤差なし）\nAB=8、CD=11、EF=10、AC=13、AE=16、CE=15、BC=15、AD=16、AF=14\n\n9本の辺の長さを復元し、未観測の端点対 BD,BE,BF,CF,DE,DF の距離をこの順に求めよ。\n\n【解答仕様】\n必須キーは edges、distances のみ。追加キー不可。キー順は任意。edges は AU,BU,CV,DV,EW,FW,UO,VO,WO 順の長さ9の正整数配列。distances は BD,BE,BF,CF,DE,DF 順の長さ6の正整数配列。\n整数はJSON整数で表し、小数・指数表記・数値文字列・真偽値は整数として認めない。文字列は指定された半角文字を使い、大文字と小文字を区別する。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグをこの順で各1回だけ使用すること。重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "edges": 40,
+    "distances": [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10
+    ]
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "BC-AC=BU-AU=2とAB=AU+BU=8からAU=3,BU=5。AD-AC=DV-CV=3とCD=11からCV=4,DV=7。AF-AE=FW-EW=-2とEF=10からEW=6,FW=4。AC,AE,CEから端の辺を差し引くとUO+VO=6、UO+WO=7、VO+WO=5。最初の2式の和から第3式を引くと2UO=8であり、UO=4,VO=2,WO=3。全観測の9行9列の経路行列は有理数上で階数9、得られた正整数解は一意である。BD=5+6+7=18、BE=5+7+6=18、BF=5+7+4=16、CF=4+5+4=13、DE=7+5+6=18、DF=7+5+4=16。",
+  "qa_cases": [
+    {
+      "case_id": "SB_STR_C_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_C_01_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,3,1,2],\"distances\":[16,16,14,11,16,14]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[16,16,14,11,16,14]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SB_STR_C_01_one_miss",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,14]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 90
+    },
+    {
+      "case_id": "SB_STR_C_01_order",
+      "kind": "boundary",
+      "input": "説明\n<<<FINAL_SUBMISSION>>>\n {\"distances\":[18,18,16,13,18,16],\"edges\":[3,5,4,7,6,4,4,2,3]}\t\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_C_01_limit",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[1,1,1,1,1,1,1,1,1],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_STR_C_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_no_tags",
+      "kind": "malformed",
+      "input": "{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_no_start",
+      "kind": "malformed",
+      "input": "{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_repeat_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16],}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_two",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_array",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":null,\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16],\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":NaN,\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":Infinity,\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":-Infinity,\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_overflow",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":1e5000,\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_boolean",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":true,\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":null,\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_float",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":1.0,\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_string",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":\"0\",\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_edges_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_edges_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3,3],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_edges_element",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[false,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_distances_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_distances_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16,18]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_distances_element",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[3,5,4,7,6,4,4,2,3],\"distances\":[false,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_01_domain",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"edges\":[0,5,4,7,6,4,4,2,3],\"distances\":[18,18,16,13,18,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

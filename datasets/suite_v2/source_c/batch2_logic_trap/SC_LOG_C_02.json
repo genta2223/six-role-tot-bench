@@ -1,0 +1,107 @@
+{
+  "task_id": "SC_LOG_C_02",
+  "source_family_id": "FAM_SC_14",
+  "author_source": "source_c",
+  "category": "logic_trap",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "三つのサイコロの確率問題",
+  "prompt": "公平かつ独立な通常の6面ダイス（出目1〜6）を3個同時に振ったとき、少なくとも1つの偶数が出て、かつ3個の出目の合計が10以上になる確率を求めよ。\n確率は分母が正の既約分数 [分子, 分母]（整数2要素の配列、小数・指数表記不可）で表し、以下の形式で提出せよ。\n\n<<<FINAL_SUBMISSION>>>{\"probability\": [分子, 分母]}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "probability": 100
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"probability\":[125,216]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "全事象は 6^3 = 216通り。補集合は「合計<=9」または「すべて奇数」。合計<=9 は 81通り、すべて奇数は 3^3 = 27通り、すべて奇数かつ合計<=9 は 17通り（(1,1,1),(1,1,3)x3,(1,1,5)x3,(1,3,3)x3,(1,3,5)x6,(3,3,3)）。包除原理より条件を満たす事象数は 216 - 81 - 27 + 17 = 125通り。gcd(125,216)=1 より [125, 216]。",
+  "qa_cases": [
+    {
+      "case_id": "SC_LOG_C_02_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":[125,216]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_02_wrong_old_wrong_ref",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":[131,216]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_03_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"probability\":[125,216]}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_04_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_05_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_06_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":true}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_07_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":\"123\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_08_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"probability\":[125,216]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_09_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"probability\":[125,216]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_10_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":[125, 216],\"probability\":[125,216]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_11_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_12_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":[125,216],\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_13_malformed_float_in_frac",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":[125.0,216]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_14_malformed_unreduced_frac",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":[250,432]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_02_qa_15_malformed_zero_denom_frac",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"probability\":[125,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

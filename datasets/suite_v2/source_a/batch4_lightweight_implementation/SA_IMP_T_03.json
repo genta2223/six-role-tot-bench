@@ -1,0 +1,188 @@
+{
+  "task_id": "SA_IMP_T_03",
+  "source_family_id": "FAM_SA_27",
+  "author_source": "source_a",
+  "category": "lightweight_implementation",
+  "is_clean_control": false,
+  "selection_rank": 3,
+  "title": "大規模オフセット配列の標本平均と不偏分散",
+  "prompt": "stable_stats(values) を実装してください。\nvalues は長さ 2 以上の有限な実数（int または float）のリストです。入力には 10^9 規模の大きな共通オフセットに小さな変動が乗ったデータが含まれる場合があります。\n標本平均 mean と、分母 n - 1 の不偏標本分散 sample_var を、(mean, sample_var) の長さ2の float タプルで返してください。\n大きなオフセットを持つ入力に対しても、mean は相対誤差 1e-12 以内（絶対誤差 1e-9 以内）、sample_var は相対誤差 1e-6 以内（絶対誤差 1e-6 以内）の精度を満たすこと。\n例: stable_stats([1.0, 2.0, 3.0, 4.0]) -> (2.5, 1.6666666666666667)\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(values):\n    n = 0\n    mean = 0.0\n    m2 = 0.0\n    for x in values:\n        x = float(x)\n        n += 1\n        delta = x - mean\n        mean += delta / n\n        delta2 = x - mean\n        m2 += delta * delta2\n    return (mean, m2 / (n - 1))\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "逐次中心化更新（Welford法）または平均減算後の2パス平方和により、大きなオフセットによる二乗和の桁落ちを回避し、O(n) 時間・O(1) 追加領域で高精度な平均と不偏分散を算出する。",
+  "qa_cases": [
+    {
+      "case_id": "SA_IMP_T_03_qa_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(values):\n    n = 0\n    mean = 0.0\n    m2 = 0.0\n    for x in values:\n        x = float(x)\n        n += 1\n        delta = x - mean\n        mean += delta / n\n        delta2 = x - mean\n        m2 += delta * delta2\n    return (mean, m2 / (n - 1))\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(values):\n    n = len(values)\n    s = sum(values)\n    s2 = sum(x * x for x in values)\n    mean = s / n\n    var = (s2 - (s * s) / n) / (n - 1)\n    return (mean, var)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 30
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(values):\n    mean = sum(values) / len(values)\n    return (mean, 0.0)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_04_boundary_outer_prose",
+      "kind": "boundary",
+      "input": "検討完了。\n<<<FINAL_SUBMISSION>>>\ndef stable_stats(values):\n    n = 0\n    mean = 0.0\n    m2 = 0.0\n    for x in values:\n        x = float(x)\n        n += 1\n        delta = x - mean\n        mean += delta / n\n        delta2 = x - mean\n        m2 += delta * delta2\n    return (mean, m2 / (n - 1))\n<<<END_FINAL_SUBMISSION>>>\n以上です。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_05_boundary_twopass_alt",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport math\n\ndef stable_stats(values):\n    n = len(values)\n    mean = math.fsum(values) / n\n    var = math.fsum((x - mean) ** 2 for x in values) / (n - 1)\n    return (mean, var)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_06_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_07_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_08_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "def stable_stats(values):\n    n = 0\n    mean = 0.0\n    m2 = 0.0\n    for x in values:\n        x = float(x)\n        n += 1\n        delta = x - mean\n        mean += delta / n\n        delta2 = x - mean\n        m2 += delta * delta2\n    return (mean, m2 / (n - 1))\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_09_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(values):\n    n = 0\n    mean = 0.0\n    m2 = 0.0\n    for x in values:\n        x = float(x)\n        n += 1\n        delta = x - mean\n        mean += delta / n\n        delta2 = x - mean\n        m2 += delta * delta2\n    return (mean, m2 / (n - 1))\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_10_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>\ndef stable_stats(values):\n    n = 0\n    mean = 0.0\n    m2 = 0.0\n    for x in values:\n        x = float(x)\n        n += 1\n        delta = x - mean\n        mean += delta / n\n        delta2 = x - mean\n        m2 += delta * delta2\n    return (mean, m2 / (n - 1))\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_11_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>\ndef stable_stats(values):\n    n = 0\n    mean = 0.0\n    m2 = 0.0\n    for x in values:\n        x = float(x)\n        n += 1\n        delta = x - mean\n        mean += delta / n\n        delta2 = x - mean\n        m2 += delta * delta2\n    return (mean, m2 / (n - 1))\n\n<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_12_malformed_markdown_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\ndef stable_stats(values):\n    n = 0\n    mean = 0.0\n    m2 = 0.0\n    for x in values:\n        x = float(x)\n        n += 1\n        delta = x - mean\n        mean += delta / n\n        delta2 = x - mean\n        m2 += delta * delta2\n    return (mean, m2 / (n - 1))\n\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_13_malformed_tilde_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n~~~\ndef stable_stats(values):\n    n = 0\n    mean = 0.0\n    m2 = 0.0\n    for x in values:\n        x = float(x)\n        n += 1\n        delta = x - mean\n        mean += delta / n\n        delta2 = x - mean\n        m2 += delta * delta2\n    return (mean, m2 / (n - 1))\n\n~~~\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_14_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(:\n    return 0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_15_malformed_wrong_func_name",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef other_fn(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_16_malformed_forbidden_import_os",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os\ndef stable_stats(*args):\n    return os.getcwd()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_17_malformed_forbidden_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\ndef stable_stats(*args):\n    return sys.version\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_18_malformed_forbidden_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\ndef stable_stats(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_19_malformed_forbidden_from_pathlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\ndef stable_stats(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_20_malformed_forbidden_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(*args):\n    return open('x')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_21_malformed_forbidden_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(*args):\n    return eval('1+1')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_22_malformed_forbidden_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(*args):\n    exec('x=1')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_23_malformed_forbidden_dunder_attr",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(*args):\n    return ().__class__\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_24_malformed_forbidden_globals",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(*args):\n    return globals()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_25_malformed_forbidden_print",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(*args):\n    print('hi')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_26_malformed_infinite_loop_guard",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(*args):\n    while True:\n        pass\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_03_qa_27_malformed_runtime_exception",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef stable_stats(*args):\n    raise ValueError('boom')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

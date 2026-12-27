@@ -1,0 +1,175 @@
+{
+  "task_id": "SB_EMP_C_02",
+  "source_family_id": "FAM_SB_06",
+  "author_source": "source_b",
+  "category": "empirical_anatomy",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "反復測定による誤差標準偏差の推定",
+  "prompt": "8個の独立な対象を同一条件で2回ずつ測定した。測定値は対象固有の真値、測定回ごとの共通の定数偏り、測定誤差の和とする。真値は2回の間で変化せず、誤差は全対象・全測定回で互いに独立、平均0、共通分散σ²とする。\n\n|対象|1回目|2回目|\n|---|---:|---:|\n|P|31|30|\n|Q|42|44|\n|R|27|30|\n|S|50|50|\n|T|36|40|\n|U|48|46|\n|V|29|30|\n|W|38|41|\n\n各対象の差を2回目−1回目とする。差の標本平均と、その平均を引いた偏差に基づく不偏分散を求めよ。さらに、この不偏分散から単回測定の誤差分散を推定し、その正の平方根を求めよ。\n必須キー（すべて数値）\n- mean_diff は差の標本平均。\n- var_diff は差の不偏分散。\n- sd_single は単回測定の誤差標準偏差の推定値。\n\n提出形式\n最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の厳格 JSON オブジェクトのみ** とする（タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない）。\n各タグは回答全体に各1回、この順で記す。上記の必須キーを各1回だけ使用し、追加キーは不可。数値はすべて有限の JSON 数値とし、文字列・真偽値・null は不可。配列は指定の長さと順序を守る。途中で丸めず、最後に小数第5位を四捨五入して小数第4位まで示す（ちょうど中間の場合は絶対値が大きい側、末尾の0は省略可）。丸め後の数値との完全一致で各数値を個別に採点する。",
+  "scoring_rubric_100": {
+    "mean_diff": 25,
+    "var_diff": 35,
+    "sd_single": 40
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "差は[−1,2,3,0,4,−2,1,3]。総和10、平方和44、平均10/8=5/4。中心化平方和は44−100/8=63/2。不偏分散は(63/2)/7=9/2。差の定数偏りは分散に影響せず、独立性からVar(ε₂−ε₁)=2σ²。単回分散の推定値は9/4、標準偏差は3/2。差自体の標準偏差は√(9/2)である。",
+  "qa_cases": [
+    {
+      "case_id": "SB_EMP_C_02_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_EMP_C_02_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":2.1213}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_EMP_C_02_part",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":3.9375,\"sd_single\":1.4031}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 25
+    },
+    {
+      "case_id": "SB_EMP_C_02_space",
+      "kind": "boundary",
+      "input": "計算を確認しました。\n<<<FINAL_SUBMISSION>>> \r\n{\n  \"sd_single\": 1.5,\n  \"var_diff\": 4.5,\n  \"mean_diff\": 1.25\n}\t\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_EMP_C_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_no_tags",
+      "kind": "malformed",
+      "input": "{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_no_start",
+      "kind": "malformed",
+      "input": "{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_start_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_end_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_order",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_extra_json",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5,\"other\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_root",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"mean_diff\":1.25,\"var_diff\":4.5,\"sd_single\":1.5}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":NaN,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":Infinity,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":-Infinity,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":true,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":null,\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":\"1.25\",\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_object",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":{},\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_02_shape",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_diff\":[1.25,0],\"var_diff\":4.5,\"sd_single\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

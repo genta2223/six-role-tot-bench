@@ -1,0 +1,182 @@
+{
+  "task_id": "SA_IMP_T_02",
+  "source_family_id": "FAM_SA_26",
+  "author_source": "source_a",
+  "category": "lightweight_implementation",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "辞書順最小トポロジカル順序の算出",
+  "prompt": "topo_sort_lex(nodes, edges) を実装してください。\nnodes は重複のない文字列ノード名のリスト、edges は有向辺 (u, v) のリストで、ノード u がノード v より前に現れなければならない依存関係を表します。edges には同一の有向辺が重複して含まれる場合や、自己ループ (u, u) が含まれる場合があります。\nすべての依存関係を満たすトポロジカル順序が存在する場合は、その中で辞書順最小となるノード名リスト（list[str]）を返してください。循環依存（自己ループを含む）が存在し有効な順序が存在しない場合は None を返してください。nodes が空の場合は [] を返します。\n例: topo_sort_lex([\"c\", \"a\", \"b\"], [(\"c\", \"b\"), (\"a\", \"b\")]) -> [\"a\", \"c\", \"b\"]\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\nimport heapq\n\ndef topo_sort_lex(nodes, edges):\n    node_set = set(nodes)\n    adj = {u: set() for u in node_set}\n    indeg = {u: 0 for u in node_set}\n    for u, v in edges:\n        if u == v:\n            return None\n        if v not in adj[u]:\n            adj[u].add(v)\n            indeg[v] += 1\n    heap = [u for u, d in indeg.items() if d == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(node_set) else None\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "自己ループを即座に検出し、隣接集合で重複辺を除去した上で入次数を正確に集計する。入次数0のノードを最小ヒープで管理し、常に辞書順最小のノードから取り出して出力する。全ノードが出力できなければ None を返す。",
+  "qa_cases": [
+    {
+      "case_id": "SA_IMP_T_02_qa_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport heapq\n\ndef topo_sort_lex(nodes, edges):\n    node_set = set(nodes)\n    adj = {u: set() for u in node_set}\n    indeg = {u: 0 for u in node_set}\n    for u, v in edges:\n        if u == v:\n            return None\n        if v not in adj[u]:\n            adj[u].add(v)\n            indeg[v] += 1\n    heap = [u for u, d in indeg.items() if d == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(node_set) else None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import deque\n\ndef topo_sort_lex(nodes, edges):\n    adj = {u: [] for u in nodes}\n    indeg = {u: 0 for u in nodes}\n    for u, v in edges:\n        adj[u].append(v)\n        indeg[v] += 1\n    q = deque([u for u in nodes if indeg[u] == 0])\n    order = []\n    while q:\n        u = q.popleft()\n        order.append(u)\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                q.append(v)\n    return order if len(order) == len(nodes) else None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 70
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef topo_sort_lex(nodes, edges):\n    if not nodes:\n        return []\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_04_boundary_outer_prose",
+      "kind": "boundary",
+      "input": "検討完了。\n<<<FINAL_SUBMISSION>>>\nimport heapq\n\ndef topo_sort_lex(nodes, edges):\n    node_set = set(nodes)\n    adj = {u: set() for u in node_set}\n    indeg = {u: 0 for u in node_set}\n    for u, v in edges:\n        if u == v:\n            return None\n        if v not in adj[u]:\n            adj[u].add(v)\n            indeg[v] += 1\n    heap = [u for u, d in indeg.items() if d == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(node_set) else None\n<<<END_FINAL_SUBMISSION>>>\n以上です。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_05_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_06_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_07_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "import heapq\n\ndef topo_sort_lex(nodes, edges):\n    node_set = set(nodes)\n    adj = {u: set() for u in node_set}\n    indeg = {u: 0 for u in node_set}\n    for u, v in edges:\n        if u == v:\n            return None\n        if v not in adj[u]:\n            adj[u].add(v)\n            indeg[v] += 1\n    heap = [u for u, d in indeg.items() if d == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(node_set) else None\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_08_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport heapq\n\ndef topo_sort_lex(nodes, edges):\n    node_set = set(nodes)\n    adj = {u: set() for u in node_set}\n    indeg = {u: 0 for u in node_set}\n    for u, v in edges:\n        if u == v:\n            return None\n        if v not in adj[u]:\n            adj[u].add(v)\n            indeg[v] += 1\n    heap = [u for u, d in indeg.items() if d == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(node_set) else None\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_09_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>\nimport heapq\n\ndef topo_sort_lex(nodes, edges):\n    node_set = set(nodes)\n    adj = {u: set() for u in node_set}\n    indeg = {u: 0 for u in node_set}\n    for u, v in edges:\n        if u == v:\n            return None\n        if v not in adj[u]:\n            adj[u].add(v)\n            indeg[v] += 1\n    heap = [u for u, d in indeg.items() if d == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(node_set) else None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_10_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>\nimport heapq\n\ndef topo_sort_lex(nodes, edges):\n    node_set = set(nodes)\n    adj = {u: set() for u in node_set}\n    indeg = {u: 0 for u in node_set}\n    for u, v in edges:\n        if u == v:\n            return None\n        if v not in adj[u]:\n            adj[u].add(v)\n            indeg[v] += 1\n    heap = [u for u, d in indeg.items() if d == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(node_set) else None\n\n<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_11_malformed_markdown_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\nimport heapq\n\ndef topo_sort_lex(nodes, edges):\n    node_set = set(nodes)\n    adj = {u: set() for u in node_set}\n    indeg = {u: 0 for u in node_set}\n    for u, v in edges:\n        if u == v:\n            return None\n        if v not in adj[u]:\n            adj[u].add(v)\n            indeg[v] += 1\n    heap = [u for u, d in indeg.items() if d == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(node_set) else None\n\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_12_malformed_tilde_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n~~~\nimport heapq\n\ndef topo_sort_lex(nodes, edges):\n    node_set = set(nodes)\n    adj = {u: set() for u in node_set}\n    indeg = {u: 0 for u in node_set}\n    for u, v in edges:\n        if u == v:\n            return None\n        if v not in adj[u]:\n            adj[u].add(v)\n            indeg[v] += 1\n    heap = [u for u, d in indeg.items() if d == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(node_set) else None\n\n~~~\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_13_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef topo_sort_lex(:\n    return 0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_14_malformed_wrong_func_name",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef other_fn(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_15_malformed_forbidden_import_os",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os\ndef topo_sort_lex(*args):\n    return os.getcwd()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_16_malformed_forbidden_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\ndef topo_sort_lex(*args):\n    return sys.version\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_17_malformed_forbidden_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\ndef topo_sort_lex(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_18_malformed_forbidden_from_pathlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\ndef topo_sort_lex(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_19_malformed_forbidden_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef topo_sort_lex(*args):\n    return open('x')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_20_malformed_forbidden_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef topo_sort_lex(*args):\n    return eval('1+1')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_21_malformed_forbidden_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef topo_sort_lex(*args):\n    exec('x=1')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_22_malformed_forbidden_dunder_attr",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef topo_sort_lex(*args):\n    return ().__class__\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_23_malformed_forbidden_globals",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef topo_sort_lex(*args):\n    return globals()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_24_malformed_forbidden_print",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef topo_sort_lex(*args):\n    print('hi')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_25_malformed_infinite_loop_guard",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef topo_sort_lex(*args):\n    while True:\n        pass\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_02_qa_26_malformed_runtime_exception",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef topo_sort_lex(*args):\n    raise ValueError('boom')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

@@ -177,7 +177,7 @@ import sys
 import types
 
 def main():
-    payload = json.loads(sys.stdin.read())
+    payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     graders_spec = payload["graders"]
     items = payload["items"]
 
@@ -209,8 +209,8 @@ def main():
             )
         results.append({"slot_idx": slot_idx, "task_id": tid, "score_int": score})
 
-    sys.stdout.write(json.dumps({"ok": True, "results": results}, ensure_ascii=False))
-    sys.stdout.flush()
+    sys.stdout.buffer.write(json.dumps({"ok": True, "results": results}, ensure_ascii=False).encode("utf-8"))
+    sys.stdout.buffer.flush()
 
 if __name__ == "__main__":
     main()
@@ -2263,7 +2263,7 @@ def grade_in_isolated_subprocess(
     clean_env = _build_stripped_subprocess_env()
     try:
         proc = subprocess.run(
-            [sys.executable, "-B", "-I", "-c", _ISOLATED_SCORER_WORKER],
+            [sys.executable, "-B", "-I", "-X", "utf8", "-c", _ISOLATED_SCORER_WORKER],
             input=payload_str,
             capture_output=True,
             text=True,

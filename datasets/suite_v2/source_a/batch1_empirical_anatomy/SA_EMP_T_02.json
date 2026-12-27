@@ -1,0 +1,180 @@
+{
+  "task_id": "SA_EMP_T_02",
+  "source_family_id": "FAM_SA_02",
+  "author_source": "source_a",
+  "category": "empirical_anatomy",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "等量区間の処理時間と全体平均処理速度",
+  "prompt": "あるデータ転送ジョブは、それぞれデータ量がちょうど120 MBの5区間（区間1〜区間5、総データ量600 MB）を順に処理する。各区間の転送速度は区間内で一定であり、次のとおりである。\n\n区間1：12 MB/s\n区間2：15 MB/s\n区間3：20 MB/s\n区間4：24 MB/s\n区間5：30 MB/s\n\n区間間の待ち時間・切替時間は0秒とする。次の2項目を求めよ。\n1. 全5区間の処理に要する総所要時間（秒、total_time）。\n2. 全5区間を通じた全体の平均処理速度（総データ量÷総所要時間、MB/s、mean_rate）。\n\n【解答仕様】\n必須キーは total_time、mean_rate の2個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n途中で丸めず、最後に小数第5位を四捨五入（ちょうど中間の場合は絶対値が大きい側）して小数第4位までの JSON 数値で示す（末尾の0は省略可、整数値はそのまま整数で示してよい）。文字列、真偽値、null は認めない。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "total_time": 40,
+    "mean_rate": 60
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"total_time\":33,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "各区間の所要時間は 120/12=10秒、120/15=8秒、120/20=6秒、120/24=5秒、120/30=4秒。総所要時間は 10+8+6+5+4 = 33 秒。全体の平均処理速度は 600 / 33 = 200/11 = 18.1818 MB/s。",
+  "qa_cases": [
+    {
+      "case_id": "SA_EMP_T_02_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":33,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_T_02_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":33,\"mean_rate\":20.2}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_EMP_T_02_partial_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":29.703,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SA_EMP_T_02_partial_02",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":29.703,\"mean_rate\":20.2}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_boundary_prose_reordered",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n  {\"mean_rate\": 18.1818, \"total_time\": 33}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_T_02_boundary_01",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":33.0,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_T_02_boundary_02",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":33,\"mean_rate\":18.1819}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_EMP_T_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_empty_inside_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>   <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"total_time\":33,\"mean_rate\":18.1818}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":33,\"mean_rate\":18.1818}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_missing_start_tag",
+      "kind": "malformed",
+      "input": "{\"total_time\":33,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"total_time\":33,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_duplicate_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":33,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"total_time\":33,\"mean_rate\":18.1818}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":33,\"mean_rate\":18.1818,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_json_fence_inside",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"total_time\":33,\"mean_rate\":18.1818}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":0,\"total_time\":33,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":33,\"mean_rate\":18.1818,\"extra_field\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_bool_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":true,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_null_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":null,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_string_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":\"33\",\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_list_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":[33],\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":NaN,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_infinity_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":Infinity,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_02_malformed_neg_infinity_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_time\":-Infinity,\"mean_rate\":18.1818}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

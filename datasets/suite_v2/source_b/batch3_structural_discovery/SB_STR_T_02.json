@@ -1,0 +1,247 @@
+{
+  "task_id": "SB_STR_T_02",
+  "source_family_id": "FAM_SB_18",
+  "author_source": "source_b",
+  "category": "structural_discovery",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "四入力装置の応答表",
+  "prompt": "装置の入力はA、B、C、Dの順に記した4ビットで、各ビットは0または1である。応答は次の候補族のいずれかであり、観測誤差はない。\nf(x)=b+Σ_i m_i x_i+Σ_{i<j} q_ij x_i x_j\nb、m_i、q_ij はすべて整数。6個の q_ij のうち非ゼロのものは最大2個とする。\n\n観測（入力  応答）\n0000  12\n1000  15\n0100  10\n0010  17\n0001  16\n1100  19\n1010  20\n1001  19\n0110  15\n0101  14\n0011  18\n1101  23\n\n全係数を同定し、未観測入力 1110、1011、0111、1111 の応答をこの順に求めよ。\n\n【解答仕様】\n必須キーは base、main、pair、prediction のみ。追加キー不可。キー順は任意。base はbの整数値。main はA,B,C,D順の長さ4の整数配列。pair はAB,AC,AD,BC,BD,CD順の長さ6の整数配列で非ゼロは最大2個。prediction は指定入力順の長さ4の整数配列。\n整数はJSON整数で表し、小数・指数表記・数値文字列・真偽値は整数として認めない。文字列は指定された半角文字を使い、大文字と小文字を区別する。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグをこの順で各1回だけ使用すること。重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "base": 10,
+    "main": 20,
+    "pair": 30,
+    "prediction": [
+      10,
+      10,
+      10,
+      10
+    ]
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "0000からb=12。単独入力の値から12を引くと主効果は[3,-2,5,4]。各対について同時入力値から単独入力値2個を引き、基準値を戻す。ABは19-15-10+12=6、CDは18-17-16+12=-3。AC,AD,BC,BDの同時入力値20,19,15,14はいずれも基準値と主効果の和なので残りは0。1101でも12+3-2+4+6=23となる。全12行11列の係数行列の有理数上の階数は11で、整合する解は一意。未観測4入力の基準値と主効果の和は[18,24,19,22]、相互作用の合計は[6,-3,-3,3]であり、応答は[24,21,16,25]。",
+  "qa_cases": [
+    {
+      "case_id": "SB_STR_T_02_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_T_02_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[0,0,0,0,0,0],\"prediction\":[18,24,19,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 30
+    },
+    {
+      "case_id": "SB_STR_T_02_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[18,24,19,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_STR_T_02_one_miss",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 90
+    },
+    {
+      "case_id": "SB_STR_T_02_order",
+      "kind": "boundary",
+      "input": "説明\n<<<FINAL_SUBMISSION>>>\n {\"prediction\":[24,21,16,25],\"pair\":[6,0,0,0,0,-3],\"main\":[3,-2,5,4],\"base\":12}\t\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_T_02_limit",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":-100000,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 90
+    },
+    {
+      "case_id": "SB_STR_T_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_no_tags",
+      "kind": "malformed",
+      "input": "{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_no_start",
+      "kind": "malformed",
+      "input": "{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_repeat_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25],}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_two",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_array",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":null,\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25],\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":NaN,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":Infinity,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":-Infinity,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_overflow",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":1e5000,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_boolean",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":true,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":null,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_float",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":1.0,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_string",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":\"0\",\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_main_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_main_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4,3],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_main_element",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[false,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_pair_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_pair_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3,6],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_pair_element",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[false,0,0,0,0,-3],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_prediction_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_prediction_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[24,21,16,25,24]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_prediction_element",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[6,0,0,0,0,-3],\"prediction\":[false,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_02_domain",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"base\":12,\"main\":[3,-2,5,4],\"pair\":[1,1,1,1,1,1],\"prediction\":[24,21,16,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

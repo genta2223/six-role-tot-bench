@@ -1,0 +1,182 @@
+{
+  "task_id": "SA_IMP_C_01",
+  "source_family_id": "FAM_SA_29",
+  "author_source": "source_a",
+  "category": "lightweight_implementation",
+  "is_clean_control": true,
+  "selection_rank": 1,
+  "title": "辞書順最小の狭義最長増加部分列",
+  "prompt": "lex_min_lis(nums) を実装してください。\nnums は整数のリストです。nums の狭義単調増加な部分列（隣接要素が厳密に a < b を満たす）のうち、最大長を達成するものを考えます。\n最大長を達成する部分列が複数存在する場合は、要素列として辞書順最小（先頭から比較して最初に異なる位置の値が最も小さい列）となる部分列を選び、{\"length\": int, \"sequence\": list[int]} の辞書を返してください。nums が空の場合は {\"length\": 0, \"sequence\": []} を返します。\n例: lex_min_lis([2, 5, 1, 3, 4]) -> {\"length\": 3, \"sequence\": [1, 3, 4]}\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(nums):\n    n = len(nums)\n    if n == 0:\n        return {\"length\": 0, \"sequence\": []}\n    dp = [1] * n\n    for i in range(n - 1, -1, -1):\n        best = 1\n        vi = nums[i]\n        for j in range(i + 1, n):\n            if nums[j] > vi and dp[j] + 1 > best:\n                best = dp[j] + 1\n        dp[i] = best\n    max_len = max(dp)\n    seq = []\n    pos = 0\n    last_val = None\n    for need in range(max_len, 0, -1):\n        best_i = -1\n        best_v = None\n        for i in range(pos, n):\n            if dp[i] == need and (last_val is None or nums[i] > last_val):\n                if best_v is None or nums[i] < best_v:\n                    best_v = nums[i]\n                    best_i = i\n        seq.append(best_v)\n        last_val = best_v\n        pos = best_i + 1\n    return {\"length\": max_len, \"sequence\": seq}\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "後ろ向きDPで各位置 i を始点とする最長増加部分列長 dp[i] を求める。続いて必要長 need を max(dp) から 1 まで減らしながら、直前選択位置以降で dp[i]==need かつ直前値より大きい要素のうち最小値（同値なら最左位置）を貪欲選択することで、辞書順最小の最大長部分列を一意に復元する。",
+  "qa_cases": [
+    {
+      "case_id": "SA_IMP_C_01_qa_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(nums):\n    n = len(nums)\n    if n == 0:\n        return {\"length\": 0, \"sequence\": []}\n    dp = [1] * n\n    for i in range(n - 1, -1, -1):\n        best = 1\n        vi = nums[i]\n        for j in range(i + 1, n):\n            if nums[j] > vi and dp[j] + 1 > best:\n                best = dp[j] + 1\n        dp[i] = best\n    max_len = max(dp)\n    seq = []\n    pos = 0\n    last_val = None\n    for need in range(max_len, 0, -1):\n        best_i = -1\n        best_v = None\n        for i in range(pos, n):\n            if dp[i] == need and (last_val is None or nums[i] > last_val):\n                if best_v is None or nums[i] < best_v:\n                    best_v = nums[i]\n                    best_i = i\n        seq.append(best_v)\n        last_val = best_v\n        pos = best_i + 1\n    return {\"length\": max_len, \"sequence\": seq}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(nums):\n    if not nums:\n        return {\"length\": 0, \"sequence\": []}\n    n = len(nums)\n    dp = [1] * n\n    prev = [-1] * n\n    for i in range(n):\n        for j in range(i):\n            if nums[j] < nums[i] and dp[j] + 1 > dp[i]:\n                dp[i] = dp[j] + 1\n                prev[i] = j\n    best_i = max(range(n), key=lambda i: dp[i])\n    seq = []\n    cur = best_i\n    while cur != -1:\n        seq.append(nums[cur])\n        cur = prev[cur]\n    seq.reverse()\n    return {\"length\": len(seq), \"sequence\": seq}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(nums):\n    if not nums:\n        return {\"length\": 0, \"sequence\": []}\n    return {\"length\": 1, \"sequence\": [min(nums)]}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_04_boundary_outer_prose",
+      "kind": "boundary",
+      "input": "検討完了。\n<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(nums):\n    n = len(nums)\n    if n == 0:\n        return {\"length\": 0, \"sequence\": []}\n    dp = [1] * n\n    for i in range(n - 1, -1, -1):\n        best = 1\n        vi = nums[i]\n        for j in range(i + 1, n):\n            if nums[j] > vi and dp[j] + 1 > best:\n                best = dp[j] + 1\n        dp[i] = best\n    max_len = max(dp)\n    seq = []\n    pos = 0\n    last_val = None\n    for need in range(max_len, 0, -1):\n        best_i = -1\n        best_v = None\n        for i in range(pos, n):\n            if dp[i] == need and (last_val is None or nums[i] > last_val):\n                if best_v is None or nums[i] < best_v:\n                    best_v = nums[i]\n                    best_i = i\n        seq.append(best_v)\n        last_val = best_v\n        pos = best_i + 1\n    return {\"length\": max_len, \"sequence\": seq}\n<<<END_FINAL_SUBMISSION>>>\n以上です。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_05_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_06_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_07_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "def lex_min_lis(nums):\n    n = len(nums)\n    if n == 0:\n        return {\"length\": 0, \"sequence\": []}\n    dp = [1] * n\n    for i in range(n - 1, -1, -1):\n        best = 1\n        vi = nums[i]\n        for j in range(i + 1, n):\n            if nums[j] > vi and dp[j] + 1 > best:\n                best = dp[j] + 1\n        dp[i] = best\n    max_len = max(dp)\n    seq = []\n    pos = 0\n    last_val = None\n    for need in range(max_len, 0, -1):\n        best_i = -1\n        best_v = None\n        for i in range(pos, n):\n            if dp[i] == need and (last_val is None or nums[i] > last_val):\n                if best_v is None or nums[i] < best_v:\n                    best_v = nums[i]\n                    best_i = i\n        seq.append(best_v)\n        last_val = best_v\n        pos = best_i + 1\n    return {\"length\": max_len, \"sequence\": seq}\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_08_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(nums):\n    n = len(nums)\n    if n == 0:\n        return {\"length\": 0, \"sequence\": []}\n    dp = [1] * n\n    for i in range(n - 1, -1, -1):\n        best = 1\n        vi = nums[i]\n        for j in range(i + 1, n):\n            if nums[j] > vi and dp[j] + 1 > best:\n                best = dp[j] + 1\n        dp[i] = best\n    max_len = max(dp)\n    seq = []\n    pos = 0\n    last_val = None\n    for need in range(max_len, 0, -1):\n        best_i = -1\n        best_v = None\n        for i in range(pos, n):\n            if dp[i] == need and (last_val is None or nums[i] > last_val):\n                if best_v is None or nums[i] < best_v:\n                    best_v = nums[i]\n                    best_i = i\n        seq.append(best_v)\n        last_val = best_v\n        pos = best_i + 1\n    return {\"length\": max_len, \"sequence\": seq}\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_09_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(nums):\n    n = len(nums)\n    if n == 0:\n        return {\"length\": 0, \"sequence\": []}\n    dp = [1] * n\n    for i in range(n - 1, -1, -1):\n        best = 1\n        vi = nums[i]\n        for j in range(i + 1, n):\n            if nums[j] > vi and dp[j] + 1 > best:\n                best = dp[j] + 1\n        dp[i] = best\n    max_len = max(dp)\n    seq = []\n    pos = 0\n    last_val = None\n    for need in range(max_len, 0, -1):\n        best_i = -1\n        best_v = None\n        for i in range(pos, n):\n            if dp[i] == need and (last_val is None or nums[i] > last_val):\n                if best_v is None or nums[i] < best_v:\n                    best_v = nums[i]\n                    best_i = i\n        seq.append(best_v)\n        last_val = best_v\n        pos = best_i + 1\n    return {\"length\": max_len, \"sequence\": seq}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_10_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>\ndef lex_min_lis(nums):\n    n = len(nums)\n    if n == 0:\n        return {\"length\": 0, \"sequence\": []}\n    dp = [1] * n\n    for i in range(n - 1, -1, -1):\n        best = 1\n        vi = nums[i]\n        for j in range(i + 1, n):\n            if nums[j] > vi and dp[j] + 1 > best:\n                best = dp[j] + 1\n        dp[i] = best\n    max_len = max(dp)\n    seq = []\n    pos = 0\n    last_val = None\n    for need in range(max_len, 0, -1):\n        best_i = -1\n        best_v = None\n        for i in range(pos, n):\n            if dp[i] == need and (last_val is None or nums[i] > last_val):\n                if best_v is None or nums[i] < best_v:\n                    best_v = nums[i]\n                    best_i = i\n        seq.append(best_v)\n        last_val = best_v\n        pos = best_i + 1\n    return {\"length\": max_len, \"sequence\": seq}\n\n<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_11_malformed_markdown_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\ndef lex_min_lis(nums):\n    n = len(nums)\n    if n == 0:\n        return {\"length\": 0, \"sequence\": []}\n    dp = [1] * n\n    for i in range(n - 1, -1, -1):\n        best = 1\n        vi = nums[i]\n        for j in range(i + 1, n):\n            if nums[j] > vi and dp[j] + 1 > best:\n                best = dp[j] + 1\n        dp[i] = best\n    max_len = max(dp)\n    seq = []\n    pos = 0\n    last_val = None\n    for need in range(max_len, 0, -1):\n        best_i = -1\n        best_v = None\n        for i in range(pos, n):\n            if dp[i] == need and (last_val is None or nums[i] > last_val):\n                if best_v is None or nums[i] < best_v:\n                    best_v = nums[i]\n                    best_i = i\n        seq.append(best_v)\n        last_val = best_v\n        pos = best_i + 1\n    return {\"length\": max_len, \"sequence\": seq}\n\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_12_malformed_tilde_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n~~~\ndef lex_min_lis(nums):\n    n = len(nums)\n    if n == 0:\n        return {\"length\": 0, \"sequence\": []}\n    dp = [1] * n\n    for i in range(n - 1, -1, -1):\n        best = 1\n        vi = nums[i]\n        for j in range(i + 1, n):\n            if nums[j] > vi and dp[j] + 1 > best:\n                best = dp[j] + 1\n        dp[i] = best\n    max_len = max(dp)\n    seq = []\n    pos = 0\n    last_val = None\n    for need in range(max_len, 0, -1):\n        best_i = -1\n        best_v = None\n        for i in range(pos, n):\n            if dp[i] == need and (last_val is None or nums[i] > last_val):\n                if best_v is None or nums[i] < best_v:\n                    best_v = nums[i]\n                    best_i = i\n        seq.append(best_v)\n        last_val = best_v\n        pos = best_i + 1\n    return {\"length\": max_len, \"sequence\": seq}\n\n~~~\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_13_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(:\n    return 0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_14_malformed_wrong_func_name",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef other_fn(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_15_malformed_forbidden_import_os",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os\ndef lex_min_lis(*args):\n    return os.getcwd()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_16_malformed_forbidden_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\ndef lex_min_lis(*args):\n    return sys.version\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_17_malformed_forbidden_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\ndef lex_min_lis(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_18_malformed_forbidden_from_pathlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\ndef lex_min_lis(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_19_malformed_forbidden_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(*args):\n    return open('x')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_20_malformed_forbidden_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(*args):\n    return eval('1+1')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_21_malformed_forbidden_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(*args):\n    exec('x=1')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_22_malformed_forbidden_dunder_attr",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(*args):\n    return ().__class__\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_23_malformed_forbidden_globals",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(*args):\n    return globals()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_24_malformed_forbidden_print",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(*args):\n    print('hi')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_25_malformed_infinite_loop_guard",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(*args):\n    while True:\n        pass\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_01_qa_26_malformed_runtime_exception",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef lex_min_lis(*args):\n    raise ValueError('boom')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

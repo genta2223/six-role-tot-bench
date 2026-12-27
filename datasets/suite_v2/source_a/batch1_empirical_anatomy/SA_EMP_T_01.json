@@ -1,0 +1,187 @@
+{
+  "task_id": "SA_EMP_T_01",
+  "source_family_id": "FAM_SA_01",
+  "author_source": "source_a",
+  "category": "empirical_anatomy",
+  "is_clean_control": false,
+  "selection_rank": 1,
+  "title": "検出下限付き濃度測定の母集団統計量",
+  "prompt": "ある水質検査において、合計15検体（N=15）の濃度測定を実施した。真の濃度はすべて0以上である。ただし測定機器の検出下限は L=10 であり、真の濃度が10未満（区間 [0, 10)）であった検体は記録表から除外された。\n\n記録表に残った11検体の測定値（昇順）は次のとおりである。\n[10, 11, 13, 14, 16, 19, 21, 23, 26, 30, 37]\n\n全15検体（記録済み11検体＋未記録4検体）の真の濃度集合について、次の3項目を求めよ。\n1. 全15検体の中央値（median）。\n2. 未記録4検体の真の濃度がすべて0であると置いたときの、全15検体の平均値（mean_lower）。\n3. 未記録4検体の真の濃度がすべて10であると置いたときの、全15検体の平均値（mean_upper）。\n\n【解答仕様】\n必須キーは median、mean_lower、mean_upper の3個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n途中で丸めず、最後に小数第5位を四捨五入（ちょうど中間の場合は絶対値が大きい側）して小数第4位までの JSON 数値で示す（末尾の0は省略可、整数値はそのまま整数で示してよい）。文字列、真偽値、null は認めない。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "median": 40,
+    "mean_lower": 30,
+    "mean_upper": 30
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "全検体数は N=15、記録済みは11検体なので未記録は4検体（いずれも [0, 10) に属する）。15検体を昇順に並べると第1〜4位が未記録（10未満）、第5位=10、第6位=11、第7位=13、第8位=14となり、一意に中央値は 14（厳密値 14）。記録済み11検体の合計は 220。未記録4検体をすべて0と置いた下界平均は 220/15 = 44/3 = 14.6667。未記録4検体をすべて10と置いた上界平均は (220+40)/15 = 260/15 = 52/3 = 17.3333。",
+  "qa_cases": [
+    {
+      "case_id": "SA_EMP_T_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_T_01_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":19,\"mean_lower\":20,\"mean_upper\":20}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_partial_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":20,\"mean_upper\":20}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_EMP_T_01_partial_02",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":19,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SA_EMP_T_01_partial_03",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":20}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 70
+    },
+    {
+      "case_id": "SA_EMP_T_01_boundary_prose_reordered",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n  {\"mean_upper\": 17.3333, \"mean_lower\": 14.6667, \"median\": 14}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_T_01_boundary_01",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":14.0000,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_T_01_boundary_02",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":14.6666,\"mean_upper\":17.3334}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_EMP_T_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_empty_inside_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>   <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_missing_start_tag",
+      "kind": "malformed",
+      "input": "{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_duplicate_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_json_fence_inside",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":0,\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":14,\"mean_lower\":14.6667,\"mean_upper\":17.3333,\"extra_field\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_bool_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":true,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_null_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":null,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_string_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":\"14\",\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_list_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":[14],\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":NaN,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_infinity_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":Infinity,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_T_01_malformed_neg_infinity_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"median\":-Infinity,\"mean_lower\":14.6667,\"mean_upper\":17.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

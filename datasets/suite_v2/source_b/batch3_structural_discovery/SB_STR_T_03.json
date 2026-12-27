@@ -1,0 +1,248 @@
+{
+  "task_id": "SB_STR_T_03",
+  "source_family_id": "FAM_SB_19",
+  "author_source": "source_b",
+  "category": "structural_discovery",
+  "is_clean_control": false,
+  "selection_rank": 3,
+  "title": "格子観測からの配置予測",
+  "prompt": "5行5列の各セルは0または1である。毎ステップ、全セルを更新前の配置だけから同時に更新する。全セル・全時点に共通するモデルは、次の3項目から一つずつ独立に選んだ組である。\n\n近傍（中心セルは除く）\nCROSS は上下左右の4セル、DIAG は斜めの4セル、ALL はこれらを合わせた8セル。\n集約\n近傍内の1の個数をcとする。TWO はc=2、GE3 はc≧3、ODD はcが奇数のときに限り次の値を1とし、他は0とする。\n境界\nZERO は格子外をすべて0とする。WRAP は上下端同士、左右端同士を接続し、行・列の添字をそれぞれ5で巡回させる。\n\n配置は上から下へ5行を並べ、各行を左から右へ読む。誤差のない観測は以下のとおり。\n更新前 [\"10110\",\"00101\",\"11000\",\"01011\",\"10100\"]\n1ステップ後 [\"01000\",\"01000\",\"01100\",\"00000\",\"00001\"]\n\nこのモデルを同定し、別の初期配置 [\"01001\",\"10011\",\"01100\",\"00101\",\"10001\"] からちょうど3ステップ後の配置を求めよ。\n\n【解答仕様】\n必須キーは neighbors、rule、boundary、grid のみ。追加キー不可。キー順は任意。neighbors は \"CROSS\",\"DIAG\",\"ALL\"、rule は \"TWO\",\"GE3\",\"ODD\"、boundary は \"ZERO\",\"WRAP\" のそれぞれいずれか1文字列。grid は3ステップ後の上から順の長さ5の配列で、各要素は0と1のみの長さ5の行文字列。\n整数はJSON整数で表し、小数・指数表記・数値文字列・真偽値は整数として認めない。文字列は指定された半角文字を使い、大文字と小文字を区別する。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグをこの順で各1回だけ使用すること。重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "neighbors": 15,
+    "rule": 15,
+    "boundary": 20,
+    "grid": [
+      10,
+      10,
+      10,
+      10,
+      10
+    ]
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "中央3行3列の観測は[\"100\",\"110\",\"000\"]。境界に依存しないこの9セルを近傍と集約の9組で照合するとCROSSとTWOの組だけが残る。上から1行目、左から3列目では左右が0,1、下が1。ZEROなら上は0で合計2、WRAPなら最下行の同じ列が1で合計3。観測は0なのでWRAPとなる。全18候補中、25セル全部に一致したのもこの1組である。各段階で別の格子に結果を書き出すと、第1段階は[\"00011\",\"00100\",\"10111\",\"11010\",\"01000\"]、第2段階は[\"00100\",\"00001\",\"10101\",\"11000\",\"10010\"]、第3段階は[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]。",
+  "qa_cases": [
+    {
+      "case_id": "SB_STR_T_03_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_T_03_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"ZERO\",\"grid\":[\"00010\",\"00101\",\"10010\",\"00000\",\"00000\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SB_STR_T_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"00101\",\"10010\",\"00000\",\"00000\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_STR_T_03_one_miss",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"00000\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 90
+    },
+    {
+      "case_id": "SB_STR_T_03_order",
+      "kind": "boundary",
+      "input": "説明\n<<<FINAL_SUBMISSION>>>\n {\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"],\"boundary\":\"WRAP\",\"rule\":\"TWO\",\"neighbors\":\"CROSS\"}\t\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_T_03_limit",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"ALL\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 85
+    },
+    {
+      "case_id": "SB_STR_T_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_no_tags",
+      "kind": "malformed",
+      "input": "{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_no_start",
+      "kind": "malformed",
+      "input": "{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_repeat_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"],}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_two",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_array",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":null,\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"],\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":NaN,\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":Infinity,\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":-Infinity,\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_overflow",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":1e5000,\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_boolean",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":true,\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":null,\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_float",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":1.0,\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_string",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"0\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_neighbors_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_neighbors_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSSC\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_rule_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TW\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_rule_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWOT\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_boundary_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRA\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_boundary_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAPW\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_grid_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_grid_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"00010\",\"10100\",\"10011\",\"00101\",\"01101\",\"00010\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_grid_element",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[false,\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_03_domain",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"neighbors\":\"CROSS\",\"rule\":\"TWO\",\"boundary\":\"WRAP\",\"grid\":[\"01012\",\"10100\",\"10011\",\"00101\",\"01101\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

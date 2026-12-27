@@ -1,0 +1,113 @@
+{
+  "task_id": "SC_LOG_T_04",
+  "source_family_id": "FAM_SC_12",
+  "author_source": "source_c",
+  "category": "logic_trap",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "石取りゲームの戦略数",
+  "prompt": "石取りゲームで、2人のプレイヤーが交互に手番を行い、各手番では1〜3個の石を取る。最初に10個の石があり、最後の石を取った者が勝利する。石は互いに区別せず、初手で取る個数（1個・2個・3個）によって初手を区別する。\n双方が最善を尽くすとき、先手が必ず勝てる初手の選び方は何通りあるか。厳密な JSON 整数（小数・指数表記不可）で以下の形式で提出せよ。\n\n<<<FINAL_SUBMISSION>>>{\"result\": 整数}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "result": 100
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"result\":1}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "後退帰納法により、残石数 n が 4 の倍数（n = 0, 4, 8）の局面は手番プレイヤーの必敗局面（どの1〜3個を取っても相手に 4 の倍数でない局面を渡すため）、それ以外は必勝局面である。n = 10 からの初手は 1個（残9:相手必勝）、2個（残8:相手必敗）、3個（残7:相手必勝）の3通りであり、先手必勝となる初手は「2個取る」の 1 通りのみ。",
+  "qa_cases": [
+    {
+      "case_id": "SC_LOG_T_04_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_02_wrong_old_wrong_ref_4",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_03_wrong_wrong_2",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":2}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_04_wrong_wrong_3",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":3}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_05_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"result\":1}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_06_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_07_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_08_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":true}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_09_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":\"123\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_10_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"result\":1}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_11_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"result\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_12_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":1,\"result\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_13_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_14_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":1,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_15_malformed_float_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":1.0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_04_qa_16_malformed_sci_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":1e0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

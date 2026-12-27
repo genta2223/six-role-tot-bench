@@ -1,0 +1,103 @@
+{
+  "task_id": "SC_EMP_C_03",
+  "source_family_id": "FAM_SC_07",
+  "author_source": "source_c",
+  "category": "empirical_anatomy",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "二項分布の成功確率の最尤推定とその分散・標準誤差の計算",
+  "prompt": "以下のバッチ別試行データから、成功確率の最尤推定値 p_hat、その推定量の推定分散 variance、および標準誤差 standard_error を求めよ。各試行は共通の成功確率を持つ独立なベルヌーイ試行とする。推定分散には最尤推定値を代入したプラグイン推定量を使用する。\n中間計算では丸めず、最終結果は小数第5位を四捨五入して小数第4位までの値を求め、JSON数値として提出すること。末尾のゼロの省略および数値的に等価な指数表記を認める。数値文字列、真偽値、null、配列、オブジェクトは認めない。\n\nバッチ1: 試行回数 N1 = 150, 成功回数 X1 = 87\nバッチ2: 試行回数 N2 = 200, 成功回数 X2 = 112\n\n提出形式：\n<<<FINAL_SUBMISSION>>>{\"p_hat\":0.0000,\"variance\":0.0000,\"standard_error\":0.0000}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "p_hat": 40,
+    "variance": 40,
+    "standard_error": 20
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"p_hat\":0.5686,\"variance\":0.0007,\"standard_error\":0.0265}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "全体試行回数 N = 150 + 200 = 350、総成功回数 X = 87 + 112 = 199。p_hat = 199/350 = 0.5685714... -> 0.5686。プラグイン推定分散 variance = p_hat*(1-p_hat)/350 = (199*151)/(350^3) = 30049/42875000 = 0.0007008513... -> 0.0007。標準誤差 standard_error = sqrt(30049/42875000) = 0.026473596... -> 0.0265。",
+  "qa_cases": [
+    {
+      "case_id": "SC_EMP_C_03_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"p_hat\":0.5686,\"variance\":0.0007,\"standard_error\":0.0265}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_02_wrong_old_wrong_ref",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"p_hat\":0.592,\"variance\":0.0017,\"standard_error\":0.0412}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_03_wrong_wrong_x200",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"p_hat\":0.5714,\"variance\":0.0007,\"standard_error\":0.0265}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_04_partial_p_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"p_hat\":0.5686,\"variance\":0.0017,\"standard_error\":0.0412}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_05_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"p_hat\":0.5686,\"variance\":0.0007,\"standard_error\":0.0265}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_06_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_07_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"p_hat\":null,\"variance\":0.0007,\"standard_error\":0.0265}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_08_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"p_hat\":true,\"variance\":0.0007,\"standard_error\":0.0265}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_09_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"p_hat\":\"123\",\"variance\":0.0007,\"standard_error\":0.0265}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_10_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"p_hat\":0.5686,\"variance\":0.0007,\"standard_error\":0.0265}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_11_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"p_hat\":0.5686,\"variance\":0.0007,\"standard_error\":0.0265}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_12_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"p_hat\":0.5686,\"p_hat\":0.5686,\"variance\":0.0007,\"standard_error\":0.0265}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_13_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"p_hat\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_03_qa_14_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"p_hat\":0.5686,\"variance\":0.0007,\"standard_error\":0.0265,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

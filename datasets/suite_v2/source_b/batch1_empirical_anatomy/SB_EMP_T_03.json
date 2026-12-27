@@ -1,0 +1,187 @@
+{
+  "task_id": "SB_EMP_T_03",
+  "source_family_id": "FAM_SB_03",
+  "author_source": "source_b",
+  "category": "empirical_anatomy",
+  "is_clean_control": false,
+  "selection_rank": 3,
+  "title": "加工条件別の試験片強度",
+  "prompt": "独立な試験片ごとに加工条件AまたはBを割り当てた。各行に同一試験片の強度の技術的反復測定値を示す。\n\n|群|試験片|測定値（MPa）|\n|---|---|---|\n|A|A1|3,5|\n|A|A2|7,9|\n|A|A3|8,9,10|\n|A|A4|13,15,17|\n|B|B1|7,8,9|\n|B|B2|10,11,12|\n|B|B3|13,15|\n|B|B4|18,20|\n\n各群の試験片平均強度、群間の平均強度差、各群内での試験片別平均強度の不偏分散を求めよ。\n必須キー\n- means は [A,B] 順の群平均（MPa、長さ2の数値配列）。\n- difference は Bの群平均からAの群平均を引いた値（MPa、数値）。\n- variances は [A,B] 順の試験片間の不偏分散（MPa²、長さ2の数値配列）。\n\n提出形式\n最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の厳格 JSON オブジェクトのみ** とする（タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない）。\n各タグは回答全体に各1回、この順で記す。上記の必須キーを各1回だけ使用し、追加キーは不可。数値はすべて有限の JSON 数値とし、文字列・真偽値・null は不可。配列は指定の長さと順序を守る。途中で丸めず、最後に小数第5位を四捨五入して小数第4位まで示す（ちょうど中間の場合は絶対値が大きい側、末尾の0は省略可）。丸め後の数値との完全一致で各数値を個別に採点する。",
+  "scoring_rubric_100": {
+    "means": [
+      15,
+      15
+    ],
+    "difference": 30,
+    "variances": [
+      20,
+      20
+    ]
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "試験片別平均はA=[4,8,9,15]、B=[8,11,14,19]。群平均は36/4=9、52/4=13。差は13−9=4。偏差平方和はAで25+1+0+36=62、Bで25+4+1+36=66。各群4片より不偏分散は62/3、66/3。全測定を独立に扱う誤答では各群10件、総和[96,123]、平方和[1092,1677]を使う。",
+  "qa_cases": [
+    {
+      "case_id": "SB_EMP_T_03_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_EMP_T_03_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9.6,12.3],\"difference\":2.7,\"variances\":[18.9333,18.2333]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_part",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[15.5,16.5]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_EMP_T_03_space",
+      "kind": "boundary",
+      "input": "計算を確認しました。\n<<<FINAL_SUBMISSION>>> \r\n{\n  \"variances\": [\n    20.6667,\n    22\n  ],\n  \"difference\": 4,\n  \"means\": [\n    9,\n    13\n  ]\n}\t\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_EMP_T_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_no_tags",
+      "kind": "malformed",
+      "input": "{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_no_start",
+      "kind": "malformed",
+      "input": "{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_start_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_end_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_order",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22],}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_extra_json",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22],\"other\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_root",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"means\":[9,13],\"difference\":4,\"variances\":[20.6667,22]}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[NaN,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[Infinity,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[-Infinity,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[true,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[null,13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[\"9\",13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_object",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[{},13],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_shape",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9,13,0],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_03_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"means\":[9],\"difference\":4,\"variances\":[20.6667,22]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

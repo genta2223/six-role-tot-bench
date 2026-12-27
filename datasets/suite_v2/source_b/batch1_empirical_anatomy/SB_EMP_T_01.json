@@ -1,0 +1,189 @@
+{
+  "task_id": "SB_EMP_T_01",
+  "source_family_id": "FAM_SB_01",
+  "author_source": "source_b",
+  "category": "empirical_anatomy",
+  "is_clean_control": false,
+  "selection_rank": 1,
+  "title": "装置の初回停止確率",
+  "prompt": "12台を時刻0から同時に追跡した。Eは初回停止、Cは停止を確認せず追跡を終了した右打ち切りを表す。打ち切りは停止時間と独立と仮定する。同時刻には停止を先に、打ち切りを後に処理する。\n\n|装置|時刻（時間）|区分|\n|---|---:|---|\n|01|2|E|\n|02|2|E|\n|03|3|C|\n|04|5|C|\n|05|5|E|\n|06|6|C|\n|07|8|E|\n|08|8|E|\n|09|9|C|\n|10|10|C|\n|11|11|E|\n|12|12|C|\n\n時刻8を含む8時間以内の初回停止確率をKaplan–Meier法で推定せよ。\n必須キー\n- risk は時刻 [2,5,8] の各直前のリスク集合の台数（長さ3の数値配列）。\n- events は同じ順の各時刻の停止台数（長さ3の数値配列）。\n- probability は求めた累積確率（0～1の数値）。\n\n提出形式\n最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の厳格 JSON オブジェクトのみ** とする（タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない）。\n各タグは回答全体に各1回、この順で記す。上記の必須キーを各1回だけ使用し、追加キーは不可。数値はすべて有限の JSON 数値とし、文字列・真偽値・null は不可。配列は指定の長さと順序を守る。途中で丸めず、最後に小数第5位を四捨五入して小数第4位まで示す（ちょうど中間の場合は絶対値が大きい側、末尾の0は省略可）。丸め後の数値との完全一致で各数値を個別に採点する。",
+  "scoring_rubric_100": {
+    "risk": [
+      10,
+      15,
+      15
+    ],
+    "events": [
+      5,
+      5,
+      5
+    ],
+    "probability": 45
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "時刻2では12台中2台が停止。時刻3のCを引き、時刻5直前は12−2−1=9台。同時刻のCもこの9台に含む。時刻5のEとC、時刻6のCを引くと時刻8直前は9−1−1−1=6台。時刻8で2台停止。生存確率は(10/12)(8/9)(4/6)=40/81。累積停止確率は41/81=0.506172…→0.5062。固定分母の誤答は5/12。",
+  "qa_cases": [
+    {
+      "case_id": "SB_EMP_T_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_EMP_T_01_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,12,12],\"events\":[2,1,2],\"probability\":0.4167}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 25
+    },
+    {
+      "case_id": "SB_EMP_T_01_part",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.4938}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 55
+    },
+    {
+      "case_id": "SB_EMP_T_01_space",
+      "kind": "boundary",
+      "input": "計算を確認しました。\n<<<FINAL_SUBMISSION>>> \r\n{\n  \"probability\": 0.5062,\n  \"events\": [\n    2,\n    1,\n    2\n  ],\n  \"risk\": [\n    12,\n    9,\n    6\n  ]\n}\t\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_EMP_T_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_no_tags",
+      "kind": "malformed",
+      "input": "{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_no_start",
+      "kind": "malformed",
+      "input": "{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_start_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_end_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_order",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_extra_json",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062,\"other\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_root",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"risk\":[12,9,6],\"events\":[2,1,2],\"probability\":0.5062}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[NaN,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[Infinity,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[-Infinity,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[true,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[null,9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[\"12\",9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_object",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[{},9,6],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_shape",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9,6,0],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_T_01_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"risk\":[12,9],\"events\":[2,1,2],\"probability\":0.5062}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

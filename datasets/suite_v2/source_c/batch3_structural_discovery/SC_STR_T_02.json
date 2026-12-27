@@ -1,0 +1,114 @@
+{
+  "task_id": "SC_STR_T_02",
+  "source_family_id": "FAM_SC_STR_T_02",
+  "author_source": "source_c",
+  "category": "structural_discovery",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "べき乗則の関係式から予測値を計算せよ",
+  "prompt": "以下の4つの観測データに基づき、v = k * x^a * y^b（a, b は正の整数、k は正の有理数）の関係式を決定し、x = 3, y = 3 における v の厳密値を求めよ。\n\n観測データ：\n(1, 1) -> v = 3/4\n(2, 1) -> v = 3\n(1, 2) -> v = 6\n(2, 2) -> v = 24\n\n【提出仕様】\n- 必須キーは `k_frac`（定数 k の既約分数 `[分子, 分母]`）および `predicted_v`（x=3, y=3 での v の既約分数 `[分子, 分母]`）の 2 個のみとする。追加キーは認めない。\n- 各分数は分母が正の既約整数配列 `[p, q]`（`gcd(|p|, q) = 1`, `q > 0`）とし、小数・指数表記・文字列・真偽値・null は認めない（1 項目でも形式違反があれば全体 0 点）。\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ単一の厳格 JSON オブジェクトのみで提出せよ：\n<<<FINAL_SUBMISSION>>>{\"k_frac\": [分子, 分母], \"predicted_v\": [分子, 分母]}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "k_frac": 50,
+    "predicted_v": 50
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[3,4],\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "(1,1)より k = 3/4。(2,1)より (3/4)*2^a = 3 => 2^a = 4 => a = 2。(1,2)より (3/4)*2^b = 6 => 2^b = 8 => b = 3。(2,2)で (3/4)*4*8 = 24 が成立し一意確定。x=3, y=3 では v = (3/4)*3^2*3^3 = 729/4（gcd(729,4)=1）。",
+  "qa_cases": [
+    {
+      "case_id": "SC_STR_T_02_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[3,4],\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_02_partial_k_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[3,4],\"predicted_v\":[27,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_03_partial_v_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[1,2],\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_04_wrong_linear",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[1,1],\"predicted_v\":[27,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_05_boundary_prose",
+      "kind": "boundary",
+      "input": "導出完了。\n<<<FINAL_SUBMISSION>>>{\"predicted_v\":[729,4],\"k_frac\":[3,4]}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_06_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_07_no_tags",
+      "kind": "malformed",
+      "input": "{\"k_frac\":[3,4],\"predicted_v\":[729,4]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_08_dup_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"k_frac\":[3,4],\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_09_dup_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[1,1],\"k_frac\":[3,4],\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_10_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[3,4],\"predicted_v\":[729,4],\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_11_null_field",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":null,\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_12_bool_field",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[true,4],\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_13_float_reject",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[3.0,4],\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_14_sci_reject",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[3e0,4],\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_15_unreduced",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[6,8],\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_02_qa_16_zero_denom",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"k_frac\":[3,0],\"predicted_v\":[729,4]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

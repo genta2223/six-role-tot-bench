@@ -1,0 +1,170 @@
+{
+  "task_id": "SA_LOG_T_02",
+  "source_family_id": "FAM_SA_10",
+  "author_source": "source_a",
+  "category": "logic_trap",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "三条件に対する集合の要素数分類",
+  "prompt": "要素数240の有限集合Uがあり、各要素について3つの条件A、B、Cの成否が定まっている。各条件および共通部分を満たす要素数は次のとおりである。\n\n|U| = 240\n|A| = 112, |B| = 98, |C| = 86\n|A ∩ B| = 41, |B ∩ C| = 35, |C ∩ A| = 38\n|A ∩ B ∩ C| = 16\n\n次の4項目を非負整数で求めよ。\n1. 条件A、B、Cのうち少なくとも1つを満たす要素数（at_least_one）。\n2. ちょうど1つの条件のみを満たす要素数（exactly_one）。\n3. ちょうど2つの条件のみを満たす要素数（exactly_two）。\n4. どの条件も満たさない要素数（none）。\n\n【解答仕様】\n必須キーは at_least_one、exactly_one、exactly_two、none の4個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、小数、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "at_least_one": 25,
+    "exactly_one": 25,
+    "exactly_two": 25,
+    "none": 25
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "包除原理より at_least_one = 112+98+86 - (41+35+38) + 16 = 296 - 114 + 16 = 198。ちょうど2条件は (41-16)+(35-16)+(38-16) = 25+19+22 = 66。ちょうど1条件は at_least_one - exactly_two - |A∩B∩C| = 198 - 66 - 16 = 116。該当なしは 240 - 198 = 42。",
+  "qa_cases": [
+    {
+      "case_id": "SA_LOG_T_02_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_LOG_T_02_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":100,\"exactly_two\":114,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SA_LOG_T_02_partial_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":114,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 75
+    },
+    {
+      "case_id": "SA_LOG_T_02_partial_02",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":0,\"exactly_two\":0,\"none\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 25
+    },
+    {
+      "case_id": "SA_LOG_T_02_boundary_reordered_prose",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n{\"none\": 42, \"exactly_two\": 66, \"exactly_one\": 116, \"at_least_one\": 198}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_LOG_T_02_boundary_01",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":0,\"exactly_one\":0,\"exactly_two\":0,\"none\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>  <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_missing_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_duplicate_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_duplicate_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_json_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":0,\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":198,\"exactly_one\":116,\"exactly_two\":66,\"none\":42,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_bool_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":true,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_null_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":null,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_float_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":1.5,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":NaN,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":Infinity,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_ninf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":-Infinity,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_02_malformed_negative",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"at_least_one\":-1,\"exactly_one\":116,\"exactly_two\":66,\"none\":42}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

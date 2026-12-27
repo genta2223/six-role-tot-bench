@@ -1,0 +1,139 @@
+{
+  "task_id": "SC_STR_C_04",
+  "source_family_id": "FAM_SC_24",
+  "author_source": "source_c",
+  "category": "structural_discovery",
+  "is_clean_control": true,
+  "selection_rank": 3,
+  "title": "二項分布パラメータ推定と確率計算",
+  "prompt": "二項分布 B(n, p) に従う確率変数の母平均が 3、母分散が 1.2 であるとき、次の2項目を求めよ。\n1. パラメータ n（正整数）および p（分母が正の既約分数 [分子, 分母]）。\n2. 成功回数が 5 となる確率 P(X = 5)（分母が正の既約分数 [分子, 分母]）。\n\n最終解答は小数・指数表記を含まない厳密な JSON で、以下の形式で提出せよ。\n<<<FINAL_SUBMISSION>>>{\"n\": 整数, \"p\": [分子, 分母], \"prob\": [分子, 分母]}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "n": 25,
+    "p": 25,
+    "prob": 50
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"n\":5,\"p\":[3,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "B(n, p) の母平均 np = 3、母分散 np(1 - p) = 1.2 より、1 - p = 1.2 / 3 = 2/5、よって p = 3/5、n = 3 / (3/5) = 5。成功回数5の確率は C(5, 5) * (3/5)^5 = 243/3125（gcd(243, 3125) = 1）。",
+  "qa_cases": [
+    {
+      "case_id": "SC_STR_C_04_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":5,\"p\":[3,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_02_wrong_old_var18_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":8,\"p\":[2,5],\"prob\":[32,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_03_partial_n_p_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":5,\"p\":[3,5],\"prob\":[1,2]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_04_partial_prob_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":6,\"p\":[1,2],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_05_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"n\":5,\"p\":[3,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_06_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_07_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":null,\"p\":[3,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_08_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":true,\"p\":[3,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_09_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":\"123\",\"p\":[3,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_10_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"n\":5,\"p\":[3,5],\"prob\":[243,3125]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_11_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"n\":5,\"p\":[3,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_12_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":5,\"n\":5,\"p\":[3,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_13_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_14_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":5,\"p\":[3,5],\"prob\":[243,3125],\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_15_malformed_float_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":5.0,\"p\":[3,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_16_malformed_sci_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":5e0,\"p\":[3,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_17_malformed_old_missing_p_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":5,\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_18_malformed_p_unreduced",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":5,\"p\":[6,10],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_19_malformed_prob_unreduced",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":5,\"p\":[3,5],\"prob\":[486,6250]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_04_qa_20_malformed_p_float",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"n\":5,\"p\":[3.0,5],\"prob\":[243,3125]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

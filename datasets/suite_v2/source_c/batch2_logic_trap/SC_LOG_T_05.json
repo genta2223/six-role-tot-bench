@@ -1,0 +1,107 @@
+{
+  "task_id": "SC_LOG_T_05",
+  "source_family_id": "FAM_SC_35",
+  "author_source": "source_c",
+  "category": "logic_trap",
+  "is_clean_control": false,
+  "selection_rank": 3,
+  "title": "文字列の総数の計算",
+  "prompt": "文字 A, B のみからなる長さ 5 の文字列のうち、A が2文字以上連続して現れない文字列の総数を求めよ。\n最終解答は厳密な JSON 整数（小数・指数表記不可）で以下の形式で提出せよ。\n\n<<<FINAL_SUBMISSION>>>{\"result\": 整数}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "result": 100
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"result\":13}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "長さ n の条件を満たす文字列数を F(n) とすると、末尾が B なら F(n-1)通り、末尾が A なら直前は B なので F(n-2)通り。よって F(n) = F(n-1) + F(n-2)。初期条件 F(1) = 2（A, B）、F(2) = 3（AB, BA, BB）より F(3) = 5、F(4) = 8、F(5) = 13。",
+  "qa_cases": [
+    {
+      "case_id": "SC_LOG_T_05_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":13}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_02_wrong_old_wrong_ref_8",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":8}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_03_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"result\":13}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_04_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_05_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_06_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":true}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_07_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":\"123\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_08_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"result\":13}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_09_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"result\":13}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_10_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":13,\"result\":13}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_11_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_12_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":13,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_13_malformed_float_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":13.0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_14_malformed_sci_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"result\":13e0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_05_qa_15_malformed_old_extra_recurrence_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"recurrence\":\"F(n)=F(n-1)+F(n-2)\",\"result\":13}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

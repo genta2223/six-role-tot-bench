@@ -1,0 +1,168 @@
+{
+  "task_id": "SA_STR_C_02",
+  "source_family_id": "FAM_SA_22",
+  "author_source": "source_a",
+  "category": "structural_discovery",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "正負例からの三状態決定論的有限オートマトンの同定",
+  "prompt": "入力アルファベット {\"0\", \"1\"} 上の形式言語 L が、状態数3以下の決定論的有限オートマトン（DFA）によって受理されることがわかっている。\n次の14本の文字列に対する受理判定（1 = 受理、0 = 非受理、\"\" は空文字列）が観測されている。\n\n  \"\" -> 0\n  \"0\" -> 0\n  \"1\" -> 1\n  \"00\" -> 0\n  \"01\" -> 1\n  \"10\" -> 0\n  \"11\" -> 0\n  \"100\" -> 1\n  \"101\" -> 0\n  \"110\" -> 0\n  \"111\" -> 1\n  \"1000\" -> 0\n  \"1010\" -> 1\n  \"1011\" -> 0\n\nこれらの14例と整合する状態数3以下のDFAが受理する言語 L はただ一つに定まる。\n次の8本の未見文字列それぞれが L に属するか（1 = 受理、0 = 非受理）を、この順に並べた長さ8の整数配列（accepted）で求めよ。\n\"0100\", \"1001\", \"1101\", \"1110\", \"10000\", \"10011\", \"10101\", \"11001\"\n\n【解答仕様】\n必須キーは accepted の1個のみとする。追加キーは認めない。配列の各要素は整数 0 または 1 とする。\n数値はすべて厳密整数とし、小数、文字列、真偽値は認めない。\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "accepted_first4": 50,
+    "accepted_last4": 50
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"accepted\":[1,0,1,0,1,1,0,1]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "14例の正負パターンは、二進整数値（空列は0）が 3 で割って 1 余る言語に完全一致し、状態数3（剰余0,1,2、初期状態0、受理状態1）の最小DFAで受理される。状態数1〜3の全 5898 個のDFAを網羅検査しても一致する言語はこの1言語のみ一意。未見8文字列の十進値 mod 3: 0100(4->1), 1001(9->0), 1101(13->1), 1110(14->2), 10000(16->1), 10011(19->1), 10101(21->0), 11001(25->1)。よって accepted = [1, 0, 1, 0, 1, 1, 0, 1]。",
+  "qa_cases": [
+    {
+      "case_id": "SA_STR_C_02_qa_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":[1,0,1,0,1,1,0,1]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":[0,1,0,1,0,0,1,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":[1,0,1,0,0,0,0,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_04_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":[0,0,0,0,1,1,0,1]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_05_boundary_prose_reordered",
+      "kind": "boundary",
+      "input": "導出完了。\n<<<FINAL_SUBMISSION>>>\n{\n  \"accepted\": [\n    1,\n    0,\n    1,\n    0,\n    1,\n    1,\n    0,\n    1\n  ]\n}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_06_boundary_extra",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":[0,0,0,0,0,0,0,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_07_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_08_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>   <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_09_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"accepted\":[1,0,1,0,1,1,0,1]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_10_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":[1,0,1,0,1,1,0,1]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_11_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"accepted\":[1,0,1,0,1,1,0,1]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_12_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"accepted\":[1,0,1,0,1,1,0,1]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_13_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{broken json<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_14_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":[1, 0, 1, 0, 1, 1, 0, 1],\"accepted\":[1,0,1,0,1,1,0,1]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_15_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_16_malformed_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":Infinity}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_17_malformed_neg_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":-Infinity}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_18_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":[1,0,1,0,1,1,0,1],\"extra_key\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_19_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_20_malformed_bool_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":true}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_21_malformed_null_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_22_malformed_float_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_23_malformed_str_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":\"invalid_type_value\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_24_malformed_json_array_root",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[1,2,3]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_C_02_qa_25_malformed_out_of_domain_int",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"accepted\":[2,0,1,0,1,1,0,1]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

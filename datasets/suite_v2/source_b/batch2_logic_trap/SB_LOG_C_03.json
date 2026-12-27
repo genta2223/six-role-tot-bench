@@ -1,0 +1,131 @@
+{
+  "task_id": "SB_LOG_C_03",
+  "source_family_id": "FAM_SB_15",
+  "author_source": "source_b",
+  "category": "logic_trap",
+  "is_clean_control": true,
+  "selection_rank": 3,
+  "title": "五角形領域の面積と図心",
+  "prompt": "平面上に、次の五つの頂点を記載順に結び、最後の頂点から最初の頂点へ戻ってできる凸五角形がある。\n\nP0=(0,0)\nP1=(6,0)\nP2=(8,3)\nP3=(5,7)\nP4=(1,5)\n\n五角形の内部全体を均一な面密度を持つ薄板とする。この薄板の図心をG=(x_G,y_G)とする。\n\nまた、直線Lを2x+y-11=0と定義する。図心の位置を次の規則で分類する。\n\n2x_G+y_G-11>0 の場合は \"POS\"\n2x_G+y_G-11=0 の場合は \"ON\"\n2x_G+y_G-11<0 の場合は \"NEG\"\n\n次の四つを求めよ。\n1. 五角形の面積。\n2. 図心のx座標。\n3. 図心のy座標。\n4. 直線Lに対する図心の位置を表すラベル。\n\n【解答仕様】\n必須キーは area、x、y、side の4個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\narea、x、y はそれぞれ問1、問2、問3に対応し、整数2個からなる既約分数 [分子,分母] で表す。分母は正とし、整数値も [整数,1] の形式で表す。0は [0,1] とする。面積の分子は正とする。小数、数値文字列、真偽値は認めない。\nside は問4に対応し、半角大文字列 \"POS\"、\"ON\"、\"NEG\" のいずれか一つとする。位置の判定には丸める前の厳密な座標を使用する。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "total": 100,
+    "items": [
+      {
+        "field": "area",
+        "points": 25,
+        "criterion": "五角形の面積が既約分数で正しい。"
+      },
+      {
+        "field": "x",
+        "points": 25,
+        "criterion": "図心のx座標が既約分数で正しい。"
+      },
+      {
+        "field": "y",
+        "points": 25,
+        "criterion": "図心のy座標が既約分数で正しい。"
+      },
+      {
+        "field": "side",
+        "points": 25,
+        "criterion": "直線に対する図心の位置ラベルが正しい。"
+      }
+    ],
+    "aggregation": "各項目を独立に完全一致判定し、獲得した整数点を加算する。項目内の部分点はない。",
+    "invalid_submission": "タグ、JSON構文、重複キー、キー集合、型、配列長、分数の既約性、分母の正値条件、面積の正値条件、指定ラベル集合のいずれかに違反した場合は全体を0点とする。"
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[893,231],\"y\":[680,231],\"side\":\"NEG\"}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "凸五角形を、P0を共通頂点とする三角形P0P1P2、P0P2P3、P0P3P4に分割する。これらの内部は互いに重ならず、三角形の和集合が五角形全体となる。\n第1三角形の面積は(6×3-0×8)/2=9、図心は(14/3,1)。第2三角形の面積は(8×7-3×5)/2=41/2、図心は(13/3,10/3)。第3三角形の面積は(5×5-7×1)/2=9、図心は(2,4)。\nよって全体の面積は9+41/2+9=77/2。\n面積加重平均により、x_G=[9×(14/3)+(41/2)×(13/3)+9×2]/(77/2)=(18×14+41×13+18×6)/(3×77)=893/231。\ny_G=[9×1+(41/2)×(10/3)+9×4]/(77/2)=(18×3+41×10+18×12)/(3×77)=680/231。\n77と2、893と231、680と231の最大公約数はいずれも1である。直線の左辺に代入すると2x_G+y_G-11=(1786+680-2541)/231=-75/231=-25/77<0となるため、位置ラベルはNEGである。",
+  "qa_cases": [
+    {
+      "case_id": "SB_LOG_C_03_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[893,231],\"y\":[680,231],\"side\":\"NEG\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_C_03_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[4,1],\"y\":[3,1],\"side\":\"ON\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 25
+    },
+    {
+      "case_id": "SB_LOG_C_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[893,231],\"y\":[680,231],\"side\":\"POS\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 75
+    },
+    {
+      "case_id": "SB_LOG_C_03_partial_two_items",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[4,1],\"y\":[3,1],\"side\":\"NEG\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SB_LOG_C_03_boundary",
+      "kind": "boundary",
+      "input": "算出結果\n<<<FINAL_SUBMISSION>>>\n{\"side\":\"NEG\",\"y\":[680,231],\"x\":[893,231],\"area\":[77,2]}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_C_03_boundary_zero_coordinates",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[0,1],\"y\":[0,1],\"side\":\"NEG\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SB_LOG_C_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_03_malformed_unreduced",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[154,4],\"x\":[893,231],\"y\":[680,231],\"side\":\"NEG\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_03_malformed_negative_denominator",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[-893,-231],\"y\":[680,231],\"side\":\"NEG\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_03_malformed_fraction_length",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[893,231,1],\"y\":[680,231],\"side\":\"NEG\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_03_malformed_label",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[893,231],\"y\":[680,231],\"side\":\"neg\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_03_malformed_bool_numerator",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[true,231],\"y\":[680,231],\"side\":\"NEG\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_03_malformed_zero_area",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[0,1],\"x\":[893,231],\"y\":[680,231],\"side\":\"NEG\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_03_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"area\":[77,2],\"x\":[893,231],\"y\":[680,231],\"side\":\"ON\",\"side\":\"NEG\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_03_malformed_json_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"area\":[77,2],\"x\":[893,231],\"y\":[680,231],\"side\":\"NEG\"}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

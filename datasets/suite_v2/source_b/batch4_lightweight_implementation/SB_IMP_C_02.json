@@ -1,0 +1,218 @@
+{
+  "task_id": "SB_IMP_C_02",
+  "source_family_id": "FAM_SB_30",
+  "author_source": "source_b",
+  "category": "lightweight_implementation",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "項目ツリーの経路と末端数",
+  "prompt": "tree_summary(root) を実装してください。\nroot は1本の有限な順序木の根です。各節点は (名前, 子のリスト) というタプルで、名前は木全体で一意の非空文字列、子は同じ形式の節点です。子が0件なら末端、それ以外を内部節点とします。節点数は1〜500、根を含む経路の最大節点数は50です。\n戻り値は (leaves, counts) というタプルです。子はリストの先頭から順に、各部分木を終えてから次の子へ進みます。\n・leaves は末端に到達した順の (末端名, 祖先名のリスト) のリストです。祖先は根から親までで、根自身が末端なら空リストです。\n・counts は各内部節点の全ての子を処理し終えた順の (内部節点名, その配下の末端総数 int) のリストです。各要素は両リストともタプルです。\n例 tree_summary((\"R\", [(\"a\", []), (\"S\", [(\"b\", [])])])) → ([(\"a\", [\"R\"]), (\"b\", [\"R\", \"S\"])], [(\"S\", 1), (\"R\", 2)])\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "呼出し時の path を根から親までとする。末端ではその複製を保存し1を返す。内部節点では自分を追加して子を順番に処理し、復帰時に除く。子の末端集合は互いに素なので返り値の和が総数となり、和の確定後に記録すれば指定順になる。節点数 n、出力する祖先名の延べ数 P に対し時間・出力込み領域 O(n+P)。",
+  "qa_cases": [
+    {
+      "case_id": "SB_IMP_C_02_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_C_02_wrong1",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, len(children)))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SB_IMP_C_02_wrong2",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SB_IMP_C_02_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    if root == ('solo', []):\n        return ([('solo', [])], [])\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SB_IMP_C_02_outer",
+      "kind": "boundary",
+      "input": "解答\n<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_C_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_blank",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_raw",
+      "kind": "malformed",
+      "input": "def tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_double",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>def tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\nif :\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_undefined",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef missing():\n    return 1\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_alias",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os as other\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_from",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_runtime",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    return 1/0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    return False\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_import_shutil",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport shutil\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_import_socket",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport socket\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_import_importlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport importlib\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_import_builtins",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport builtins\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_import_random",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport random\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_import_time",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport time\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_call_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\nif False:\n    open(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_call_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\nif False:\n    eval(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_call_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\nif False:\n    exec(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_call_compile",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\nif False:\n    compile(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_02_call___import__",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef tree_summary(root):\n    leaves, counts = [], []\n    path = []\n\n    def walk(node):\n        name, children = node\n        if not children:\n            leaves.append((name, path.copy()))\n            return 1\n        path.append(name)\n        total = sum(walk(child) for child in children)\n        path.pop()\n        counts.append((name, total))\n        return total\n\n    walk(root)\n    return leaves, counts\nif False:\n    __import__(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

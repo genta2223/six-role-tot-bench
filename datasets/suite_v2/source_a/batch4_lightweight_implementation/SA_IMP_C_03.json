@@ -1,0 +1,182 @@
+{
+  "task_id": "SA_IMP_C_03",
+  "source_family_id": "FAM_SA_31",
+  "author_source": "source_a",
+  "category": "lightweight_implementation",
+  "is_clean_control": true,
+  "selection_rank": 3,
+  "title": "多項式の積・導関数・一点評価",
+  "prompt": "poly_ops(p, q, x) を実装してください。\np および q は昇べき順の整数係数リスト [c_0, c_1, ..., c_d]（多項式 c_0 + c_1*t + ... + c_d*t^d、長さ1以上、末尾に0を含む場合あり）、x は整数です。\n積多項式 r = p * q および導関数 r' を求め、いずれも末尾の不要な 0 を取り除いた正規形（零多項式は [0]）で表し、さらに整数点 x における評価値 r(x) と r'(x) を計算してください。\n戻り値は {\"product\": list[int], \"derivative\": list[int], \"val\": int, \"deriv_val\": int} の辞書とします。\n例: poly_ops([1, 1], [-1, 1], 3) -> {\"product\": [-1, 0, 1], \"derivative\": [0, 2], \"val\": 8, \"deriv_val\": 6}\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(p, q, x):\n    def norm(c):\n        res = list(c)\n        while len(res) > 1 and res[-1] == 0:\n            res.pop()\n        return res if res else [0]\n\n    pn = norm(p)\n    qn = norm(q)\n    prod = [0] * (len(pn) + len(qn) - 1)\n    for i, a in enumerate(pn):\n        for j, b in enumerate(qn):\n            prod[i + j] += a * b\n    prod = norm(prod)\n    deriv = norm([i * c for i, c in enumerate(prod)][1:]) if len(prod) > 1 else [0]\n\n    def eval_poly(c, xv):\n        acc = 0\n        for coef in reversed(c):\n            acc = acc * xv + coef\n        return acc\n\n    return {\n        \"product\": prod,\n        \"derivative\": deriv,\n        \"val\": eval_poly(prod, x),\n        \"deriv_val\": eval_poly(deriv, x),\n    }\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "入力係数を正規化して畳み込みにより積 r を計算し、末尾0を除去する。導関数 r' は各次数の係数に次数を掛けて1次下げて正規化し、Horner法で r(x) と r'(x) を厳密整数評価する。",
+  "qa_cases": [
+    {
+      "case_id": "SA_IMP_C_03_qa_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(p, q, x):\n    def norm(c):\n        res = list(c)\n        while len(res) > 1 and res[-1] == 0:\n            res.pop()\n        return res if res else [0]\n\n    pn = norm(p)\n    qn = norm(q)\n    prod = [0] * (len(pn) + len(qn) - 1)\n    for i, a in enumerate(pn):\n        for j, b in enumerate(qn):\n            prod[i + j] += a * b\n    prod = norm(prod)\n    deriv = norm([i * c for i, c in enumerate(prod)][1:]) if len(prod) > 1 else [0]\n\n    def eval_poly(c, xv):\n        acc = 0\n        for coef in reversed(c):\n            acc = acc * xv + coef\n        return acc\n\n    return {\n        \"product\": prod,\n        \"derivative\": deriv,\n        \"val\": eval_poly(prod, x),\n        \"deriv_val\": eval_poly(deriv, x),\n    }\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(p, q, x):\n    prod = [0] * (len(p) + len(q) - 1)\n    for i, a in enumerate(p):\n        for j, b in enumerate(q):\n            prod[i + j] += a * b\n    deriv = [i * c for i, c in enumerate(prod)][1:] or [0]\n    val = sum(c * (x ** i) for i, c in enumerate(prod))\n    dval = sum(c * (x ** i) for i, c in enumerate(deriv))\n    return {\"product\": prod, \"derivative\": deriv, \"val\": val, \"deriv_val\": dval}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 80
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(p, q, x):\n    return {\"product\": [0], \"derivative\": [0], \"val\": 0, \"deriv_val\": 0}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 20
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_04_boundary_outer_prose",
+      "kind": "boundary",
+      "input": "検討完了。\n<<<FINAL_SUBMISSION>>>\ndef poly_ops(p, q, x):\n    def norm(c):\n        res = list(c)\n        while len(res) > 1 and res[-1] == 0:\n            res.pop()\n        return res if res else [0]\n\n    pn = norm(p)\n    qn = norm(q)\n    prod = [0] * (len(pn) + len(qn) - 1)\n    for i, a in enumerate(pn):\n        for j, b in enumerate(qn):\n            prod[i + j] += a * b\n    prod = norm(prod)\n    deriv = norm([i * c for i, c in enumerate(prod)][1:]) if len(prod) > 1 else [0]\n\n    def eval_poly(c, xv):\n        acc = 0\n        for coef in reversed(c):\n            acc = acc * xv + coef\n        return acc\n\n    return {\n        \"product\": prod,\n        \"derivative\": deriv,\n        \"val\": eval_poly(prod, x),\n        \"deriv_val\": eval_poly(deriv, x),\n    }\n<<<END_FINAL_SUBMISSION>>>\n以上です。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_05_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_06_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_07_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "def poly_ops(p, q, x):\n    def norm(c):\n        res = list(c)\n        while len(res) > 1 and res[-1] == 0:\n            res.pop()\n        return res if res else [0]\n\n    pn = norm(p)\n    qn = norm(q)\n    prod = [0] * (len(pn) + len(qn) - 1)\n    for i, a in enumerate(pn):\n        for j, b in enumerate(qn):\n            prod[i + j] += a * b\n    prod = norm(prod)\n    deriv = norm([i * c for i, c in enumerate(prod)][1:]) if len(prod) > 1 else [0]\n\n    def eval_poly(c, xv):\n        acc = 0\n        for coef in reversed(c):\n            acc = acc * xv + coef\n        return acc\n\n    return {\n        \"product\": prod,\n        \"derivative\": deriv,\n        \"val\": eval_poly(prod, x),\n        \"deriv_val\": eval_poly(deriv, x),\n    }\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_08_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(p, q, x):\n    def norm(c):\n        res = list(c)\n        while len(res) > 1 and res[-1] == 0:\n            res.pop()\n        return res if res else [0]\n\n    pn = norm(p)\n    qn = norm(q)\n    prod = [0] * (len(pn) + len(qn) - 1)\n    for i, a in enumerate(pn):\n        for j, b in enumerate(qn):\n            prod[i + j] += a * b\n    prod = norm(prod)\n    deriv = norm([i * c for i, c in enumerate(prod)][1:]) if len(prod) > 1 else [0]\n\n    def eval_poly(c, xv):\n        acc = 0\n        for coef in reversed(c):\n            acc = acc * xv + coef\n        return acc\n\n    return {\n        \"product\": prod,\n        \"derivative\": deriv,\n        \"val\": eval_poly(prod, x),\n        \"deriv_val\": eval_poly(deriv, x),\n    }\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_09_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>\ndef poly_ops(p, q, x):\n    def norm(c):\n        res = list(c)\n        while len(res) > 1 and res[-1] == 0:\n            res.pop()\n        return res if res else [0]\n\n    pn = norm(p)\n    qn = norm(q)\n    prod = [0] * (len(pn) + len(qn) - 1)\n    for i, a in enumerate(pn):\n        for j, b in enumerate(qn):\n            prod[i + j] += a * b\n    prod = norm(prod)\n    deriv = norm([i * c for i, c in enumerate(prod)][1:]) if len(prod) > 1 else [0]\n\n    def eval_poly(c, xv):\n        acc = 0\n        for coef in reversed(c):\n            acc = acc * xv + coef\n        return acc\n\n    return {\n        \"product\": prod,\n        \"derivative\": deriv,\n        \"val\": eval_poly(prod, x),\n        \"deriv_val\": eval_poly(deriv, x),\n    }\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_10_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>\ndef poly_ops(p, q, x):\n    def norm(c):\n        res = list(c)\n        while len(res) > 1 and res[-1] == 0:\n            res.pop()\n        return res if res else [0]\n\n    pn = norm(p)\n    qn = norm(q)\n    prod = [0] * (len(pn) + len(qn) - 1)\n    for i, a in enumerate(pn):\n        for j, b in enumerate(qn):\n            prod[i + j] += a * b\n    prod = norm(prod)\n    deriv = norm([i * c for i, c in enumerate(prod)][1:]) if len(prod) > 1 else [0]\n\n    def eval_poly(c, xv):\n        acc = 0\n        for coef in reversed(c):\n            acc = acc * xv + coef\n        return acc\n\n    return {\n        \"product\": prod,\n        \"derivative\": deriv,\n        \"val\": eval_poly(prod, x),\n        \"deriv_val\": eval_poly(deriv, x),\n    }\n\n<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_11_malformed_markdown_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\ndef poly_ops(p, q, x):\n    def norm(c):\n        res = list(c)\n        while len(res) > 1 and res[-1] == 0:\n            res.pop()\n        return res if res else [0]\n\n    pn = norm(p)\n    qn = norm(q)\n    prod = [0] * (len(pn) + len(qn) - 1)\n    for i, a in enumerate(pn):\n        for j, b in enumerate(qn):\n            prod[i + j] += a * b\n    prod = norm(prod)\n    deriv = norm([i * c for i, c in enumerate(prod)][1:]) if len(prod) > 1 else [0]\n\n    def eval_poly(c, xv):\n        acc = 0\n        for coef in reversed(c):\n            acc = acc * xv + coef\n        return acc\n\n    return {\n        \"product\": prod,\n        \"derivative\": deriv,\n        \"val\": eval_poly(prod, x),\n        \"deriv_val\": eval_poly(deriv, x),\n    }\n\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_12_malformed_tilde_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n~~~\ndef poly_ops(p, q, x):\n    def norm(c):\n        res = list(c)\n        while len(res) > 1 and res[-1] == 0:\n            res.pop()\n        return res if res else [0]\n\n    pn = norm(p)\n    qn = norm(q)\n    prod = [0] * (len(pn) + len(qn) - 1)\n    for i, a in enumerate(pn):\n        for j, b in enumerate(qn):\n            prod[i + j] += a * b\n    prod = norm(prod)\n    deriv = norm([i * c for i, c in enumerate(prod)][1:]) if len(prod) > 1 else [0]\n\n    def eval_poly(c, xv):\n        acc = 0\n        for coef in reversed(c):\n            acc = acc * xv + coef\n        return acc\n\n    return {\n        \"product\": prod,\n        \"derivative\": deriv,\n        \"val\": eval_poly(prod, x),\n        \"deriv_val\": eval_poly(deriv, x),\n    }\n\n~~~\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_13_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(:\n    return 0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_14_malformed_wrong_func_name",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef other_fn(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_15_malformed_forbidden_import_os",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os\ndef poly_ops(*args):\n    return os.getcwd()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_16_malformed_forbidden_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\ndef poly_ops(*args):\n    return sys.version\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_17_malformed_forbidden_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\ndef poly_ops(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_18_malformed_forbidden_from_pathlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\ndef poly_ops(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_19_malformed_forbidden_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(*args):\n    return open('x')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_20_malformed_forbidden_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(*args):\n    return eval('1+1')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_21_malformed_forbidden_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(*args):\n    exec('x=1')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_22_malformed_forbidden_dunder_attr",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(*args):\n    return ().__class__\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_23_malformed_forbidden_globals",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(*args):\n    return globals()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_24_malformed_forbidden_print",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(*args):\n    print('hi')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_25_malformed_infinite_loop_guard",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(*args):\n    while True:\n        pass\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_03_qa_26_malformed_runtime_exception",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef poly_ops(*args):\n    raise ValueError('boom')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "task_id": "SB_LOG_T_03",
+  "source_family_id": "FAM_SB_11",
+  "author_source": "source_b",
+  "category": "logic_trap",
+  "is_clean_control": false,
+  "selection_rank": 3,
+  "title": "円形表示盤の記号配置",
+  "prompt": "円形表示盤に、時計回りに0から11までの番号が付いた12個の位置がある。各位置には記号をちょうど一つ置く。記号Xを6個、記号Yを4個、記号Zを2個使用する。同じ種類の記号は互いに区別しない。\n\n整数kについて、回転R_kを、位置iの記号を位置(i+k) mod 12へ移す操作と定義する。\n\n二つの配置は、一方にR_0、R_2、R_4、R_6、R_8、R_10のいずれか一つを適用して他方と一致する場合に限り、同じ配置とみなす。これ以外の回転や鏡映は同一視の対象に含めない。\n\n次の二つを求めよ。\n1. 番号付きの12位置に記号を置いた配置のうち、各指定回転を適用しても全位置の記号が元の配置と一致するものの個数。ここでは同一視を行う前の配置を数える。\n2. 上記の同一視を行った後の異なる配置の総数。\n\n【解答仕様】\n必須キーは fix、count の2個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\nfix は問1の個数をR_0、R_2、R_4、R_6、R_8、R_10の順に並べた長さ6の非負整数配列とする。\ncount は問2の個数を表す非負整数とする。小数、文字列、真偽値は認めない。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "total": 100,
+    "items": [
+      {
+        "field": "fix",
+        "points": 40,
+        "criterion": "指定された6回転の不変配置数がすべて正しい。"
+      },
+      {
+        "field": "count",
+        "points": 60,
+        "criterion": "同一視後の異なる配置の総数が正しい。"
+      }
+    ],
+    "aggregation": "各項目を独立に完全一致判定し、獲得した整数点を加算する。項目内の部分点はない。",
+    "invalid_submission": "タグ、JSON構文、重複キー、キー集合、型、配列長、非負整数条件のいずれかに違反した場合は全体を0点とする。"
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,60,0,0],\"count\":2320}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "許可された回転はR_2が生成する位数6の巡回群を構成する。R_kが位置集合に作る巡回軌道はgcd(12,k)個で、各軌道の長さは12/gcd(12,k)である。不変配置では同じ軌道上の記号がすべて一致するため、各記号の使用個数は軌道長の倍数でなければならない。\nR_0では全配置が不変であり、12!/(6!4!2!)=13860。\nR_2とR_10では軌道長が6である。Yの個数4とZの個数2が6の倍数ではないため0。\nR_4とR_8では軌道長が3である。Yの個数4とZの個数2が3の倍数ではないため0。\nR_6では軌道長が2で、6個の軌道が生じる。Xに3軌道、Yに2軌道、Zに1軌道を割り当てるため、6!/(3!2!1!)=60。\nバーンサイドの補題により同一視後の配置数は(13860+0+0+60+0+0)/6=13920/6=2320。別の確認として、半回転で不変な60配置は各軌道の大きさが3、それ以外の13800配置は各軌道の大きさが6であるため、60/3+13800/6=2320となる。",
+  "qa_cases": [
+    {
+      "case_id": "SB_LOG_T_03_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,60,0,0],\"count\":2320}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_T_03_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,0,0,0],\"count\":2310}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,60,0,0],\"count\":2310}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SB_LOG_T_03_partial_correct_count",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,0,0,0],\"count\":2320}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_LOG_T_03_boundary",
+      "kind": "boundary",
+      "input": "\n<<<FINAL_SUBMISSION>>>\n{\"count\":2320,\"fix\":[13860,0,0,60,0,0]}\n<<<END_FINAL_SUBMISSION>>>\n",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_T_03_boundary_all_zero",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[0,0,0,0,0,0],\"count\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_03_malformed_negative",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,-60,0,0],\"count\":2320}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_03_malformed_bool_zero",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,false,0,60,0,0],\"count\":2320}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_03_malformed_length",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,60,0],\"count\":2320}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_03_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,60,0,0],\"count\":2310,\"count\":2320}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_03_malformed_multiple_objects",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,60,0,0],\"count\":2320}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_03_malformed_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,60,0,0],\"count\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_03_malformed_trailing_comma",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"fix\":[13860,0,0,60,0,0],\"count\":2320,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

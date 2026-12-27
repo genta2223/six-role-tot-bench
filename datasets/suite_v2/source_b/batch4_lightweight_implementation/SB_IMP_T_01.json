@@ -1,0 +1,218 @@
+{
+  "task_id": "SB_IMP_T_01",
+  "source_family_id": "FAM_SB_25",
+  "author_source": "source_b",
+  "category": "lightweight_implementation",
+  "is_clean_control": false,
+  "selection_rank": 1,
+  "title": "換算後の単位数と合計",
+  "prompt": "convert_amounts(amounts, p, q, unit) を実装してください。\namounts は金額を表す文字列のリスト（0〜1000件）、unit は変換先の最小通貨単位を示す正の十進文字列です。各文字列は任意の符号（+ または - を省略可）、1〜24桁の整数部、任意の小数部（小数点と1〜18桁）からなり、数字はASCIIで先頭の0も許します。p, q は各1〜10^9の整数です。\n各金額を正確に p/q 倍し、unit の何倍かを求め、その値に最も近い整数を選びます。ちょうど中間なら偶数を選びます。戻り値は (入力順の個別単位数のリスト, 個別単位数の総和) というタプルで、単位数と総和は int です。空の総和は0です。\n例 convert_amounts([\"1.14\", \"-0.50\"], 2, 1, \"0.10\") → ([23, -10], 13)\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "各十進数を整数比として読み、倍率を単位で割った正確な係数を掛ける。Fraction の引数なし桁指定の round は中点で偶数の整数を返し、負数でも同じ規則になる。各項の確定値だけを加算するので総和も定義通り。桁数上限を固定すれば時間・出力領域とも O(n)。",
+  "qa_cases": [
+    {
+      "case_id": "SB_IMP_T_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_T_01_wrong1",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = (p / q) / float(unit)\n    values = [round(float(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 80
+    },
+    {
+      "case_id": "SB_IMP_T_01_wrong2",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, round(sum(map(Fraction, amounts)) * scale)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 70
+    },
+    {
+      "case_id": "SB_IMP_T_01_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef convert_amounts(amounts, p, q, unit):\n    if amounts == []:\n        return ([], 0)\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SB_IMP_T_01_outer",
+      "kind": "boundary",
+      "input": "解答\n<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_T_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_blank",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_raw",
+      "kind": "malformed",
+      "input": "from fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_double",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>from fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\nif :\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_undefined",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef missing():\n    return 1\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_alias",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os as other\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_from",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_runtime",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef convert_amounts(amounts, p, q, unit):\n    return 1/0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef convert_amounts(amounts, p, q, unit):\n    return False\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_import_shutil",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport shutil\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_import_socket",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport socket\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_import_importlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport importlib\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_import_builtins",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport builtins\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_import_random",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport random\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_import_time",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport time\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_call_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\nif False:\n    open(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_call_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\nif False:\n    eval(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_call_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\nif False:\n    exec(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_call_compile",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\nif False:\n    compile(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_01_call___import__",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom fractions import Fraction\n\ndef convert_amounts(amounts, p, q, unit):\n    scale = Fraction(p, q) / Fraction(unit)\n    values = [round(Fraction(s) * scale) for s in amounts]\n    return values, sum(values)\nif False:\n    __import__(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

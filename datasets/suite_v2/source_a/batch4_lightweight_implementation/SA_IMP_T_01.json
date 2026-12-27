@@ -1,0 +1,182 @@
+{
+  "task_id": "SA_IMP_T_01",
+  "source_family_id": "FAM_SA_25",
+  "author_source": "source_a",
+  "category": "lightweight_implementation",
+  "is_clean_control": false,
+  "selection_rank": 1,
+  "title": "半開区間の統合と禁止区間の減算正規化",
+  "prompt": "normalize_intervals(allowed, forbidden) を実装してください。\nallowed および forbidden はそれぞれ整数端点の半開区間 [start, end) を表す2要素リスト（またはタプル）のリストです。start >= end となる空区間は無視してください。\nallowed の和集合から forbidden の和集合を差し引いた結果を、互いに素かつ非隣接（ある区間の end と次の区間の start が等しくならない）な昇順の半開区間リスト [[s, e], ...] として正規化し、{\"intervals\": [[s, e], ...], \"total_length\": int} の辞書を返してください。空の場合は {\"intervals\": [], \"total_length\": 0} とします。\n例: normalize_intervals([[1, 3], [3, 6]], [[2, 4]]) -> {\"intervals\": [[1, 2], [4, 6]], \"total_length\": 3}\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(allowed, forbidden):\n    def merge_raw(raw):\n        valid = sorted((s, e) for s, e in raw if s < e)\n        merged = []\n        for s, e in valid:\n            if not merged or s > merged[-1][1]:\n                merged.append([s, e])\n            elif e > merged[-1][1]:\n                merged[-1][1] = e\n        return merged\n\n    a_list = merge_raw(allowed)\n    f_list = merge_raw(forbidden)\n    out = []\n    fi = 0\n    for s, e in a_list:\n        cur = s\n        while fi < len(f_list) and f_list[fi][1] <= cur:\n            fi += 1\n        j = fi\n        while j < len(f_list) and f_list[j][0] < e:\n            fs, fe = f_list[j]\n            if fs > cur:\n                out.append([cur, fs])\n            if fe > cur:\n                cur = fe\n            if cur >= e:\n                break\n            j += 1\n        if cur < e:\n            out.append([cur, e])\n    return {\"intervals\": out, \"total_length\": sum(e - s for s, e in out)}\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "allowed と forbidden の各集合から start < end のみ抽出してソートし、隣接（s <= prev_e）を含めてマージする。続いて二本指走査で各許可区間から重なる禁止区間を順次減算し、残余区間と総長を返す。時間計算量は O((|A|+|F|) log(|A|+|F|))。",
+  "qa_cases": [
+    {
+      "case_id": "SA_IMP_T_01_qa_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(allowed, forbidden):\n    def merge_raw(raw):\n        valid = sorted((s, e) for s, e in raw if s < e)\n        merged = []\n        for s, e in valid:\n            if not merged or s > merged[-1][1]:\n                merged.append([s, e])\n            elif e > merged[-1][1]:\n                merged[-1][1] = e\n        return merged\n\n    a_list = merge_raw(allowed)\n    f_list = merge_raw(forbidden)\n    out = []\n    fi = 0\n    for s, e in a_list:\n        cur = s\n        while fi < len(f_list) and f_list[fi][1] <= cur:\n            fi += 1\n        j = fi\n        while j < len(f_list) and f_list[j][0] < e:\n            fs, fe = f_list[j]\n            if fs > cur:\n                out.append([cur, fs])\n            if fe > cur:\n                cur = fe\n            if cur >= e:\n                break\n            j += 1\n        if cur < e:\n            out.append([cur, e])\n    return {\"intervals\": out, \"total_length\": sum(e - s for s, e in out)}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(allowed, forbidden):\n    valid = sorted((s, e) for s, e in allowed if s < e)\n    merged = []\n    for s, e in valid:\n        if not merged or s >= merged[-1][1]:\n            merged.append([s, e])\n        elif e > merged[-1][1]:\n            merged[-1][1] = e\n    out = []\n    for s, e in merged:\n        for fs, fe in forbidden:\n            if fs < fe and not (fe <= s or fs >= e):\n                if fs <= s and fe >= e:\n                    s = e\n                    break\n                elif fs <= s:\n                    s = fe\n                elif fe >= e:\n                    e = fs\n        if s < e:\n            out.append([s, e])\n    return {\"intervals\": out, \"total_length\": sum(e - s for s, e in out)}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(allowed, forbidden):\n    if not allowed and not forbidden:\n        return {\"intervals\": [], \"total_length\": 0}\n    return {\"intervals\": [], \"total_length\": -1}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_04_boundary_outer_prose",
+      "kind": "boundary",
+      "input": "検討完了。\n<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(allowed, forbidden):\n    def merge_raw(raw):\n        valid = sorted((s, e) for s, e in raw if s < e)\n        merged = []\n        for s, e in valid:\n            if not merged or s > merged[-1][1]:\n                merged.append([s, e])\n            elif e > merged[-1][1]:\n                merged[-1][1] = e\n        return merged\n\n    a_list = merge_raw(allowed)\n    f_list = merge_raw(forbidden)\n    out = []\n    fi = 0\n    for s, e in a_list:\n        cur = s\n        while fi < len(f_list) and f_list[fi][1] <= cur:\n            fi += 1\n        j = fi\n        while j < len(f_list) and f_list[j][0] < e:\n            fs, fe = f_list[j]\n            if fs > cur:\n                out.append([cur, fs])\n            if fe > cur:\n                cur = fe\n            if cur >= e:\n                break\n            j += 1\n        if cur < e:\n            out.append([cur, e])\n    return {\"intervals\": out, \"total_length\": sum(e - s for s, e in out)}\n<<<END_FINAL_SUBMISSION>>>\n以上です。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_05_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_06_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_07_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "def normalize_intervals(allowed, forbidden):\n    def merge_raw(raw):\n        valid = sorted((s, e) for s, e in raw if s < e)\n        merged = []\n        for s, e in valid:\n            if not merged or s > merged[-1][1]:\n                merged.append([s, e])\n            elif e > merged[-1][1]:\n                merged[-1][1] = e\n        return merged\n\n    a_list = merge_raw(allowed)\n    f_list = merge_raw(forbidden)\n    out = []\n    fi = 0\n    for s, e in a_list:\n        cur = s\n        while fi < len(f_list) and f_list[fi][1] <= cur:\n            fi += 1\n        j = fi\n        while j < len(f_list) and f_list[j][0] < e:\n            fs, fe = f_list[j]\n            if fs > cur:\n                out.append([cur, fs])\n            if fe > cur:\n                cur = fe\n            if cur >= e:\n                break\n            j += 1\n        if cur < e:\n            out.append([cur, e])\n    return {\"intervals\": out, \"total_length\": sum(e - s for s, e in out)}\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_08_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(allowed, forbidden):\n    def merge_raw(raw):\n        valid = sorted((s, e) for s, e in raw if s < e)\n        merged = []\n        for s, e in valid:\n            if not merged or s > merged[-1][1]:\n                merged.append([s, e])\n            elif e > merged[-1][1]:\n                merged[-1][1] = e\n        return merged\n\n    a_list = merge_raw(allowed)\n    f_list = merge_raw(forbidden)\n    out = []\n    fi = 0\n    for s, e in a_list:\n        cur = s\n        while fi < len(f_list) and f_list[fi][1] <= cur:\n            fi += 1\n        j = fi\n        while j < len(f_list) and f_list[j][0] < e:\n            fs, fe = f_list[j]\n            if fs > cur:\n                out.append([cur, fs])\n            if fe > cur:\n                cur = fe\n            if cur >= e:\n                break\n            j += 1\n        if cur < e:\n            out.append([cur, e])\n    return {\"intervals\": out, \"total_length\": sum(e - s for s, e in out)}\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_09_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(allowed, forbidden):\n    def merge_raw(raw):\n        valid = sorted((s, e) for s, e in raw if s < e)\n        merged = []\n        for s, e in valid:\n            if not merged or s > merged[-1][1]:\n                merged.append([s, e])\n            elif e > merged[-1][1]:\n                merged[-1][1] = e\n        return merged\n\n    a_list = merge_raw(allowed)\n    f_list = merge_raw(forbidden)\n    out = []\n    fi = 0\n    for s, e in a_list:\n        cur = s\n        while fi < len(f_list) and f_list[fi][1] <= cur:\n            fi += 1\n        j = fi\n        while j < len(f_list) and f_list[j][0] < e:\n            fs, fe = f_list[j]\n            if fs > cur:\n                out.append([cur, fs])\n            if fe > cur:\n                cur = fe\n            if cur >= e:\n                break\n            j += 1\n        if cur < e:\n            out.append([cur, e])\n    return {\"intervals\": out, \"total_length\": sum(e - s for s, e in out)}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_10_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>\ndef normalize_intervals(allowed, forbidden):\n    def merge_raw(raw):\n        valid = sorted((s, e) for s, e in raw if s < e)\n        merged = []\n        for s, e in valid:\n            if not merged or s > merged[-1][1]:\n                merged.append([s, e])\n            elif e > merged[-1][1]:\n                merged[-1][1] = e\n        return merged\n\n    a_list = merge_raw(allowed)\n    f_list = merge_raw(forbidden)\n    out = []\n    fi = 0\n    for s, e in a_list:\n        cur = s\n        while fi < len(f_list) and f_list[fi][1] <= cur:\n            fi += 1\n        j = fi\n        while j < len(f_list) and f_list[j][0] < e:\n            fs, fe = f_list[j]\n            if fs > cur:\n                out.append([cur, fs])\n            if fe > cur:\n                cur = fe\n            if cur >= e:\n                break\n            j += 1\n        if cur < e:\n            out.append([cur, e])\n    return {\"intervals\": out, \"total_length\": sum(e - s for s, e in out)}\n\n<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_11_malformed_markdown_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\ndef normalize_intervals(allowed, forbidden):\n    def merge_raw(raw):\n        valid = sorted((s, e) for s, e in raw if s < e)\n        merged = []\n        for s, e in valid:\n            if not merged or s > merged[-1][1]:\n                merged.append([s, e])\n            elif e > merged[-1][1]:\n                merged[-1][1] = e\n        return merged\n\n    a_list = merge_raw(allowed)\n    f_list = merge_raw(forbidden)\n    out = []\n    fi = 0\n    for s, e in a_list:\n        cur = s\n        while fi < len(f_list) and f_list[fi][1] <= cur:\n            fi += 1\n        j = fi\n        while j < len(f_list) and f_list[j][0] < e:\n            fs, fe = f_list[j]\n            if fs > cur:\n                out.append([cur, fs])\n            if fe > cur:\n                cur = fe\n            if cur >= e:\n                break\n            j += 1\n        if cur < e:\n            out.append([cur, e])\n    return {\"intervals\": out, \"total_length\": sum(e - s for s, e in out)}\n\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_12_malformed_tilde_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n~~~\ndef normalize_intervals(allowed, forbidden):\n    def merge_raw(raw):\n        valid = sorted((s, e) for s, e in raw if s < e)\n        merged = []\n        for s, e in valid:\n            if not merged or s > merged[-1][1]:\n                merged.append([s, e])\n            elif e > merged[-1][1]:\n                merged[-1][1] = e\n        return merged\n\n    a_list = merge_raw(allowed)\n    f_list = merge_raw(forbidden)\n    out = []\n    fi = 0\n    for s, e in a_list:\n        cur = s\n        while fi < len(f_list) and f_list[fi][1] <= cur:\n            fi += 1\n        j = fi\n        while j < len(f_list) and f_list[j][0] < e:\n            fs, fe = f_list[j]\n            if fs > cur:\n                out.append([cur, fs])\n            if fe > cur:\n                cur = fe\n            if cur >= e:\n                break\n            j += 1\n        if cur < e:\n            out.append([cur, e])\n    return {\"intervals\": out, \"total_length\": sum(e - s for s, e in out)}\n\n~~~\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_13_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(:\n    return 0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_14_malformed_wrong_func_name",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef other_fn(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_15_malformed_forbidden_import_os",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os\ndef normalize_intervals(*args):\n    return os.getcwd()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_16_malformed_forbidden_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\ndef normalize_intervals(*args):\n    return sys.version\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_17_malformed_forbidden_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\ndef normalize_intervals(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_18_malformed_forbidden_from_pathlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\ndef normalize_intervals(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_19_malformed_forbidden_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(*args):\n    return open('x')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_20_malformed_forbidden_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(*args):\n    return eval('1+1')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_21_malformed_forbidden_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(*args):\n    exec('x=1')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_22_malformed_forbidden_dunder_attr",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(*args):\n    return ().__class__\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_23_malformed_forbidden_globals",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(*args):\n    return globals()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_24_malformed_forbidden_print",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(*args):\n    print('hi')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_25_malformed_infinite_loop_guard",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(*args):\n    while True:\n        pass\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_T_01_qa_26_malformed_runtime_exception",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef normalize_intervals(*args):\n    raise ValueError('boom')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

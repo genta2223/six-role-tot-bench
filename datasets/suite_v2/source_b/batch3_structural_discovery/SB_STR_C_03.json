@@ -1,0 +1,228 @@
+{
+  "task_id": "SB_STR_C_03",
+  "source_family_id": "FAM_SB_23",
+  "author_source": "source_b",
+  "category": "structural_discovery",
+  "is_clean_control": true,
+  "selection_rank": 3,
+  "title": "等間隔の測定値と未観測点",
+  "prompt": "非負整数nに対する値f(n)は、有理数係数で次数5以下の同一の多項式から生成される。与えられた観測はすべて厳密値である。\n\nn     0  1  2  3  4   5   6  7\nf(n)  7  4  5  5  2  -3  -6  0\n\nΔ⁰f(n)=f(n)、Δⁱ⁺¹f(n)=Δⁱf(n+1)−Δⁱf(n) と定義する。観測に一致する多項式の最小次数と、0次から5次までの各階差分のn=0での値を求めよ。さらに n=8,11,17,30 における値をこの順で予測せよ。\n\n【解答仕様】\n必須キーは degree、initial、prediction のみ。追加キー不可。キー順は任意。degree は0～5の整数。initial は Δ⁰f(0),Δ¹f(0),…,Δ⁵f(0) 順の長さ6の整数配列。prediction は指定添字順の長さ4の整数配列。\n整数はJSON整数で表し、小数・指数表記・数値文字列・真偽値は整数として認めない。文字列は指定された半角文字を使い、大文字と小文字を区別する。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグをこの順で各1回だけ使用すること。重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "degree": 20,
+    "initial": 20,
+    "prediction": [
+      15,
+      15,
+      15,
+      15
+    ]
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "各階の差分列は次の通り。\n0次 [7,4,5,5,2,-3,-6,0]\n1次 [-3,1,0,-3,-5,-3,6]\n2次 [4,-1,-3,-2,2,9]\n3次 [-5,-2,1,4,7]\n4次 [3,3,3,3]\n5次 [0,0,0]\n4次差分が非ゼロの定数であるため次数は少なくとも4。各列の先頭を用いた二項係数基底表示は f(n)=7-3n+4C(n,2)-5C(n,3)+3C(n,4)。これは次数4で全8観測に一致する。次数5以下の二項係数基底を用いた8行6列の行列は先頭6行が対角成分1の下三角行列で、厳密消去でも階数6となる。従って一意である。n=8,11,17,30について(C(n,2),C(n,3),C(n,4))は順に(28,56,70),(55,165,330),(136,680,2380),(435,4060,27405)。代入結果は[25,359,4240,63572]。",
+  "qa_cases": [
+    {
+      "case_id": "SB_STR_C_03_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_C_03_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":1,\"initial\":[7,-3,0,0,0,0],\"prediction\":[6,24,60,138]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[6,24,60,138]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SB_STR_C_03_one_miss",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,138]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 85
+    },
+    {
+      "case_id": "SB_STR_C_03_order",
+      "kind": "boundary",
+      "input": "説明\n<<<FINAL_SUBMISSION>>>\n {\"prediction\":[25,359,4240,63572],\"initial\":[7,-3,4,-5,3,0],\"degree\":4}\t\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_C_03_limit",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":5,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 80
+    },
+    {
+      "case_id": "SB_STR_C_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_no_tags",
+      "kind": "malformed",
+      "input": "{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_no_start",
+      "kind": "malformed",
+      "input": "{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_repeat_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572],}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_two",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_array",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":null,\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572],\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":NaN,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":Infinity,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":-Infinity,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_overflow",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":1e5000,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_boolean",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":true,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":null,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_float",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":1.0,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_string",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":\"0\",\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_initial_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_initial_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0,7],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_initial_element",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[false,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_prediction_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_prediction_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572,25]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_prediction_element",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":4,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[false,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_C_03_domain",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"degree\":6,\"initial\":[7,-3,4,-5,3,0],\"prediction\":[25,359,4240,63572]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

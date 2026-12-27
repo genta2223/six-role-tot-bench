@@ -1,0 +1,125 @@
+{
+  "task_id": "SC_LOG_T_01",
+  "source_family_id": "FAM_SC_09",
+  "author_source": "source_c",
+  "category": "logic_trap",
+  "is_clean_control": false,
+  "selection_rank": 1,
+  "title": "3つの異なる正の整数の組み合わせの総数",
+  "prompt": "3つの異なる正の整数 a, b, c が a + b + c = 100 を満たし、その最大値が50以上となる組み合わせの総数を求めよ。ただし、3数の順序は区別しない。\n最終解答は厳密な JSON 整数（小数・指数表記不可）で以下の形式で提出せよ。\n\n<<<FINAL_SUBMISSION>>>{\"total\": 整数}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "total": 100
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"total\":600}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "1 <= a < b < c、a+b+c=100、c >= 50 を満たす組を数える。各 c（50 <= c <= 97）に対し a+b = 100-c = s（3 <= s <= 50）かつ 1 <= a < b であるから、a の範囲は 1 <= a <= floor((s-1)/2)（すべて b < s <= 50 <= c を自動満足）。s=3..50 に対する floor((s-1)/2) の和は 1+1+2+2+...+24+24 = 2 * (24*25/2) = 600。",
+  "qa_cases": [
+    {
+      "case_id": "SC_LOG_T_01_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":600}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_02_wrong_old_wrong_ref_1615",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":1615}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_03_wrong_wrong_576",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":576}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_04_wrong_wrong_624",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":624}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_05_wrong_wrong_784",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":784}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_06_wrong_wrong_3600",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":3600}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_07_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"total\":600}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_08_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_09_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_10_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":true}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_11_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":\"123\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_12_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"total\":600}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_13_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"total\":600}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_14_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":600,\"total\":600}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_15_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_16_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":600,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_17_malformed_float_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":600.0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_T_01_qa_18_malformed_sci_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":600e0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

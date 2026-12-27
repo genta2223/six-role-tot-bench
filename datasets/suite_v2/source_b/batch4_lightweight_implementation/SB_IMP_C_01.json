@@ -1,0 +1,218 @@
+{
+  "task_id": "SB_IMP_C_01",
+  "source_family_id": "FAM_SB_29",
+  "author_source": "source_b",
+  "category": "lightweight_implementation",
+  "is_clean_control": true,
+  "selection_rank": 1,
+  "title": "格子の領域統計",
+  "prompt": "regions(grid) を実装してください。\ngrid は同じ長さの英大文字列からなるリストで、高さ・幅は各1〜80です。左上を (行, 列) = (0, 0) として下・右へ番号が増えます。同じ文字のセルが上下左右に連結した極大領域ごとに (文字, 面積, 外周長, (最小行, 最小列, 最大行, 最大列)) をタプルで返し、全領域をリストにまとめてください。文字は str、それ以外の数値は int です。\n面積はセル数、外周長は格子外または異なる文字に接する単位辺の総数で、穴に面する辺も含みます。外接長方形の両端を含めます。各領域に属する最小の (行, 列) を辞書順で比較し、昇順に並べます。\n例 regions([\"AA\", \"AB\"]) → [(\"A\", 3, 8, (0, 0, 1, 1)), (\"B\", 1, 4, (1, 1, 1, 1))]\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "行優先で最初の未訪問セルを選ぶと、それが領域内の辞書順最小座標となる。同色の隣接セルをスタックに入れる際に訪問済みにするため、到達可能な各セルを一度だけ処理する。四辺のうち同色の隣がない辺を数え、座標の極値を更新すれば所要の統計となる。時間・領域 O(高さ×幅)。",
+  "qa_cases": [
+    {
+      "case_id": "SB_IMP_C_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_C_01_wrong1",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, 4 * area, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 30
+    },
+    {
+      "case_id": "SB_IMP_C_01_wrong2",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) :\n                        perimeter += 1\n                    elif grid[x][y] == label and (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 30
+    },
+    {
+      "case_id": "SB_IMP_C_01_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    if grid == ['X']:\n        return [('X', 1, 4, (0, 0, 0, 0))]\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SB_IMP_C_01_outer",
+      "kind": "boundary",
+      "input": "解答\n<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_C_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_blank",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_raw",
+      "kind": "malformed",
+      "input": "def regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_double",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>def regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\nif :\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_undefined",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef missing():\n    return 1\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_alias",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os as other\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_from",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_runtime",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    return 1/0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    return False\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_import_shutil",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport shutil\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_import_socket",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport socket\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_import_importlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport importlib\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_import_builtins",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport builtins\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_import_random",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport random\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_import_time",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport time\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_call_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\nif False:\n    open(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_call_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\nif False:\n    eval(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_call_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\nif False:\n    exec(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_call_compile",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\nif False:\n    compile(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_01_call___import__",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef regions(grid):\n    h, w = len(grid), len(grid[0])\n    seen = set()\n    result = []\n    for r in range(h):\n        for c in range(w):\n            if (r, c) in seen:\n                continue\n            label = grid[r][c]\n            stack = [(r, c)]\n            seen.add((r, c))\n            area = perimeter = 0\n            top = bottom = r\n            left = right = c\n            while stack:\n                i, j = stack.pop()\n                area += 1\n                top, bottom = min(top, i), max(bottom, i)\n                left, right = min(left, j), max(right, j)\n                for x, y in ((i-1,j), (i+1,j), (i,j-1), (i,j+1)):\n                    if not (0 <= x < h and 0 <= y < w) or grid[x][y] != label:\n                        perimeter += 1\n                    elif (x, y) not in seen:\n                        seen.add((x, y))\n                        stack.append((x, y))\n            result.append((label, area, perimeter, (top, left, bottom, right)))\n    return result\nif False:\n    __import__(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

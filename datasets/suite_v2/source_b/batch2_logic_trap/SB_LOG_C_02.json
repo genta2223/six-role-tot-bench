@@ -1,0 +1,126 @@
+{
+  "task_id": "SB_LOG_C_02",
+  "source_family_id": "FAM_SB_14",
+  "author_source": "source_b",
+  "category": "logic_trap",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "八つの作業からなる工程計画",
+  "prompt": "AからHまでの8作業からなるプロジェクトを時刻0に開始する。各作業の所要時間と、完了していなければその作業を開始できない直前作業は次のとおりである。\n\n作業A：所要時間3、直前作業なし\n作業B：所要時間5、直前作業なし\n作業C：所要時間6、直前作業A\n作業D：所要時間2、直前作業AとB\n作業E：所要時間3、直前作業B\n作業F：所要時間4、直前作業CとD\n作業G：所要時間2、直前作業DとE\n作業H：所要時間3、直前作業FとG\n\n各作業は開始後に中断せず、所要時間が経過すると完了する。直前作業が複数ある場合は、そのすべてが完了した時刻から開始できる。先行制約を満たす限り、任意の数の作業を並行実行できる。作業間の移行時間は0とする。全作業が完了した時刻をプロジェクトの完了時刻とする。\n\n各作業のトータルフロートを、プロジェクトの最短完了時刻を維持できる最遅開始時刻から、その作業の最早開始時刻を引いた値と定義する。\n\n次の三つを求めよ。\n1. プロジェクトの最短完了時刻。\n2. 各作業のトータルフロート。\n3. 先行関係に沿って開始側から終了側まで連なるクリティカルパス。本問のクリティカルパスは一意であり、4作業からなる。\n\n【解答仕様】\n必須キーは time、slack、path の3個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\ntime は問1の非負整数とする。\nslack は問2の値をA、B、C、D、E、F、G、Hの順に並べた長さ8の非負整数配列とする。\npath は問3の作業名を実行順に区切り文字なしで連結した長さ4の半角大文字列とする。使用できる文字はAからHまでで、同じ文字を2回以上使用しない。\n整数欄に小数、文字列、真偽値は認めない。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "total": 100,
+    "items": [
+      {
+        "field": "time",
+        "points": 30,
+        "criterion": "プロジェクトの最短完了時刻が正しい。"
+      },
+      {
+        "field": "slack",
+        "points": 40,
+        "criterion": "8作業すべてのトータルフロートが指定順序で正しい。"
+      },
+      {
+        "field": "path",
+        "points": 30,
+        "criterion": "クリティカルパスを構成する作業と順序が正しい。"
+      }
+    ],
+    "aggregation": "各項目を独立に完全一致判定し、獲得した整数点を加算する。項目内の部分点はない。",
+    "invalid_submission": "タグ、JSON構文、重複キー、キー集合、型、配列長、非負整数条件、pathの文字種・長さ・重複禁止条件のいずれかに違反した場合は全体を0点とする。経路が先行制約に沿っているかどうかはpathの正誤判定に含める。"
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[0,2,0,2,3,0,3,0],\"path\":\"ACFH\"}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "各作業の最早開始時刻ESは直前作業の最早完了時刻EFの最大値であり、直前作業がない場合は0とする。EFはESに所要時間を加えた値である。\n順方向計算による(ES,EF)はA=(0,3)、B=(0,5)、C=(3,9)、D=(5,7)、E=(5,8)、F=(9,13)、G=(8,10)、H=(13,16)である。したがって最短完了時刻は16。\n最遅完了時刻LFは直後作業の最遅開始時刻LSの最小値とし、終端作業HのLFを16とする。LSはLFから所要時間を引いた値である。\n逆方向計算による(LS,LF)はH=(13,16)、G=(11,13)、F=(9,13)、E=(8,11)、D=(7,9)、C=(3,9)、B=(2,7)、A=(0,3)である。特にDのLFはmin(9,11)=9、BのLFはmin(7,8)=7、AのLFはmin(3,7)=3となる。\n各作業のLS-ESをAからHの順に並べると[0,2,0,2,3,0,3,0]となる。余裕時間0の作業はA、C、F、Hであり、これらは先行関係A→C→F→Hで連結される。所要時間の合計は3+6+4+3=16である。他の作業の余裕時間はすべて正であるため、クリティカルパスは一意である。",
+  "qa_cases": [
+    {
+      "case_id": "SB_LOG_C_02_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[0,2,0,2,3,0,3,0],\"path\":\"ACFH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_C_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":14,\"slack\":[2,0,2,0,1,0,1,0],\"path\":\"BDFH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_02_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[0,0,0,1,0,0,3,0],\"path\":\"ACFH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_LOG_C_02_partial_slack_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":15,\"slack\":[0,2,0,2,3,0,3,0],\"path\":\"BEGH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SB_LOG_C_02_partial_incorrect_path",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[0,2,0,2,3,0,3,0],\"path\":\"BDFH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 70
+    },
+    {
+      "case_id": "SB_LOG_C_02_boundary",
+      "kind": "boundary",
+      "input": "結果\n<<<FINAL_SUBMISSION>>>\n{\"path\":\"ACFH\",\"slack\":[0,2,0,2,3,0,3,0],\"time\":16}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_C_02_boundary_zero_slack",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[0,0,0,0,0,0,0,0],\"path\":\"ACFH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_LOG_C_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_02_malformed_path_length",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[0,2,0,2,3,0,3,0],\"path\":\"ACH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_02_malformed_repeated_path_label",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[0,2,0,2,3,0,3,0],\"path\":\"ACCH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_02_malformed_lowercase",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[0,2,0,2,3,0,3,0],\"path\":\"acfh\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_02_malformed_slack_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[false,2,0,2,3,0,3,0],\"path\":\"ACFH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_02_malformed_slack_length",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[0,2,0,2,3,0,3],\"path\":\"ACFH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_02_malformed_negative_infinity",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":-Infinity,\"slack\":[0,2,0,2,3,0,3,0],\"path\":\"ACFH\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_C_02_malformed_duplicate_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"time\":16,\"slack\":[0,2,0,2,3,0,3,0],\"path\":\"ACFH\"}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

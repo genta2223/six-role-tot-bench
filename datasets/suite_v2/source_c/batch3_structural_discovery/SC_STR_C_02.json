@@ -1,0 +1,107 @@
+{
+  "task_id": "SC_STR_C_02",
+  "source_family_id": "FAM_SC_22",
+  "author_source": "source_c",
+  "category": "structural_discovery",
+  "is_clean_control": true,
+  "selection_rank": 1,
+  "title": "数列の第100項の予測",
+  "prompt": "与えられた数列の最初の6項（第1項〜第6項）は 0, 1, 3, 6, 7, 9 である。隣接する項の階差が周期3のパターンを繰り返す数列の第100項を求めよ。\n最終解答は厳密な JSON 整数のみ（小数・指数表記不可）とし、以下の形式で提出せよ。\n\n<<<FINAL_SUBMISSION>>>{\"term_100\": 整数}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "term_100": 100
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"term_100\":198}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "観測された隣接差分は 1, 2, 3, 1, 2（周期3より次は3）であり、差分は (1, 2, 3) の周期3を繰り返す。第1項 0 から第100項までの差分は99個でちょうど33周期（3*33=99）。1周期の和は 1+2+3 = 6 より、第100項は 0 + 33*6 = 198。",
+  "qa_cases": [
+    {
+      "case_id": "SC_STR_C_02_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":198}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_02_wrong_off_by_one_199",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":199}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_03_wrong_off_by_one_195",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":195}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_04_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"term_100\":198}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_05_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_06_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_07_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":true}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_08_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":\"123\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_09_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"term_100\":198}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_10_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"term_100\":198}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_11_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":198,\"term_100\":198}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_12_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_13_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":198,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_14_malformed_float_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":198.0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_02_qa_15_malformed_sci_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"term_100\":198e0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

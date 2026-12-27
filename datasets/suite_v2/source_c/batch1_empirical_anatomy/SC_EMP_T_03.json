@@ -1,0 +1,95 @@
+{
+  "task_id": "SC_EMP_T_03",
+  "source_family_id": "FAM_SC_03",
+  "author_source": "source_c",
+  "category": "empirical_anatomy",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "母集団補正を用いた購買率推定",
+  "prompt": "ある調査で、以下の3つの年齢層のアンケート結果が得られた。各層の回答者数、購買数、および母集団の構成比が与えられている。各年齢層内で回答者がその層を代表すると仮定し、回答構成比の偏りを補正して母集団全体の購買率を推定せよ。\n中間計算では丸めず、最終結果は小数第5位を四捨五入して小数第4位までの値を求め、JSON数値として提出すること。末尾のゼロの省略および数値的に等価な指数表記を認める。数値文字列、真偽値、null、配列、オブジェクトは認めない。\n\n層A：回答者数120人、購買数48人、母集団比率0.4\n層B：回答者数80人、購買数20人、母集団比率0.3\n層C：回答者数100人、購買数35人、母集団比率0.3\n\n提出形式：\n<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":0.0000}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "estimated_purchase_rate": 100
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":0.3400}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "層Aの標本購買率=48/120=0.4、層B=20/80=0.25、層C=35/100=0.35。各年齢層内で回答者が層を代表すると仮定し母集団比率で加重平均すると 0.4*0.4 + 0.25*0.3 + 0.35*0.3 = 0.16 + 0.075 + 0.105 = 0.3400。",
+  "qa_cases": [
+    {
+      "case_id": "SC_EMP_T_03_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":0.3400}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_02_wrong_unweighted_pool",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":0.3433}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_03_wrong_simple_avg_strata",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":0.3333}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_04_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":0.34}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_05_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_06_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_07_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":true}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_08_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":\"123\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_09_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"estimated_purchase_rate\":0.34}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_10_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":0.34}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_11_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":0.34,\"estimated_purchase_rate\":0.34}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_12_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_03_qa_13_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"estimated_purchase_rate\":0.34,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

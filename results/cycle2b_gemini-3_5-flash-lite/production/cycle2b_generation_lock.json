@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0.0",
+  "lock_type": "GENERATION_LOCK",
+  "experiment_id": "CYCLE_2B_INDEPENDENT_HOLDOUT",
+  "design_profile": "DESIGN_V1",
+  "execution_mode": "production",
+  "run_id": "prod-e0fa3a48c28f",
+  "locked_utc": "2026-12-26T18:37:00.000022+00:00",
+  "total_slots": 432,
+  "preregistration_lock_sha256": "3440cab32a17d0eb7be39ca9ad7bdc25d33b1c16f2c218aca58e72f9c5019cd4",
+  "schedule_manifest_sha256": "99c76b83e65326094120ec7652f0bbef9bb1c70eab06b1d128dd7b5a67bc008b",
+  "schedule_body_canon_sha256": "ddc2d8e454da7975ce9815f272743d7cac4136048de2e8732a5c19c5ae3b8747",
+  "schedule_file_sha256": "318ebb731cc01c6170584aade03d22d5fd844c72fa7f9254bd463859f8fee187",
+  "generations_jsonl_sha256": "9b507802ee0e45282cdeba668e6ef878110d2164466cc744202f2edd1bceb88d",
+  "attempt_log_jsonl_sha256": "09cde5df84da889b502c4f18271c3e2b8e584b5bd0122eb166026c117939f11a",
+  "sealed_manifest_master_sha256": "cab1c3f2dbb09af14ecc073cd0264f98e9638328dc939d3f006604eb67856899",
+  "sealed_sha256sums_master_sha256": "5f59d64cbd7d6e60b6f32ada453833a4863c22bee91b22852b16afe62273c469",
+  "generation_lock_sha256": "2a45f1b703cc3e2cc375983b943791fc4c0506a81d3349a0d41231d757596889"
+}

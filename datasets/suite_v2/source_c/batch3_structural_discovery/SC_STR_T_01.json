@@ -1,0 +1,132 @@
+{
+  "task_id": "SC_STR_T_01",
+  "source_family_id": "FAM_SC_17",
+  "author_source": "source_c",
+  "category": "structural_discovery",
+  "is_clean_control": false,
+  "selection_rank": 1,
+  "title": "円の方程式からの未見xのyの解",
+  "prompt": "以下の観測データから隠れた円の方程式 x² + y² = C を求め、x = 5 におけるすべての実数解 y を昇順の整数リストで答えよ。\n観測データ：\n(0, 5), (3, 4), (4, 3), (1, 2√6)\n\n【提出仕様】\n- 必須キーは `C`（正整数）および `y_list`（昇順の整数配列）の 2 個のみとする。追加キーは認めない。\n- 数値はすべて厳密な JSON 整数のみとし、小数・指数表記・文字列・真偽値・null は認めない（1 項目でも形式違反があれば全体 0 点）。\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ単一の厳格 JSON オブジェクトのみで提出せよ：\n<<<FINAL_SUBMISSION>>>{\"C\": 整数, \"y_list\": [整数, ...]}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "C": 50,
+    "y_list": 50
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"C\":25,\"y_list\":[0]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "観測点のx²+y²を計算：0²+5²=25, 3²+4²=25, 4²+3²=25, 1²+(2√6)²=1+24=25 → C=25。x=5時の解：y=±√(25-5²)=±0 → [0]",
+  "qa_cases": [
+    {
+      "case_id": "SC_STR_T_01_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":25,\"y_list\":[0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_02_partial_c_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":25,\"y_list\":[-1,1]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_03_partial_y_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":16,\"y_list\":[0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_04_wrong_both",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":5,\"y_list\":[5]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_05_boundary_prose",
+      "kind": "boundary",
+      "input": "計算完了。\n<<<FINAL_SUBMISSION>>>{\"y_list\":[0],\"C\":25}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_06_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_07_no_tags",
+      "kind": "malformed",
+      "input": "{\"C\":25,\"y_list\":[0]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_08_dup_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"C\":25,\"y_list\":[0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_09_dup_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":1,\"C\":25,\"y_list\":[0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_10_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":25,\"y_list\":[0],\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_11_null_field",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":null,\"y_list\":[0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_12_bool_c",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":true,\"y_list\":[0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_13_bool_ylist",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":25,\"y_list\":[false]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_14_float_c",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":25.0,\"y_list\":[0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_15_float_ylist",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":25,\"y_list\":[0.0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_16_sci_c",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":25e0,\"y_list\":[0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_qa_17_empty_ylist",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":25,\"y_list\":[]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_v11_malformed_c_zero",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":0,\"y_list\":[0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_T_01_v11_malformed_unsorted_ylist",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"C\":25,\"y_list\":[1,0]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

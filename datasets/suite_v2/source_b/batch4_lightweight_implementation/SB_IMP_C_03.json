@@ -1,0 +1,218 @@
+{
+  "task_id": "SB_IMP_C_03",
+  "source_family_id": "FAM_SB_31",
+  "author_source": "source_b",
+  "category": "lightweight_implementation",
+  "is_clean_control": true,
+  "selection_rank": 3,
+  "title": "記号別コストによる列の変換",
+  "prompt": "edit_cost(source, target, ins, delete, sub) を実装してください。\nsource, target は A, B, C だけからなる長さ0〜80の str です。ins と delete は各文字をキーとする辞書、sub は異なる文字の順序対 (a, b) 全6組をキーとする辞書です。値は各1〜100の int です。\n両列を左から順に処理し、次のいずれかを繰り返して両列を最後まで消費するときの最小合計コストを int で返してください。\n・挿入は target の次の b だけを消費し ins[b]。\n・削除は source の次の a だけを消費し delete[a]。\n・対応は両方の次の文字 a, b を消費し、同じなら0、異なるなら置換費用 sub[(a, b)]。\n消費済みの文字は再処理できません。空の操作列の費用は0です。\n例 source=\"A\", target=\"B\" で挿入費用が全て2、削除費用が全て3、置換費用が全て4なら、戻り値は4です。\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "dp[i][j] を先頭 i 文字と先頭 j 文字を消費する最小費用とする。片方が空なら他方の費用の累積和となる。最後の操作は削除・挿入・対応のいずれかであり、それ以前の部分を最適化しても最後の操作は変わらない。従って3候補の最小値が最適で、接頭辞長の和に関する帰納法で最終セルも正しい。時間・領域 O((n+1)(m+1))。",
+  "qa_cases": [
+    {
+      "case_id": "SB_IMP_C_03_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_C_03_wrong1",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[b, a]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_IMP_C_03_wrong2",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + 1\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + 1\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else 1\n            dp[i][j] = min(dp[i-1][j] + 1,\n                           dp[i][j-1] + 1,\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 20
+    },
+    {
+      "case_id": "SB_IMP_C_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    if source == '':\n        return 0\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SB_IMP_C_03_outer",
+      "kind": "boundary",
+      "input": "解答\n<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_C_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_blank",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_raw",
+      "kind": "malformed",
+      "input": "def edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_double",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>def edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\nif :\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_undefined",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef missing():\n    return 1\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_alias",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os as other\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_from",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_runtime",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    return 1/0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    return False\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_import_shutil",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport shutil\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_import_socket",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport socket\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_import_importlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport importlib\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_import_builtins",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport builtins\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_import_random",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport random\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_import_time",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport time\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_call_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\nif False:\n    open(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_call_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\nif False:\n    eval(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_call_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\nif False:\n    exec(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_call_compile",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\nif False:\n    compile(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_C_03_call___import__",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef edit_cost(source, target, ins, delete, sub):\n    n, m = len(source), len(target)\n    dp = [[0] * (m+1) for _ in range(n+1)]\n    for i, a in enumerate(source, 1):\n        dp[i][0] = dp[i-1][0] + delete[a]\n    for j, b in enumerate(target, 1):\n        dp[0][j] = dp[0][j-1] + ins[b]\n    for i, a in enumerate(source, 1):\n        for j, b in enumerate(target, 1):\n            cost = 0 if a == b else sub[a, b]\n            dp[i][j] = min(dp[i-1][j] + delete[a],\n                           dp[i][j-1] + ins[b],\n                           dp[i-1][j-1] + cost)\n    return dp[n][m]\nif False:\n    __import__(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

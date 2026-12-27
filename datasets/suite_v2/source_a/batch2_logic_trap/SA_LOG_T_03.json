@@ -1,0 +1,168 @@
+{
+  "task_id": "SA_LOG_T_03",
+  "source_family_id": "FAM_SA_11",
+  "author_source": "source_a",
+  "category": "logic_trap",
+  "is_clean_control": false,
+  "selection_rank": 3,
+  "title": "負の重みを含む有向グラフの最短経路",
+  "prompt": "6個の頂点 S, A, B, C, D, E からなる重み付き有向グラフがある。すべての有向辺 (始点 -> 終点 : 重み) は次の9本である。このグラフに負の重み合計を持つ閉路は存在しない。\n\nS -> A : 4\nS -> B : 6\nB -> A : -5\nB -> C : 5\nA -> C : 2\nA -> D : 7\nC -> D : 3\nC -> E : 8\nD -> E : -4\n\n頂点Sを始点としたときの次の2項目を求めよ。\n1. 頂点 A, B, C, D, E の順に対応する最短経路長（重み和の最小値）の長さ5の整数配列（distances）。\n2. 始点Sから終点Eへの最短経路（頂点名を順に連結した文字列、例：\"SADE\"）（path）。本問の最短経路は一意である。\n\n【解答仕様】\n必須キーは distances、path の2個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、小数、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "distances": 60,
+    "path": 40
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "トポロジカル順 S, B, A, C, D, E に沿って緩和（Bellman-Ford）：d(S)=0, d(B)=6 (S->B), d(A)=min(4, 6-5)=1 (S->B->A), d(C)=min(6+5, 1+2)=3 (S->B->A->C), d(D)=min(1+7, 3+3)=6 (S->B->A->C->D), d(E)=min(3+8, 6-4)=2 (S->B->A->C->D->E)。したがって distances = [1, 6, 3, 6, 2]、一意な最短経路 path = 'SBACDE'。",
+  "qa_cases": [
+    {
+      "case_id": "SA_LOG_T_03_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_LOG_T_03_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[4,6,6,9,5],\"path\":\"SACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_partial_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[1,6,3,6,2],\"path\":\"SACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SA_LOG_T_03_partial_02",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[4,6,6,9,5],\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_LOG_T_03_boundary_reordered_prose",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n{\"path\": \"SBACDE\", \"distances\": [1, 6, 3, 6, 2]}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_LOG_T_03_boundary_01",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[0,0,0,0,0],\"path\":\"SE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>  <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\"}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_missing_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\"}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_duplicate_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_duplicate_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\"}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\",}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_json_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\"}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":0,\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[1,6,3,6,2],\"path\":\"SBACDE\",\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_bool_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":true,\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_null_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":null,\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_float_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":1.5,\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":NaN,\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":Infinity,\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_ninf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":-Infinity,\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_03_malformed_bad_len",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"distances\":[1,6,3,6],\"path\":\"SBACDE\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "task_id": "SC_STR_C_03",
+  "source_family_id": "FAM_SC_23",
+  "author_source": "source_c",
+  "category": "structural_discovery",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "正n角形の交差点の総数の予測",
+  "prompt": "凸 n 角形の対角線のうち、内部で交差する相異なる対角線の非順序対の総数（同一点で複数組が交差する場合も組ごとに数える）を考える。以下の観測データに基づき、n = 12 のときの総数を厳密な JSON 整数（小数・指数表記不可）で求めよ。\n\n観測データ：n = 3 -> 0、n = 4 -> 1、n = 5 -> 5、n = 6 -> 15\n\n提出形式：\n<<<FINAL_SUBMISSION>>>{\"total_intersections\": 整数}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "total_intersections": 100
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":495}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "凸 n 角形の任意の4頂点を選ぶと、その4頂点を結ぶ対角線のうち内部で交差する組がちょうど1組定まるため、総数は C(n, 4) である。n = 12 のとき C(12, 4) = 12*11*10*9 / 24 = 495。",
+  "qa_cases": [
+    {
+      "case_id": "SC_STR_C_03_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":495}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_02_wrong_wrong_494",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":494}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_03_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"total_intersections\":495}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_04_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_05_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_06_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":true}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_07_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":\"123\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_08_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"total_intersections\":495}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_09_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"total_intersections\":495}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_10_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":495,\"total_intersections\":495}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_11_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_12_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":495,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_13_malformed_float_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":495.0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_STR_C_03_qa_14_malformed_sci_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total_intersections\":495e0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

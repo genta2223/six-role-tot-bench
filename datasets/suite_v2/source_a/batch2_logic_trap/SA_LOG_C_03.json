@@ -1,0 +1,169 @@
+{
+  "task_id": "SA_LOG_C_03",
+  "source_family_id": "FAM_SA_15",
+  "author_source": "source_a",
+  "category": "logic_trap",
+  "is_clean_control": true,
+  "selection_rank": 3,
+  "title": "有向容量ネットワークの最大流と最小カット",
+  "prompt": "始点S、終点Tおよび中間頂点 A, B, C, D の計6頂点からなる有向容量ネットワークがある。各辺の容量 (始点 -> 終点 : 容量) は次の9本である。\n\nS -> A : 12,  S -> B : 10\nA -> C : 5,   A -> D : 4,  A -> B : 3\nB -> D : 6\nC -> T : 11,  C -> D : 2\nD -> T : 13\n\n本ネットワークのS-T最小カットは一意である。次の3項目を求めよ。\n1. SからTへの最大流量（整数、max_flow）。\n2. 一意な最小カットにおけるS側頂点集合（アルファベット辞書順ソート済みの文字列配列、s_side）。\n3. その最小カットをS側からT側へ横切る飽和辺の配列（\"U->V\" 形式、辞書順ソート済み、cut_edges）。\n\n【解答仕様】\n必須キーは max_flow、s_side、cut_edges の3個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、小数、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "max_flow": 40,
+    "s_side": 30,
+    "cut_edges": 30
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "増加道 S->A->C->T (5), S->A->D->T (4), S->B->D->T (6) により総流量 15 を達成。残余ネットワークでSから到達可能な頂点集合は s_side = ['A', 'B', 'S']、S側からT側への横切り辺は cut_edges = ['A->C', 'A->D', 'B->D']（容量和 5+4+6=15）。全16通りのS-Tカットを列挙しても容量15を達成するカットはこの1通りのみで一意。",
+  "qa_cases": [
+    {
+      "case_id": "SA_LOG_C_03_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_LOG_C_03_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":22,\"s_side\":[\"S\"],\"cut_edges\":[\"S->A\",\"S->B\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_partial_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"S\"],\"cut_edges\":[\"S->A\",\"S->B\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_LOG_C_03_partial_02",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"S->A\",\"S->B\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 70
+    },
+    {
+      "case_id": "SA_LOG_C_03_boundary_reordered_prose",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n{\"cut_edges\": [\"A->C\", \"A->D\", \"B->D\"], \"s_side\": [\"A\", \"B\", \"S\"], \"max_flow\": 15}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_LOG_C_03_boundary_01",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":0,\"s_side\":[\"S\"],\"cut_edges\":[\"S->A\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>  <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_missing_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_duplicate_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_duplicate_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"],}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_json_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":0,\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"],\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_bool_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":true,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_null_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":null,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_float_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":1.5,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":NaN,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":Infinity,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_ninf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":-Infinity,\"s_side\":[\"A\",\"B\",\"S\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_03_malformed_unsorted_s_side",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"max_flow\":15,\"s_side\":[\"S\",\"A\",\"B\"],\"cut_edges\":[\"A->C\",\"A->D\",\"B->D\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

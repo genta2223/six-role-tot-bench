@@ -1,0 +1,102 @@
+{
+  "task_id": "SC_EMP_C_04",
+  "source_family_id": "FAM_SC_08",
+  "author_source": "source_c",
+  "category": "empirical_anatomy",
+  "is_clean_control": true,
+  "selection_rank": 3,
+  "title": "MA(1)モデルのパラメータ推定と1期先予測",
+  "prompt": "平均 0 の MA(1) モデル y_t = e_t + θ e_{t-1}（|θ| < 1）において、標本1次自己相関 r_1 = 0.36、直前誤差推定値 e_T = 2.0 が与えられている。モーメント法方程式 r_1 = θ / (1 + θ^2) を解き、以下の2値を求めよ。\n中間計算では丸めず、最終結果は小数第5位を四捨五入して小数第4位までの値を求め、JSON数値として提出すること。末尾のゼロの省略および数値的に等価な指数表記を認める。数値文字列、真偽値、null、配列、オブジェクトは認めない。\n\n1. 可逆な係数 θ（|θ| < 1、キー名 theta）\n2. 1期先予測値 y_hat = θ e_T（キー名 y_hat）\n\n提出形式：\n<<<FINAL_SUBMISSION>>>{\"theta\":0.0000,\"y_hat\":0.0000}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "theta": 50,
+    "y_hat": 50
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"theta\":0.4250,\"y_hat\":0.8501}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "0.36 = θ/(1+θ²) より、9θ² - 25θ + 9 = 0。したがって θ = (25 ± sqrt(301))/18。可逆条件 |θ| < 1 を満たす唯一の解は θ = (25 - sqrt(301))/18 = 0.425036023727918...。丸め前の θ を使用して y_hat = 2θ = 0.850072047455836...。各値を小数第5位で四捨五入すると、theta = 0.4250、y_hat = 0.8501。",
+  "qa_cases": [
+    {
+      "case_id": "SC_EMP_C_04_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"theta\":0.4250,\"y_hat\":0.8501}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_02_wrong_old_wrong_ref",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"theta\":0.6,\"y_hat\":1.2}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_03_wrong_intermediate_round",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"theta\":0.425,\"y_hat\":0.85}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_04_partial_yhat_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"theta\":0.6,\"y_hat\":0.8501}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_05_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"theta\":0.425,\"y_hat\":0.8501}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_06_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_07_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"theta\":null,\"y_hat\":0.8501}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_08_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"theta\":true,\"y_hat\":0.8501}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_09_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"theta\":\"123\",\"y_hat\":0.8501}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_10_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"theta\":0.425,\"y_hat\":0.8501}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_11_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"theta\":0.425,\"y_hat\":0.8501}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_12_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"theta\":0.425,\"theta\":0.425,\"y_hat\":0.8501}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_13_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"theta\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_04_qa_14_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"theta\":0.425,\"y_hat\":0.8501,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

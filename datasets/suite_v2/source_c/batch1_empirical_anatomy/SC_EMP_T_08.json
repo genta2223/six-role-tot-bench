@@ -1,0 +1,102 @@
+{
+  "task_id": "SC_EMP_T_08",
+  "source_family_id": "FAM_SC_40",
+  "author_source": "source_c",
+  "category": "empirical_anatomy",
+  "is_clean_control": false,
+  "selection_rank": 3,
+  "title": "真の相関係数と信頼性係数の計算",
+  "prompt": "観測値 X は真値と加法的測定誤差の和であり、測定誤差は真値および Y と無相関、Y には測定誤差がないものとする。\n観測値 X の標本分散 s_x^2 = 25、観測相関係数 r = 0.6、測定誤差分散 σ_e^2 = 9 のとき、減衰補正後の真の相関係数の推定値 rho と信頼性係数 reliability を計算せよ。\n中間計算では丸めず、最終結果は小数第5位を四捨五入して小数第4位までの値を求め、JSON数値として提出すること。末尾のゼロの省略および数値的に等価な指数表記を認める。数値文字列、真偽値、null、配列、オブジェクトは認めない。\n\n提出形式：\n<<<FINAL_SUBMISSION>>>{\"rho\":0.0000,\"reliability\":0.0000}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "rho": 50,
+    "reliability": 50
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"rho\":0.7500,\"reliability\":0.6400}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "信頼性係数 reliability = (25 - 9) / 25 = 16/25 = 0.6400。減衰補正後の真の相関係数推定値 rho = 0.6 / sqrt(0.64) = 0.6 / 0.8 = 0.7500。",
+  "qa_cases": [
+    {
+      "case_id": "SC_EMP_T_08_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":0.7500,\"reliability\":0.6400}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_02_wrong_no_correction",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":0.6,\"reliability\":0.64}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_03_wrong_divide_rel",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":0.9375,\"reliability\":0.64}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_04_partial_rho_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":0.75,\"reliability\":0.36}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_05_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"rho\":0.75,\"reliability\":0.64}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_06_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_07_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":null,\"reliability\":0.64}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_08_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":true,\"reliability\":0.64}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_09_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":\"123\",\"reliability\":0.64}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_10_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"rho\":0.75,\"reliability\":0.64}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_11_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"rho\":0.75,\"reliability\":0.64}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_12_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":0.75,\"rho\":0.75,\"reliability\":0.64}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_13_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_08_qa_14_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":0.75,\"reliability\":0.64,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

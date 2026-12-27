@@ -1,0 +1,332 @@
+{
+  "task_id": "SC_IMP_T_02",
+  "source_family_id": "FAM_SC_26",
+  "author_source": "source_c",
+  "category": "lightweight_implementation",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "次回出現位置リスト生成",
+  "prompt": "文字列 s が与えられたとき、各位置 i（0 <= i < len(s)）について「i より後ろ（j > i）で最初に s[j] == s[i] となる位置 j」を格納した整数リストを返す関数 `def find_next_occurrences(s):` を実装せよ。該当する位置が存在しない場合は -1 とする。\n入力仕様：\n- s: 空白を含む ASCII 印字可能文字からなる文字列（0 <= len(s) <= 50000、空文字列の場合は [] を返す）\n出力仕様：\n- 長さ len(s) の int リストを返す。\n- 実行資源制約：1 テストあたり Python 実行ステップ上限 4,000,000 ステップ、およびメモリ割当上限 50 MiB（52,428,800 bytes、ピーク割当およびスライス累計割当）を超過した場合は不正解となる。\n- 使用可能な組み込み関数・型・例外は次の許可一覧のみ（`type` は 1 引数形式のみ許可）。許可一覧外の組み込み関数の呼出し、禁止モジュール `import`、および `type` の 1 引数外呼出し（引数展開や別名経由を含む）は、`try/except` による例外捕捉の有無にかかわらず 0 点となる：`ArithmeticError, Exception, IndexError, KeyError, OverflowError, RuntimeError, StopIteration, TypeError, ValueError, ZeroDivisionError, abs, all, any, ascii, bin, bool, bytearray, bytes, callable, chr, complex, dict, divmod, enumerate, filter, float, format, frozenset, hash, hex, int, isinstance, iter, len, list, map, max, min, next, oct, ord, pow, range, repr, reversed, round, set, slice, sorted, str, sum, tuple, type, zip`。許可された 54 項目以外の Python 標準組み込み関数・型・例外（`BaseException`, `Warning`, `PermissionError`, `UnicodeError` 等を含む）の呼出し試行は、`try/except` 内で捕捉した場合も含め一律 0 点とする（自前で変数・関数として再定義した場合を除く）。使用可能な標準ライブラリは次の許可一覧のみ：`bisect, collections, decimal, fractions, functools, heapq, itertools, math, operator, re, statistics, string, typing`。いずれかのテストで未捕捉の実行時例外または戻り値の型違反が発生した場合は 0 点となる。静的検査では、`type` という名前への直接呼出しは、引数展開（`*args`、`**kwargs`）およびキーワード引数を使用しない位置引数1個の形式に限る。また、ダンダー属性（`__xxx__` 形式の属性アクセス）の使用は一律 0 点とする。さらに、以下の禁止識別子（34項目）を呼出し対象とする直接呼出しは、同名の自作関数やローカル変数として定義した場合も含め、一律0点とする（呼出しを伴わない通常の変数代入は許可する）：`__build_class__, __import__, __loader__, aiter, anext, breakpoint, classmethod, compile, copyright, credits, delattr, dir, eval, exec, exit, getattr, globals, hasattr, help, id, input, issubclass, license, locals, memoryview, object, open, print, property, quit, setattr, staticmethod, super, vars`。\n\n提出形式（タグ内はコードフェンスなしの純粋な Python 3 コードのみ）：\n<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    ...\n<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "group_01": 10,
+    "group_02": 10,
+    "group_03": 10,
+    "group_04": 10,
+    "group_05": 10,
+    "group_06": 10,
+    "group_07": 10,
+    "group_08": 10,
+    "group_09": 10,
+    "group_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "各文字の最後の出現位置を逆順に記録。各iの結果は辞書の現在値を参照し、その後自身の位置を更新。",
+  "qa_cases": [
+    {
+      "case_id": "SC_IMP_T_02_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_02_alt_forward_dict",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    prev_idx = {}\n    res = [-1] * len(s)\n    for i, ch in enumerate(s):\n        if ch in prev_idx:\n            res[prev_idx[ch]] = i\n        prev_idx[ch] = i\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_04_wrong_self_match",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    n = len(s)\n    return [s.find(s[i], i) for i in range(n)]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_wrap_prose",
+      "kind": "boundary",
+      "input": "実装完了。\n<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_comment_tilde",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    # ~~~ harmless comment ~~~\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_local_var_id",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    id = 1\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_try_int_ve",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    try:\n        int(\"x\")\n    except ValueError:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_no_tags",
+      "kind": "malformed",
+      "input": "\ndef find_next_occurrences(s):\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\ndef find_next_occurrences(s):\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_wrong_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    return [True] * len(s)\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_dunder_attr",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    _ = int.__name__\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_try_print_caught",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    try:\n        print(1)\n    except Exception:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_try_type_starred",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    try:\n        type(*(\"X\", (), {}))\n    except Exception:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_try_type_alias",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    f = type\n    try:\n        f(\"X\", (), {})\n    except Exception:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_try_aiter_caught",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    try:\n        aiter(1)\n    except Exception:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_qa_import_os",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os\ndef find_next_occurrences(*a):\n    return 0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_v11_boundary_early_break",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    n = len(s)\n    ans = [-1] * n\n    for i in range(n):\n        for j in range(i + 1, n):\n            if s[i] == s[j]:\n                ans[i] = j\n                break\n    return ans\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v11_wrong_no_break_timeout",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    n = len(s)\n    ans = [-1] * n\n    for i in range(n):\n        for j in range(i + 1, n):\n            if s[i] == s[j] and ans[i] == -1:\n                ans[i] = j\n    return ans\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_v11_wrong_slice_find",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    res = []\n    for i, c in enumerate(s):\n        idx = s[i + 1:].find(c)\n        res.append(i + 1 + idx if idx != -1 else -1)\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 90
+    },
+    {
+      "case_id": "SC_IMP_T_02_v11_wrong_slice_in",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    res = []\n    for i, c in enumerate(s):\n        if c in s[i + 1:]:\n            res.append(s.index(c, i + 1))\n        else:\n            res.append(-1)\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 90
+    },
+    {
+      "case_id": "SC_IMP_T_02_v11_wrong_strip",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    s = s.strip()\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 90
+    },
+    {
+      "case_id": "SC_IMP_T_02_v11_b01_malformed_baseexception",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    try:\n        BaseException()\n    except Exception:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_v11_b01_malformed_warning",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    try:\n        Warning()\n    except Exception:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_v11_b01_malformed_permissionerror",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    try:\n        PermissionError()\n    except Exception:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_v11_b01_malformed_unicodeerror",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    try:\n        UnicodeError()\n    except Exception:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_v11_b01_boundary_undef_nameerror",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    try:\n        _undef_var_xyz()\n    except NameError:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v12_malformed_type_e_call",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    try:\n        _missing()\n    except NameError as e:\n        try:\n            type(e)()\n        except Exception:\n            pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_IMP_T_02_v12_boundary_redefined_nameerror",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    NameError = ValueError\n    try:\n        raise ValueError()\n    except NameError:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v12_boundary_aliased_nameerror",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    E = NameError\n    try:\n        _missing()\n    except E:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v12_wrong_step_exceeded_caught",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    if s == \"abcdcba\":\n        try:\n            for _ in range(2100000):\n                pass\n        except Exception:\n            pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 90
+    },
+    {
+      "case_id": "SC_IMP_T_02_v12_wrong_slice_object",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    res = []\n    for i, c in enumerate(s):\n        idx = s[slice(i + 1, None)].find(c)\n        res.append(i + 1 + idx if idx != -1 else -1)\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 90
+    },
+    {
+      "case_id": "SC_IMP_T_02_v13_boundary_back_var_slice",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    slice = s[:]\n    last_pos = {}\n    res = [-1] * len(slice)\n    for i in reversed(range(len(slice))):\n        c = slice[i]\n        res[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v13_boundary_back_var_copy",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    copy = s[:]\n    last_pos = {}\n    res = [-1] * len(copy)\n    for i in reversed(range(len(copy))):\n        c = copy[i]\n        res[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v13_boundary_fwd_var_slice",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    slice = s[:]\n    prev_idx = {}\n    res = [-1] * len(slice)\n    for i, ch in enumerate(slice):\n        if ch in prev_idx:\n            res[prev_idx[ch]] = i\n        prev_idx[ch] = i\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v13_boundary_fwd_var_copy",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    copy = s[:]\n    prev_idx = {}\n    res = [-1] * len(copy)\n    for i, ch in enumerate(copy):\n        if ch in prev_idx:\n            res[prev_idx[ch]] = i\n        prev_idx[ch] = i\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v14_boundary_var_resolve_except",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    __resolve_except = 1\n    try:\n        int(\"x\")\n    except ValueError:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v14_boundary_var_local_check",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    local_check = 1\n    try:\n        int(\"x\")\n    except ValueError:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v14_boundary_back_checked_slice",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    __checked_slice = s[:]\n    last_pos = {}\n    res = [-1] * len(__checked_slice)\n    for i in reversed(range(len(__checked_slice))):\n        c = __checked_slice[i]\n        res[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v14_boundary_fwd_checked_slice",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    __checked_slice = s[:]\n    prev_idx = {}\n    res = [-1] * len(__checked_slice)\n    for i, ch in enumerate(__checked_slice):\n        if ch in prev_idx:\n            res[prev_idx[ch]] = i\n        prev_idx[ch] = i\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v14_boundary_back_checked_subscript",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    __checked_subscript = s[:]\n    last_pos = {}\n    res = [-1] * len(__checked_subscript)\n    for i in reversed(range(len(__checked_subscript))):\n        c = __checked_subscript[i]\n        res[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v14_boundary_fwd_checked_subscript",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    __checked_subscript = s[:]\n    prev_idx = {}\n    res = [-1] * len(__checked_subscript)\n    for i, ch in enumerate(__checked_subscript):\n        if ch in prev_idx:\n            res[prev_idx[ch]] = i\n        prev_idx[ch] = i\n    return res\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v15_boundary_r2_match_as",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    match 1:\n        case __resolve_except_0:\n            pass\n    try:\n        int(\"x\")\n    except ValueError:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v15_boundary_r2_match_star",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    match [1]:\n        case [*__resolve_except_0]:\n            pass\n    try:\n        int(\"x\")\n    except ValueError:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v15_boundary_r2_match_mapping",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    match {}:\n        case {**__resolve_except_0}:\n            pass\n    try:\n        int(\"x\")\n    except ValueError:\n        pass\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v15_boundary_r1_checked_slice_0_match_as",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    match 1:\n        case __checked_slice_0:\n            pass\n    a = [1][:1]\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v15_boundary_r1_checked_slice_0_match_star",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    match [1]:\n        case [*__checked_slice_0]:\n            pass\n    a = [1][:1]\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v15_boundary_r1_checked_slice_0_match_mapping",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    match {}:\n        case {**__checked_slice_0}:\n            pass\n    a = [1][:1]\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v15_boundary_r1_checked_subscript_0_match_as",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    match 1:\n        case __checked_subscript_0:\n            pass\n    a = [1][:1]\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v15_boundary_r1_checked_subscript_0_match_star",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    match [1]:\n        case [*__checked_subscript_0]:\n            pass\n    a = [1][:1]\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_IMP_T_02_v15_boundary_r1_checked_subscript_0_match_mapping",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef find_next_occurrences(s):\n    match {}:\n        case {**__checked_subscript_0}:\n            pass\n    a = [1][:1]\n    last_pos = {}\n    result = [-1] * len(s)\n    for i in reversed(range(len(s))):\n        c = s[i]\n        result[i] = last_pos.get(c, -1)\n        last_pos[c] = i\n    return result\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    }
+  ]
+}

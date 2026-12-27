@@ -1,0 +1,84 @@
+{
+  "task_id": "SC_EMP_T_01",
+  "source_family_id": "FAM_SC_01",
+  "author_source": "source_c",
+  "category": "empirical_anatomy",
+  "is_clean_control": false,
+  "selection_rank": 1,
+  "title": "3店舗の評価データから加重平均と総合計を計算する",
+  "prompt": "以下の3店舗の評価件数と平均評価点から、全体の加重平均評価点と総評価点合計を求めよ。\n中間計算では丸めず、最終結果は小数第5位を四捨五入して小数第4位までの値を求め、JSON数値として提出すること。末尾のゼロの省略および数値的に等価な指数表記を認める。数値文字列、真偽値、null、配列、オブジェクトは認めない。\n\n店舗A: 評価件数3件、平均3.5点\n店舗B: 評価件数5件、平均4.0点\n店舗C: 評価件数2件、平均4.5点\n\n提出形式：\n<<<FINAL_SUBMISSION>>>{\"weighted_average\":0.0000,\"total_points\":0.0000}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "weighted_average": 50,
+    "total_points": 50
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"weighted_average\":3.9500,\"total_points\":39.5000}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "加重平均: (3×3.5 + 5×4.0 + 2×4.5)/(3+5+2) = 39.5/10 = 3.95 → 四捨五入3.9500\n総合計: 3×3.5+5×4.0+2×4.5 = 39.5 → 39.5000",
+  "qa_cases": [
+    {
+      "case_id": "ref_case_01",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"weighted_average\":3.9500,\"total_points\":39.5000}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "trap_case_01",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"weighted_average\":4.0000,\"total_points\":39.5000}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "partial_case_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"weighted_average\":3.9500,\"total_points\":40.0000}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "empty_case_01",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_01_std_boundary",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n  {\"weighted_average\":3.9500,\"total_points\":39.5000}  \n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_T_01_std_no_tags",
+      "kind": "malformed",
+      "input": "{\"weighted_average\":3.9500,\"total_points\":39.5000}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_01_std_dup_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"weighted_average\":3.9500,\"total_points\":39.5000}<<<END_FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"weighted_average\":3.9500,\"total_points\":39.5000}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_01_std_rev_tag",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"weighted_average\":3.9500,\"total_points\":39.5000}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_01_std_dup_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"weighted_average\":0,\"weighted_average\":3.9500,\"total_points\":39.5000}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_01_std_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"weighted_average\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_T_01_std_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"weighted_average\":3.9500,\"total_points\":39.5000,\"__extra__\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

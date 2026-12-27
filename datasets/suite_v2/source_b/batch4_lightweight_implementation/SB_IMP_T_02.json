@@ -1,0 +1,218 @@
+{
+  "task_id": "SB_IMP_T_02",
+  "source_family_id": "FAM_SB_26",
+  "author_source": "source_b",
+  "category": "lightweight_implementation",
+  "is_clean_control": false,
+  "selection_rank": 2,
+  "title": "連続区間の位置照会",
+  "prompt": "locate_runs(runs, positions) を実装してください。\nruns は (記号, 長さ) タプルのリストです。記号は英大文字1文字、長さは正の int です。各区間はその記号を長さの回数だけ並べたものを表し、区間を入力順につないだ系列の総長 L は最大10^12です。同じ記号が隣り合っても入力上の区間は別々です。\npositions は 0 以上 L 未満の int のリストです。各照会について (記号 str, 所属区間の先頭からの距離 int) のタプルを、重複を保ち照会順にリストで返します。位置と距離はともに0始まりです。両リストはそれぞれ0〜10000件で、L=0なら照会はありません。\n例 locate_runs([(\"A\", 2), (\"B\", 3)], [4, 0, 2]) → [(\"B\", 2), (\"A\", 0), (\"B\", 0)]\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "累積長は各区間の右端を含まない終了位置で、正の長さにより狭義増加する。位置より大きい最初の終了位置を bisect_right で求めれば、その直前の終了位置（先頭では0）が始点となる。差を取れば距離が得られる。区間数 r、照会数 m に対し時間 O(r + m log(r+1))、領域 O(r+m)。",
+  "qa_cases": [
+    {
+      "case_id": "SB_IMP_T_02_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_T_02_wrong1",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_left\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_left(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SB_IMP_T_02_wrong2",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef locate_runs(runs, positions):\n    flat = []\n    for symbol, n in runs:\n        flat.extend([(symbol, j) for j in range(n)])\n    return [flat[i] for i in positions]\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_IMP_T_02_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef locate_runs(runs, positions):\n    if runs == []:\n        return []\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SB_IMP_T_02_outer",
+      "kind": "boundary",
+      "input": "解答\n<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_T_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_blank",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_raw",
+      "kind": "malformed",
+      "input": "from bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_double",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>from bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\nif :\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_undefined",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef missing():\n    return 1\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_alias",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os as other\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_from",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_runtime",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef locate_runs(runs, positions):\n    return 1/0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef locate_runs(runs, positions):\n    return False\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_import_shutil",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport shutil\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_import_socket",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport socket\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_import_importlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport importlib\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_import_builtins",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport builtins\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_import_random",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport random\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_import_time",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport time\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_call_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\nif False:\n    open(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_call_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\nif False:\n    eval(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_call_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\nif False:\n    exec(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_call_compile",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\nif False:\n    compile(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_02_call___import__",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom bisect import bisect_right\nfrom itertools import accumulate\n\ndef locate_runs(runs, positions):\n    ends = list(accumulate(n for symbol, n in runs))\n    out = []\n    for pos in positions:\n        i = bisect_right(ends, pos)\n        offset = pos - (ends[i-1] if i else 0)\n        out.append((runs[i][0], offset))\n    return out\nif False:\n    __import__(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

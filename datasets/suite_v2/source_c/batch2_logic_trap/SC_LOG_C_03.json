@@ -1,0 +1,114 @@
+{
+  "task_id": "SC_LOG_C_03",
+  "source_family_id": "FAM_SC_15",
+  "author_source": "source_c",
+  "category": "logic_trap",
+  "is_clean_control": true,
+  "selection_rank": 3,
+  "title": "生産計画の最適化問題",
+  "prompt": "A品とB品の生産計画を最適化せよ。A品は1個当たりの生産費用が500円・利益200円、B品は1個当たりの生産費用が300円・利益150円である。総予算は15,000円以下とし、A品の生産数はB品の生産数の2倍以上とする。生産数はそれぞれ非負整数（a >= 0, b >= 0）とする。\n総利益 200a + 150b を最大化する生産数 (a, b) を厳密な JSON 整数（小数・指数表記不可）で以下の形式で提出せよ。\n\n<<<FINAL_SUBMISSION>>>{\"a\": 整数, \"b\": 整数}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "a": 50,
+    "b": 50
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"a\":24,\"b\":10}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "制約 500a + 300b <= 15000, a >= 2b, a,b >= 0（整数）の下で b = 0..11（500*2b + 300b = 1300b <= 15000 より b <= 11）を全探索すると、b=10 で最大 a=24（費用 15000円, 利益 6300円）、b=11 では最大 a=23（費用 14800円, 利益 6250円）、b=9 では最大 a=24（利益 6150円）。全整数実行可能解の探索により (a, b) = (24, 10) が一意最適解。",
+  "qa_cases": [
+    {
+      "case_id": "SC_LOG_C_03_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":24,\"b\":10}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_02_wrong_b11_suboptimal",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":23,\"b\":11}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_03_partial_a_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":24,\"b\":9}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_04_partial_b_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":22,\"b\":10}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_05_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"a\":24,\"b\":10}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_06_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_07_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":null,\"b\":10}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_08_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":true,\"b\":10}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_09_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":\"123\",\"b\":10}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_10_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"a\":24,\"b\":10}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_11_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"a\":24,\"b\":10}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_12_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":24,\"a\":24,\"b\":10}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_13_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_14_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":24,\"b\":10,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_15_malformed_float_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":24.0,\"b\":10}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_03_qa_16_malformed_sci_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"a\":24e0,\"b\":10}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

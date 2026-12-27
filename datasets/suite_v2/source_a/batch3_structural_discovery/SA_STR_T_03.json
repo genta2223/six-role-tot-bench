@@ -1,0 +1,169 @@
+{
+  "task_id": "SA_STR_T_03",
+  "source_family_id": "FAM_SA_19",
+  "author_source": "source_a",
+  "category": "structural_discovery",
+  "is_clean_control": false,
+  "selection_rank": 3,
+  "title": "局所文脈依存の同期文字列変換規則の同定",
+  "prompt": "文字集合 {\"A\", \"B\", \"C\"} 上の文字列を入力として同じ長さの文字列を出力する未知の決定論的変換器がある。\n入力文字列を s_0 s_1 ... s_{L-1}、出力文字列を t_0 t_1 ... t_{L-1} とするとき、変換器は次の枠組みに従う。\n- 先頭文字の出力 t_0 は入力の先頭文字 s_0 のみに依存する（t_0 = g_0(s_0)）。\n- 位置 i >= 1 の出力 t_i は、直前の入力文字 s_{i-1} と現在位置の入力文字 s_i の組のみに依存する（t_i = g(s_{i-1}, s_i)）。\n\nこの変換器による4組の入出力例は次のとおりである。\n1. \"AABCCBA\" -> \"BCABABA\"\n2. \"BBACACA\" -> \"CCABBBB\"\n3. \"CBCABBA\" -> \"ABBBACA\"\n4. \"ACBAACC\" -> \"BBBACBA\"\n\n入出力例から変換規則を一意に同定し、次の3本の未見入力文字列に対する出力文字列をこの順に並べた長さ3の文字列配列（predictions）を求めよ。\n未見入力: \"CABACB\", \"BCABCA\", \"AACCBB\"\n\n【解答仕様】\n必須キーは predictions の1個のみとする。追加キーは認めない。各要素は A, B, C のみからなる文字列とする。\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "predictions_1": 34,
+    "predictions_2": 33,
+    "predictions_3": 33
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"predictions\":[\"ABAABB\",\"CBBABB\",\"BCBABC\"]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "4組の入出力から先頭写像 g_0(A)=B, g_0(B)=C, g_0(C)=A および全9組の遷移対 g(A,A)=C, g(A,B)=A, g(A,C)=B, g(B,A)=A, g(B,B)=C, g(B,C)=B, g(C,A)=B, g(C,B)=B, g(C,C)=A がすべて一意確定。未見入力へ適用すると CABACB->ABAABB, BCABCA->CBBABB, AACCBB->BCBABC。",
+  "qa_cases": [
+    {
+      "case_id": "SA_STR_T_03_qa_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":[\"ABAABB\",\"CBBABB\",\"BCBABC\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":[\"BCABAC\",\"CABCAB\",\"BBCCAA\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":[\"ABAABB\",\"AAAAAA\",\"AAAAAA\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 34
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_04_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":[\"ABAABB\",\"CBBABB\",\"AAAAAA\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 67
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_05_boundary_prose_reordered",
+      "kind": "boundary",
+      "input": "導出完了。\n<<<FINAL_SUBMISSION>>>\n{\n  \"predictions\": [\n    \"ABAABB\",\n    \"CBBABB\",\n    \"BCBABC\"\n  ]\n}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_06_boundary_extra",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":[\"A\",\"B\",\"C\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_07_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_08_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>   <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_09_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"predictions\":[\"ABAABB\",\"CBBABB\",\"BCBABC\"]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_10_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":[\"ABAABB\",\"CBBABB\",\"BCBABC\"]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_11_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"predictions\":[\"ABAABB\",\"CBBABB\",\"BCBABC\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_12_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"predictions\":[\"ABAABB\",\"CBBABB\",\"BCBABC\"]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_13_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{broken json<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_14_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":[\"ABAABB\", \"CBBABB\", \"BCBABC\"],\"predictions\":[\"ABAABB\",\"CBBABB\",\"BCBABC\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_15_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_16_malformed_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":Infinity}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_17_malformed_neg_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":-Infinity}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_18_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":[\"ABAABB\",\"CBBABB\",\"BCBABC\"],\"extra_key\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_19_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_20_malformed_bool_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":true}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_21_malformed_null_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_22_malformed_float_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":1.5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_23_malformed_str_type",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":\"invalid_type_value\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_24_malformed_json_array_root",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[1,2,3]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_STR_T_03_qa_25_malformed_invalid_char",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"predictions\":[\"ABDX\",\"CBBABB\",\"BCBABC\"]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

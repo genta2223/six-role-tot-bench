@@ -1,0 +1,114 @@
+{
+  "task_id": "SC_EMP_C_01",
+  "source_family_id": "FAM_SC_05",
+  "author_source": "source_c",
+  "category": "empirical_anatomy",
+  "is_clean_control": true,
+  "selection_rank": 1,
+  "title": "線形回帰モデルの推定係数計算",
+  "prompt": "以下の観測データから、切片付き重回帰モデル y = b0 + b1*x1 + b2*x2 の推定係数ベクトル [b0, b1, b2] を最小二乗法で計算してください。さらに、x1=7、x2=50の点での予測値を求めます。\n\n観測データ:\nx1: [0, 1, 2, 3, 4, 5, 6]\nx2: [0, 1, 4, 9, 16, 25, 36]\ny: [2.1, 8.8, 24.3, 50.8, 84.2, 127.7, 181.4]\n\n【提出仕様】\n- 中間計算では丸めず、最終結果のみ小数第 5 位を四捨五入して小数第 4 位までの値を求めること（予測値は丸め前の係数から計算すること）。\n- 各値は JSON 数値（数値的に等価な指数表記を含む）として提出すること。数値文字列、真偽値、null は認めない。\n- `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲み、`{\"coefficients\": [b0, b1, b2], \"prediction\": y_pred}` 形式で出力すること。",
+  "scoring_rubric_100": {
+    "coefficients": 50,
+    "prediction": 50
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\n{\"coefficients\": [2.0857, 2.0714, 4.6286], \"prediction\": 248.0143}\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "データ行列Xと応答ベクトルyを構築し、(X^T X)^{-1} X^T yを計算。Xの列は[1, x1, x2]でフルランクを保証。",
+  "qa_cases": [
+    {
+      "case_id": "SC_EMP_C_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\n{\"coefficients\": [2.0857, 2.0714, 4.6286], \"prediction\": 248.0143}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_C_01_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\n{\"coefficients\": [2.0, 3.0, 4.0], \"prediction\": 234.0}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_01_wrap",
+      "kind": "boundary",
+      "input": "計算結果は以下の通りです。\n<<<FINAL_SUBMISSION>>>\n{\"coefficients\": [2.0857, 2.0714, 4.6286], \"prediction\": 248.0143}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_EMP_C_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_01_no_tag",
+      "kind": "malformed",
+      "input": "{\"coefficients\": [2.0857, 2.0714, 4.6286], \"prediction\": 248.0143}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_01_dup_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n{\"coefficients\": [2.0857, 2.0714, 4.6286], \"prediction\": 248.0143}\n<<<END_FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>\n{\"coefficients\": [2.0857, 2.0714, 4.6286], \"prediction\": 248.0143}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_01_rev_tag",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"coefficients\": [2.0857, 2.0714, 4.6286], \"prediction\": 248.0143}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_01_null_field",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n{\"coefficients\": null, \"prediction\": 248.0143}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_01_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n{\"coefficients\": [2.0857, 2.0714, 4.6286], \"prediction\": 248.0143, \"_extra\": 1}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_01_bad_json",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{bad json}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_01_v8_partial_coeff_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"coefficients\":[2.0857,2.0714,4.6286],\"prediction\":240.0000}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_EMP_C_01_v8_partial_pred_only",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"coefficients\":[2.0,2.0,4.0],\"prediction\":248.0143}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_EMP_C_01_v8_partial_coeff_order",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"coefficients\":[2.0714,2.0857,4.6286],\"prediction\":248.0143}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_EMP_C_01_v8_malformed_num_string",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"coefficients\":[\"2.0857\",\"2.0714\",\"4.6286\"],\"prediction\":\"248.0143\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_EMP_C_01_v8_partial_rounded_repred",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"coefficients\":[2.0857,2.0714,4.6286],\"prediction\":248.0155}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SC_EMP_C_01_v8_boundary_sci_notation",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"coefficients\":[2.0857e0,20.714e-1,4.6286e0],\"prediction\":2.480143e2}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    }
+  ]
+}

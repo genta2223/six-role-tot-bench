@@ -1,0 +1,168 @@
+{
+  "task_id": "SA_LOG_C_02",
+  "source_family_id": "FAM_SA_14",
+  "author_source": "source_a",
+  "category": "logic_trap",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "三つの法に関する連立合同式",
+  "prompt": "次の3つの一次合同式を同時に満たす整数 x を考える。\n\nx ≡ 4 (mod 7)\nx ≡ 9 (mod 11)\nx ≡ 6 (mod 13)\n\n次の2項目を非負整数で求めよ。\n1. 条件を満たす最小の非負整数解（x_min）。\n2. 閉区間 [1000, 5000]（両端を含む）に含まれる解の個数（count_in_range）。\n\n【解答仕様】\n必須キーは x_min、count_in_range の2個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、小数、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "x_min": 50,
+    "count_in_range": 50
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"x_min\":669,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "7, 11, 13 は互いに素であり積は M = 1001。x ≡ 4 (mod 7) かつ x ≡ 9 (mod 11) より x ≡ 53 (mod 77)。x = 53 + 77k ≡ 6 (mod 13) を解くと 1 + 12k ≡ 6 (mod 13) -> -k ≡ 5 -> k ≡ 8 (mod 13)。よって x_min = 53 + 77*8 = 669（検算: 669%7=4, 669%11=9, 669%13=6）。一般解は 669 + 1001m であり、[1000, 5000] 内は m=1,2,3,4（1670, 2671, 3672, 4673）の計 4 個。",
+  "qa_cases": [
+    {
+      "case_id": "SA_LOG_C_02_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":669,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_LOG_C_02_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":669,\"count_in_range\":5}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SA_LOG_C_02_partial_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":669,\"count_in_range\":3}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SA_LOG_C_02_partial_02",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":53,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SA_LOG_C_02_boundary_reordered_prose",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n{\"count_in_range\": 4, \"x_min\": 669}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_LOG_C_02_boundary_01",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":0,\"count_in_range\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>  <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"x_min\":669,\"count_in_range\":4}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_missing_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":669,\"count_in_range\":4}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_duplicate_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"x_min\":669,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_duplicate_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":669,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"x_min\":669,\"count_in_range\":4}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":669,\"count_in_range\":4,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_json_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"x_min\":669,\"count_in_range\":4}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":0,\"x_min\":669,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":669,\"count_in_range\":4,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_bool_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":true,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_null_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":null,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_float_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":1.5,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":NaN,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":Infinity,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_ninf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":-Infinity,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_C_02_malformed_negative",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"x_min\":-1,\"count_in_range\":4}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

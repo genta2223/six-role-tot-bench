@@ -1,0 +1,109 @@
+{
+  "task_id": "SB_LOG_T_01",
+  "source_family_id": "FAM_SB_09",
+  "author_source": "source_b",
+  "category": "logic_trap",
+  "is_clean_control": false,
+  "selection_rank": 1,
+  "title": "三つの保管箱と抽出記録",
+  "prompt": "保管箱A、B、Cには、それぞれ赤・青・白の球が次の個数だけ入っている。同じ色の球も物理的には別個の球である。\n\n箱A：赤3個、青2個、白1個\n箱B：赤4個、青3個、白1個\n箱C：赤5個、青3個、白2個\n\n最初に、確率1/5、3/10、1/2で、それぞれ箱A、B、Cのいずれか一つを選ぶ。次に、選ばれた箱から球を3個、復元せずに無作為抽出する。箱内のすべての3個組は等確率で選ばれる。\n\n抽出結果を確認したところ、赤2個、青1個、白0個であった。この観測事象をEとする。抽出順序の情報はない。\n\n次の二つを求めよ。\n1. 各箱が選ばれた条件の下で事象Eが起こる確率。\n2. 事象Eが観測された条件の下で各箱が選ばれていた確率。\n\n【解答仕様】\n必須キーは likelihood、posterior の2個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\nlikelihood は問1の確率を箱A、B、Cの順に並べた長さ3の配列とする。\nposterior は問2の確率を箱A、B、Cの順に並べた長さ3の配列とする。\n各確率は整数2個からなる既約分数 [分子,分母] で表す。分母は正、分子は0以上かつ分母以下とし、0は [0,1]、1は [1,1] とする。小数、文字列、真偽値は認めない。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "total": 100,
+    "items": [
+      {
+        "field": "likelihood",
+        "points": 30,
+        "criterion": "A、B、Cの条件付き確率3個がすべて正しい。"
+      },
+      {
+        "field": "posterior",
+        "points": 70,
+        "criterion": "A、B、Cの事後確率3個がすべて正しい。"
+      }
+    ],
+    "aggregation": "各項目を独立に完全一致判定し、獲得した整数点を加算する。項目内の部分点はない。",
+    "invalid_submission": "タグ、JSON構文、重複キー、キー集合、型、配列長、分数の既約性、分母の正値条件、確率の定義域のいずれかに違反した場合は全体を0点とする。確率の総和や項目間の数理的整合性は形式検査に含めない。"
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[[3,10],[9,28],[1,4]],\"posterior\":[[42,197],[135,394],[175,394]]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "箱iの赤球数をr_i、青球数をb_i、総数をn_iとする。抽出される3個組の総数はC(n_i,3)であり、観測事象を満たす組数はC(r_i,2)C(b_i,1)である。\nAではC(3,2)C(2,1)/C(6,3)=6/20=3/10。\nBではC(4,2)C(3,1)/C(8,3)=18/56=9/28。\nCではC(5,2)C(3,1)/C(10,3)=30/120=1/4。\n箱の選択確率を乗じると、各箱とEの同時確率はAが3/50、Bが27/280、Cが1/8となる。共通分母1400で表すと、それぞれ84/1400、135/1400、175/1400である。したがってP(E)=394/1400=197/700。各同時確率をP(E)で割ると、事後確率は84/394=42/197、135/394、175/394となる。分子を共通分母394で合計すると84+135+175=394であり、総和は1である。",
+  "qa_cases": [
+    {
+      "case_id": "SB_LOG_T_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[[3,10],[9,28],[1,4]],\"posterior\":[[42,197],[135,394],[175,394]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_T_01_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[[3,10],[9,28],[1,4]],\"posterior\":[[3,10],[9,28],[1,4]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 30
+    },
+    {
+      "case_id": "SB_LOG_T_01_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[[1,3],[1,3],[1,3]],\"posterior\":[[42,197],[135,394],[175,394]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 70
+    },
+    {
+      "case_id": "SB_LOG_T_01_boundary",
+      "kind": "boundary",
+      "input": "計算結果\n<<<FINAL_SUBMISSION>>>\n{\"posterior\":[[42,197],[135,394],[175,394]],\"likelihood\":[[3,10],[9,28],[1,4]]}\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_LOG_T_01_boundary_zero_one",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[[0,1],[1,1],[0,1]],\"posterior\":[[1,1],[0,1],[0,1]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_01_malformed_missing_tag",
+      "kind": "malformed",
+      "input": "{\"likelihood\":[[3,10],[9,28],[1,4]],\"posterior\":[[42,197],[135,394],[175,394]]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_01_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[],\"likelihood\":[[3,10],[9,28],[1,4]],\"posterior\":[[42,197],[135,394],[175,394]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_01_malformed_unreduced",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[[6,20],[9,28],[1,4]],\"posterior\":[[42,197],[135,394],[175,394]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_01_malformed_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[[3,10],[9,28],[true,4]],\"posterior\":[[42,197],[135,394],[175,394]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_01_malformed_zero_denominator",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[[3,0],[9,28],[1,4]],\"posterior\":[[42,197],[135,394],[175,394]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_01_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[[NaN,10],[9,28],[1,4]],\"posterior\":[[42,197],[135,394],[175,394]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_LOG_T_01_malformed_array_length",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"likelihood\":[[3,10],[9,28]],\"posterior\":[[42,197],[135,394],[175,394]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

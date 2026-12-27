@@ -1,0 +1,183 @@
+{
+  "task_id": "SA_EMP_C_01",
+  "source_family_id": "FAM_SA_05",
+  "author_source": "source_a",
+  "category": "empirical_anatomy",
+  "is_clean_control": true,
+  "selection_rank": 1,
+  "title": "3群均等標本の分散分析統計量",
+  "prompt": "3つの処理群（群A、群B、群C）について、各群4個ずつ（総標本数 N=12）の観測値が得られた。\n\n群A：[10, 12, 14, 12]\n群B：[15, 17, 19, 17]\n群C：[17, 20, 22, 17]\n\n一元配置分散分析（One-Way ANOVA）における次の5項目を求めよ。\n1. 群間平方和（ssb）。\n2. 群内平方和（ssw）。\n3. 群間平均平方（msb = ssb / 2）。\n4. 群内平均平方（msw = ssw / 9）。\n5. F統計量（f_stat = msb / msw）。\n\n【解答仕様】\n必須キーは ssb、ssw、msb、msw、f_stat の5個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n途中で丸めず、最後に小数第5位を四捨五入（ちょうど中間の場合は絶対値が大きい側）して小数第4位までの JSON 数値で示す（末尾の0は省略可、整数値はそのまま整数で示してよい）。文字列、真偽値、null は認めない。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "ssb": 20,
+    "ssw": 20,
+    "msb": 15,
+    "msw": 15,
+    "f_stat": 30
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "各群平均は A=12、B=17、C=19、全体平均は (12+17+19)/3 = 16。ssb = 4*((12-16)^2 + (17-16)^2 + (19-16)^2) = 4*(16+1+9) = 104。群内平方和は A: 4+0+4+0=8、B: 4+0+4+0=8、C: 4+1+9+4=18 より ssw = 34。自由度は df_b = 3-1 = 2、df_w = 12-3 = 9。msb = 104/2 = 52、msw = 34/9 = 3.7778。f_stat = 52 / (34/9) = 234/17 = 13.7647。",
+  "qa_cases": [
+    {
+      "case_id": "SA_EMP_C_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_C_01_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":26,\"ssw\":34,\"msb\":13,\"msw\":3.7778,\"f_stat\":3.4412}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 35
+    },
+    {
+      "case_id": "SA_EMP_C_01_partial_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7646}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 70
+    },
+    {
+      "case_id": "SA_EMP_C_01_partial_02",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":2.8333,\"f_stat\":18.3529}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 55
+    },
+    {
+      "case_id": "SA_EMP_C_01_partial_03",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":0,\"msb\":0,\"msw\":0,\"f_stat\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 20
+    },
+    {
+      "case_id": "SA_EMP_C_01_boundary_prose_reordered",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n  {\"f_stat\": 13.7647, \"msw\": 3.7778, \"msb\": 52, \"ssw\": 34, \"ssb\": 104}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_C_01_boundary_01",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":104.0,\"ssw\":34.0000,\"msb\":52.00,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_C_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_empty_inside_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>   <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_missing_start_tag",
+      "kind": "malformed",
+      "input": "{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_duplicate_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_json_fence_inside",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":0,\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":104,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647,\"extra_field\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_bool_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":true,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_null_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":null,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_string_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":\"104\",\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_list_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":[104],\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":NaN,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_infinity_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":Infinity,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_01_malformed_neg_infinity_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"ssb\":-Infinity,\"ssw\":34,\"msb\":52,\"msw\":3.7778,\"f_stat\":13.7647}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

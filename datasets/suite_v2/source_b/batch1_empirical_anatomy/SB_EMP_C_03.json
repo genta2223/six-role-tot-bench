@@ -1,0 +1,198 @@
+{
+  "task_id": "SB_EMP_C_03",
+  "source_family_id": "FAM_SB_07",
+  "author_source": "source_b",
+  "category": "empirical_anatomy",
+  "is_clean_control": true,
+  "selection_rank": 3,
+  "title": "状態遷移と2ステップ後の分布",
+  "prompt": "等間隔に観測した独立な4系列を示す。各文字が1時点の状態を表し、左から右へ時間が進む。状態の順序は [A,B,C] とする。\n\n|系列|状態列|\n|---|---|\n|1|AABCBAC|\n|2|BCCABBA|\n|3|CABACCB|\n|4|ABBCAAC|\n\n各系列内の隣接する全時点対を使い、出発状態を行、到着状態を列とする共通の経験的遷移確率行列を相対度数で推定せよ。同じ遷移確率が各ステップで適用される一次マルコフ連鎖を仮定し、初期行分布 [0.5,0.3,0.2] から2ステップ後の分布を求めよ。\n必須キー（すべて [A,B,C] 順の長さ3の数値配列、各値は0～1）\n- row_a は出発状態Aの行。\n- row_b は出発状態Bの行。\n- row_c は出発状態Cの行。\n- after_two は2ステップ後の分布。\n\n提出形式\n最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の厳格 JSON オブジェクトのみ** とする（タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない）。\n各タグは回答全体に各1回、この順で記す。上記の必須キーを各1回だけ使用し、追加キーは不可。数値はすべて有限の JSON 数値とし、文字列・真偽値・null は不可。配列は指定の長さと順序を守る。途中で丸めず、最後に小数第5位を四捨五入して小数第4位まで示す（ちょうど中間の場合は絶対値が大きい側、末尾の0は省略可）。丸め後の数値との完全一致で各数値を個別に採点する。",
+  "scoring_rubric_100": {
+    "row_a": [
+      6,
+      6,
+      6
+    ],
+    "row_b": [
+      6,
+      6,
+      6
+    ],
+    "row_c": [
+      6,
+      6,
+      6
+    ],
+    "after_two": [
+      15,
+      15,
+      16
+    ]
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "各系列6遷移、計24遷移。度数行列は[[2,4,3],[3,2,3],[3,2,2]]。行和は[9,8,7]で、各行をその行和で割った行列をPとする。初期分布π=[5,3,2]/10よりπP=[1559,1786,1695]/5040。πP²=[439141,409166,421773]/1270080。分子の和は1270080。典型誤答では度数行列を転置してから行別に正規化し、2ステップ後は[239,213,188]/640となる。",
+  "qa_cases": [
+    {
+      "case_id": "SB_EMP_C_03_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_EMP_C_03_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.25,0.375,0.375],\"row_b\":[0.5,0.25,0.25],\"row_c\":[0.375,0.375,0.25],\"after_two\":[0.3734,0.3328,0.2938]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 6
+    },
+    {
+      "case_id": "SB_EMP_C_03_part",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3093,0.3544,0.3363]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 54
+    },
+    {
+      "case_id": "SB_EMP_C_03_space",
+      "kind": "boundary",
+      "input": "計算を確認しました。\n<<<FINAL_SUBMISSION>>> \r\n{\n  \"after_two\": [\n    0.3458,\n    0.3222,\n    0.3321\n  ],\n  \"row_c\": [\n    0.4286,\n    0.2857,\n    0.2857\n  ],\n  \"row_b\": [\n    0.375,\n    0.25,\n    0.375\n  ],\n  \"row_a\": [\n    0.2222,\n    0.4444,\n    0.3333\n  ]\n}\t\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_EMP_C_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_no_tags",
+      "kind": "malformed",
+      "input": "{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_no_start",
+      "kind": "malformed",
+      "input": "{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_start_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_end_twice",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_order",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321],}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_extra_json",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321],\"other\":0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_root",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"row_a\":[0.2222,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[NaN,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[Infinity,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[-Infinity,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[true,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[null,0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[\"0.2222\",0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_object",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[{},0.4444,0.3333],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_shape",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444,0.3333,0],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_EMP_C_03_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"row_a\":[0.2222,0.4444],\"row_b\":[0.375,0.25,0.375],\"row_c\":[0.4286,0.2857,0.2857],\"after_two\":[0.3458,0.3222,0.3321]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

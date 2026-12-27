@@ -1,0 +1,180 @@
+{
+  "task_id": "SA_EMP_C_03",
+  "source_family_id": "FAM_SA_07",
+  "author_source": "source_a",
+  "category": "empirical_anatomy",
+  "is_clean_control": true,
+  "selection_rank": 3,
+  "title": "2変数の順位相関係数",
+  "prompt": "8組の観測データ (X, Y) が次のとおり与えられている。X、Y ともに同値（タイ）は存在しない。\n\n組1：(38, 61)\n組2：(12, 54)\n組3：(50, 72)\n組4：(25, 58)\n組5：(63, 83)\n組6：(19, 69)\n組7：(44, 91)\n組8：(31, 79)\n\nX、Y それぞれについて値が小さい方から 1〜8 の昇順順位を付けたとき、次の2項目を求めよ。\n1. 各組の順位差の平方和（sum_d2 = Σ(rank(X_i) - rank(Y_i))^2）。\n2. スピアマン順位相関係数（rho = 1 - 6*sum_d2 / (n*(n^2 - 1))、ここで n=8）。\n\n【解答仕様】\n必須キーは sum_d2、rho の2個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n途中で丸めず、最後に小数第5位を四捨五入（ちょうど中間の場合は絶対値が大きい側）して小数第4位までの JSON 数値で示す（末尾の0は省略可、整数値はそのまま整数で示してよい）。文字列、真偽値、null は認めない。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "sum_d2": 40,
+    "rho": 60
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":22,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "Xの昇順は 12(1), 19(2), 25(3), 31(4), 38(5), 44(6), 50(7), 63(8) より rank(X) = [5, 1, 7, 3, 8, 2, 6, 4]。Yの昇順は 54(1), 58(2), 61(3), 69(4), 72(5), 79(6), 83(7), 91(8) より rank(Y) = [3, 1, 5, 2, 7, 4, 8, 6]。順位差 d = [2, 0, 2, 1, 1, -2, -2, -2]、d^2 = [4, 0, 4, 1, 1, 4, 4, 4]、sum_d2 = 22。rho = 1 - 6*22 / (8*63) = 1 - 132/504 = 31/42 = 0.7381。",
+  "qa_cases": [
+    {
+      "case_id": "SA_EMP_C_03_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":22,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_C_03_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":24,\"rho\":0.7143}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_partial_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":22,\"rho\":0.7143}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_EMP_C_03_partial_02",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":24,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SA_EMP_C_03_boundary_prose_reordered",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n  {\"rho\": 0.7381, \"sum_d2\": 22}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_C_03_boundary_01",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":22.0,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_EMP_C_03_boundary_02",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":22,\"rho\":0.7380}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_EMP_C_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_empty_inside_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>   <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"sum_d2\":22,\"rho\":0.7381}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":22,\"rho\":0.7381}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_missing_start_tag",
+      "kind": "malformed",
+      "input": "{\"sum_d2\":22,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"sum_d2\":22,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_duplicate_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":22,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"sum_d2\":22,\"rho\":0.7381}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":22,\"rho\":0.7381,}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_json_fence_inside",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"sum_d2\":22,\"rho\":0.7381}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":0,\"sum_d2\":22,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":22,\"rho\":0.7381,\"extra_field\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_bool_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":true,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_null_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":null,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_string_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":\"22\",\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_list_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":[22],\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":NaN,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_infinity_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":Infinity,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_EMP_C_03_malformed_neg_infinity_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"sum_d2\":-Infinity,\"rho\":0.7381}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

@@ -1,0 +1,218 @@
+{
+  "task_id": "SB_IMP_T_03",
+  "source_family_id": "FAM_SB_27",
+  "author_source": "source_b",
+  "category": "lightweight_implementation",
+  "is_clean_control": false,
+  "selection_rank": 3,
+  "title": "時刻別の振替処理",
+  "prompt": "settle(initial, requests) を実装してください。\ninitial は1〜100口座の残高を口座番号順に並べた int のリストです（各0〜10^12）。requests は0〜5000件の (時刻, 出金口座, 入金口座, 金額) のタプルのリストで、全要素は int です。時刻は0〜10^9、口座は有効な0始まりの添字で出金先と入金先は異なり、金額は1〜10^12です。入力順は任意で、同じ行も別の要求です。\n時刻の昇順に処理します。同一時刻の要求はすべてその時刻の変更前残高を参照します。各口座の出金総額がそれぞれの変更前残高以下ならその時刻の全振替を確定し、それ以外なら全件を棄却して残高を維持します。\n(最終残高のリスト, 確定した時刻を重複なく昇順に並べたリスト) をタプルで返します。各リストの要素は int です。\n例 settle([5, 0], [(2, 1, 0, 1), (1, 0, 1, 3)]) → ([3, 2], [1, 2])\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "各時刻の開始時に state がそれ以前の確定分だけを反映すると仮定する。出金と入金を別々に集計し、全出金条件が成立した時だけ両方の総額を反映する。棄却時は状態を変更しない。初期状態からの帰納法で残高と確定時刻が正しい。口座数 a、要求数 n、時刻数 k として平均時間 O(a+n+k log(k+1))、領域 O(a+n)。",
+  "qa_cases": [
+    {
+      "case_id": "SB_IMP_T_03_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_T_03_wrong1",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        for src, dst, amount in batches[t]:\n            if state[src] >= amount:\n                state[src] -= amount\n                state[dst] += amount\n                if not accepted or accepted[-1] != t:\n                    accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SB_IMP_T_03_wrong2",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] + credit[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 70
+    },
+    {
+      "case_id": "SB_IMP_T_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef settle(initial, requests):\n    if initial == [0]:\n        return ([0], [])\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SB_IMP_T_03_outer",
+      "kind": "boundary",
+      "input": "解答\n<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_IMP_T_03_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_blank",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_raw",
+      "kind": "malformed",
+      "input": "from collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_double",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>from collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\nif :\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_undefined",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef missing():\n    return 1\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_alias",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os as other\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_from",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_runtime",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef settle(initial, requests):\n    return 1/0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef settle(initial, requests):\n    return False\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_import_shutil",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport shutil\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_import_socket",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport socket\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_import_importlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport importlib\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_import_builtins",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport builtins\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_import_random",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport random\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_import_time",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport time\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_call_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\nif False:\n    open(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_call_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\nif False:\n    eval(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_call_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\nif False:\n    exec(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_call_compile",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\nif False:\n    compile(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_IMP_T_03_call___import__",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import defaultdict\n\ndef settle(initial, requests):\n    state = initial.copy()\n    batches = defaultdict(list)\n    for t, src, dst, amount in requests:\n        batches[t].append((src, dst, amount))\n    accepted = []\n    for t in sorted(batches):\n        debit, credit = defaultdict(int), defaultdict(int)\n        for src, dst, amount in batches[t]:\n            debit[src] += amount\n            credit[dst] += amount\n        if all(state[k] >= v for k, v in debit.items()):\n            for k, v in debit.items():\n                state[k] -= v\n            for k, v in credit.items():\n                state[k] += v\n            accepted.append(t)\n    return state, accepted\nif False:\n    __import__(\"x\")\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

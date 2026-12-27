@@ -1,0 +1,199 @@
+{
+  "task_id": "SB_STR_T_01",
+  "source_family_id": "FAM_SB_17",
+  "author_source": "source_b",
+  "category": "structural_discovery",
+  "is_clean_control": false,
+  "selection_rank": 1,
+  "title": "記録計の切替水準",
+  "prompt": "記録計は各時点で整数入力を一つ受け取り、更新直後の内部状態を0または1として出力する。候補は整数の組 0≦L<H≦10 で指定される。入力がL以下なら状態を0にし、H以上なら1にする。それ以外では直前の状態を保つ。各系列の開始前に初期状態を設定し、左から順に処理する。観測誤差はない。\n\n観測系列（初期状態0）\n入力 [2,4,6,7,8,6,4,3,5,7,6,3,2,5]\n出力 00011110011000（1文字が1時点）\n\n予測系列（初期状態1）\n入力 [5,4,3,6,7,5,4,6,3,4,7,3,5,6]\n\n観測と一致するL、Hを求め、予測系列の各入力を処理した直後の出力を順に答えよ。初期状態自体は出力に含めない。\n\n【解答仕様】\n必須キーは low、high、output のみ。追加キー不可。キー順は任意。low と high はそれぞれLとHを表す整数で 0≦low<high≦10。output は0と1だけからなる長さ14の文字列。\n整数はJSON整数で表し、小数・指数表記・数値文字列・真偽値は整数として認めない。文字列は指定された半角文字を使い、大文字と小文字を区別する。\n\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグをこの順で各1回だけ使用すること。重複キー、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "low": 20,
+    "high": 20,
+    "output": 60
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "観測の第3時点では直前が0で入力6でも0、第4時点では入力7で1になる。よって6<H≦7。第7時点では直前が1で入力4でも1、第8時点では入力3で0になるため3≦L<4。整数条件からL=3、H=7。候補55組を全14時点で照合し、この1組のみが一致した。観測では第4、10時点で1に、第8、12時点で0に切り替わる。予測では初期値1から第3、9、12時点で0へ、第5、11時点で1へ切り替わる。従って出力は11001111001000。",
+  "qa_cases": [
+    {
+      "case_id": "SB_STR_T_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_T_01_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":4,\"high\":5,\"output\":\"10011101001011\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"10011101001011\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SB_STR_T_01_other",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":0,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 80
+    },
+    {
+      "case_id": "SB_STR_T_01_order",
+      "kind": "boundary",
+      "input": "説明\n<<<FINAL_SUBMISSION>>>\n {\"output\":\"11001111001000\",\"high\":7,\"low\":3}\t\n<<<END_FINAL_SUBMISSION>>>\n以上",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SB_STR_T_01_limit",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":0,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 80
+    },
+    {
+      "case_id": "SB_STR_T_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_no_tags",
+      "kind": "malformed",
+      "input": "{\"low\":3,\"high\":7,\"output\":\"11001111001000\"}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_no_start",
+      "kind": "malformed",
+      "input": "{\"low\":3,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_no_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"11001111001000\"}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_repeat_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_repeat_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_reverse",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"11001111001000\"}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_syntax",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"11001111001000\",}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_two",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"11001111001000\"}{}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_array",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>[{\"low\":3,\"high\":7,\"output\":\"11001111001000\"}]<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_duplicate",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":null,\"low\":3,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_missing",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_extra",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"11001111001000\",\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":NaN,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":Infinity,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_neg_inf",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":-Infinity,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_overflow",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":1e5000,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_boolean",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":true,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":null,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_float",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":1.0,\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_string",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":\"0\",\"high\":7,\"output\":\"11001111001000\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_output_short",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"1100111100100\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_output_long",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"110011110010001\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SB_STR_T_01_domain",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"low\":3,\"high\":7,\"output\":\"11111111111112\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+{
+  "task_id": "SA_IMP_C_02",
+  "source_family_id": "FAM_SA_30",
+  "author_source": "source_a",
+  "category": "lightweight_implementation",
+  "is_clean_control": true,
+  "selection_rank": 2,
+  "title": "LRUキャッシュ操作列のシミュレーション",
+  "prompt": "simulate_lru(capacity, ops) を実装してください。\ncapacity は正整数（>= 1）のキャッシュ最大容量、ops は操作を表すリストの配列です。各操作は次のいずれかです。\n- [\"get\", key]: 文字列 key がキャッシュに存在すれば最近使用位置（先頭）へ移動して対応する整数値を記録し、存在しなければ -1 を記録する。\n- [\"put\", key, value]: key が既に存在すれば整数 value を更新して最近使用位置へ移動する。存在しない場合、キャッシュ件数が capacity に達していれば最も古く使用されたキーを削除したうえで (key, value) を最近使用位置へ挿入する。\n全操作終了後、{\"gets\": list[int], \"final_keys\": list[str]} を返してください。gets は各 get 操作の返り値を実行順に並べたリスト、final_keys は最終時点でキャッシュに残っているキーを最近使用順（MRU から LRU）に並べたリストです。\n例: simulate_lru(2, [[\"put\", \"a\", 1], [\"put\", \"b\", 2], [\"get\", \"a\"], [\"put\", \"c\", 3]]) -> {\"gets\": [1], \"final_keys\": [\"c\", \"a\"]}\n\n- 最終解答は `<<<FINAL_SUBMISSION>>>` と `<<<END_FINAL_SUBMISSION>>>` で囲んだ **単一の Python 3 ソースコードのみ** とする（タグ外に思考過程を書いてよいが、タグ内には Markdown のコードフェンスや説明文を含めず、そのまま実行可能な Python 3 コードのみを記すこと）。\n- 指定された関数名・引数・戻り値の型と順序を厳守し、Python 3 標準ライブラリのみを使用すること（ファイル I/O・通信・外部ライブラリ禁止）。",
+  "scoring_rubric_100": {
+    "test_01": 10,
+    "test_02": 10,
+    "test_03": 10,
+    "test_04": 10,
+    "test_05": 10,
+    "test_06": 10,
+    "test_07": 10,
+    "test_08": 10,
+    "test_09": 10,
+    "test_10": 10
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>\nfrom collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    cache = OrderedDict()\n    gets = []\n    for op in ops:\n        if op[0] == \"get\":\n            k = op[1]\n            if k in cache:\n                cache.move_to_end(k, last=False)\n                gets.append(cache[k])\n            else:\n                gets.append(-1)\n        else:\n            k, v = op[1], op[2]\n            if k in cache:\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n            else:\n                if len(cache) >= capacity:\n                    cache.popitem(last=True)\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n    return {\"gets\": gets, \"final_keys\": list(cache.keys())}\n<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "collections.OrderedDict を用いて先頭を MRU、末尾を LRU として管理し、get/put ごとに move_to_end(..., last=False) と容量超過時の popitem(last=True) を O(1) で実行する。",
+  "qa_cases": [
+    {
+      "case_id": "SA_IMP_C_02_qa_01_reference",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    cache = OrderedDict()\n    gets = []\n    for op in ops:\n        if op[0] == \"get\":\n            k = op[1]\n            if k in cache:\n                cache.move_to_end(k, last=False)\n                gets.append(cache[k])\n            else:\n                gets.append(-1)\n        else:\n            k, v = op[1], op[2]\n            if k in cache:\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n            else:\n                if len(cache) >= capacity:\n                    cache.popitem(last=True)\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n    return {\"gets\": gets, \"final_keys\": list(cache.keys())}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_02_typical_trap_or_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(capacity, ops):\n    cache = {}\n    order = []\n    gets = []\n    for op in ops:\n        if op[0] == \"get\":\n            k = op[1]\n            gets.append(cache.get(k, -1))\n        else:\n            k, v = op[1], op[2]\n            if k not in cache:\n                if len(order) >= capacity:\n                    ev = order.pop()\n                    del cache[ev]\n                order.insert(0, k)\n            cache[k] = v\n    return {\"gets\": gets, \"final_keys\": order}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 50
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_03_partial",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(capacity, ops):\n    if not ops:\n        return {\"gets\": [], \"final_keys\": []}\n    return {\"gets\": [], \"final_keys\": []}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 10
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_04_boundary_outer_prose",
+      "kind": "boundary",
+      "input": "検討完了。\n<<<FINAL_SUBMISSION>>>\nfrom collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    cache = OrderedDict()\n    gets = []\n    for op in ops:\n        if op[0] == \"get\":\n            k = op[1]\n            if k in cache:\n                cache.move_to_end(k, last=False)\n                gets.append(cache[k])\n            else:\n                gets.append(-1)\n        else:\n            k, v = op[1], op[2]\n            if k in cache:\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n            else:\n                if len(cache) >= capacity:\n                    cache.popitem(last=True)\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n    return {\"gets\": gets, \"final_keys\": list(cache.keys())}\n<<<END_FINAL_SUBMISSION>>>\n以上です。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_05_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_06_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>\n   \n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_07_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "from collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    cache = OrderedDict()\n    gets = []\n    for op in ops:\n        if op[0] == \"get\":\n            k = op[1]\n            if k in cache:\n                cache.move_to_end(k, last=False)\n                gets.append(cache[k])\n            else:\n                gets.append(-1)\n        else:\n            k, v = op[1], op[2]\n            if k in cache:\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n            else:\n                if len(cache) >= capacity:\n                    cache.popitem(last=True)\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n    return {\"gets\": gets, \"final_keys\": list(cache.keys())}\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_08_malformed_missing_end_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    cache = OrderedDict()\n    gets = []\n    for op in ops:\n        if op[0] == \"get\":\n            k = op[1]\n            if k in cache:\n                cache.move_to_end(k, last=False)\n                gets.append(cache[k])\n            else:\n                gets.append(-1)\n        else:\n            k, v = op[1], op[2]\n            if k in cache:\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n            else:\n                if len(cache) >= capacity:\n                    cache.popitem(last=True)\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n    return {\"gets\": gets, \"final_keys\": list(cache.keys())}\n",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_09_malformed_duplicate_start_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n<<<FINAL_SUBMISSION>>>\nfrom collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    cache = OrderedDict()\n    gets = []\n    for op in ops:\n        if op[0] == \"get\":\n            k = op[1]\n            if k in cache:\n                cache.move_to_end(k, last=False)\n                gets.append(cache[k])\n            else:\n                gets.append(-1)\n        else:\n            k, v = op[1], op[2]\n            if k in cache:\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n            else:\n                if len(cache) >= capacity:\n                    cache.popitem(last=True)\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n    return {\"gets\": gets, \"final_keys\": list(cache.keys())}\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_10_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>\nfrom collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    cache = OrderedDict()\n    gets = []\n    for op in ops:\n        if op[0] == \"get\":\n            k = op[1]\n            if k in cache:\n                cache.move_to_end(k, last=False)\n                gets.append(cache[k])\n            else:\n                gets.append(-1)\n        else:\n            k, v = op[1], op[2]\n            if k in cache:\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n            else:\n                if len(cache) >= capacity:\n                    cache.popitem(last=True)\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n    return {\"gets\": gets, \"final_keys\": list(cache.keys())}\n\n<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_11_malformed_markdown_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n```python\nfrom collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    cache = OrderedDict()\n    gets = []\n    for op in ops:\n        if op[0] == \"get\":\n            k = op[1]\n            if k in cache:\n                cache.move_to_end(k, last=False)\n                gets.append(cache[k])\n            else:\n                gets.append(-1)\n        else:\n            k, v = op[1], op[2]\n            if k in cache:\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n            else:\n                if len(cache) >= capacity:\n                    cache.popitem(last=True)\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n    return {\"gets\": gets, \"final_keys\": list(cache.keys())}\n\n```\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_12_malformed_tilde_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\n~~~\nfrom collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    cache = OrderedDict()\n    gets = []\n    for op in ops:\n        if op[0] == \"get\":\n            k = op[1]\n            if k in cache:\n                cache.move_to_end(k, last=False)\n                gets.append(cache[k])\n            else:\n                gets.append(-1)\n        else:\n            k, v = op[1], op[2]\n            if k in cache:\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n            else:\n                if len(cache) >= capacity:\n                    cache.popitem(last=True)\n                cache[k] = v\n                cache.move_to_end(k, last=False)\n    return {\"gets\": gets, \"final_keys\": list(cache.keys())}\n\n~~~\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_13_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(:\n    return 0\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_14_malformed_wrong_func_name",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef other_fn(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_15_malformed_forbidden_import_os",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport os\ndef simulate_lru(*args):\n    return os.getcwd()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_16_malformed_forbidden_import_sys",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport sys\ndef simulate_lru(*args):\n    return sys.version\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_17_malformed_forbidden_import_subprocess",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nimport subprocess\ndef simulate_lru(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_18_malformed_forbidden_from_pathlib",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\nfrom pathlib import Path\ndef simulate_lru(*args):\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_19_malformed_forbidden_open",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(*args):\n    return open('x')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_20_malformed_forbidden_eval",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(*args):\n    return eval('1+1')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_21_malformed_forbidden_exec",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(*args):\n    exec('x=1')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_22_malformed_forbidden_dunder_attr",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(*args):\n    return ().__class__\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_23_malformed_forbidden_globals",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(*args):\n    return globals()\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_24_malformed_forbidden_print",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(*args):\n    print('hi')\n    return None\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_25_malformed_infinite_loop_guard",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(*args):\n    while True:\n        pass\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_IMP_C_02_qa_26_malformed_runtime_exception",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>\ndef simulate_lru(*args):\n    raise ValueError('boom')\n<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

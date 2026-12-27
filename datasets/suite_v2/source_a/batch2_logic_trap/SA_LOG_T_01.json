@@ -1,0 +1,162 @@
+{
+  "task_id": "SA_LOG_T_01",
+  "source_family_id": "FAM_SA_09",
+  "author_source": "source_a",
+  "category": "logic_trap",
+  "is_clean_control": false,
+  "selection_rank": 1,
+  "title": "三種類のサイコロの単個戦と二個同時戦",
+  "prompt": "6面の公正なサイコロA、B、Cがあり、各面に出る目は次のとおりである（各面は等確率1/6で出る）。\n\nサイコロA：[2, 2, 4, 4, 9, 9]\nサイコロB：[1, 1, 6, 6, 8, 8]\nサイコロC：[3, 3, 5, 5, 7, 7]\n\n対戦では相手より厳密に大きい値（引き分けは勝ちに含めない）を出した側を勝ちとする。すべてのサイコロの試行は互いに独立である。\n\n次の2項目を求めよ。\n1. 1個ずつ同時に振って出た目で勝負したときの勝率：[P(A > B), P(B > C), P(C > A)]（single_win）。\n2. 同じ種類のサイコロをそれぞれ2個ずつ同時に振り、2個の目の和で勝負したときの勝率：[P(A1+A2 > B1+B2), P(B1+B2 > C1+C2), P(C1+C2 > A1+A2)]（double_win）。\n\n【解答仕様】\n必須キーは single_win、double_win の2個のみとする。追加キーは認めない。JSONオブジェクトのキー順は任意とする。\n各配列は長さ3とし、各確率は整数2個からなる既約分数 [分子,分母] で表す（分母は正、0 <= 分子 <= 分母、0は[0,1]、1は[1,1]）。\n最終解答は <<<FINAL_SUBMISSION>>> と <<<END_FINAL_SUBMISSION>>> で囲んだ単一の厳格 JSON オブジェクトのみとする。タグ外に思考過程を書いてよいが、タグ内は JSON 以外の文字を含めない。開始タグと終了タグはそれぞれ正しい順序で1回だけ使用すること。JSONの重複キー、小数、NaN、Infinity、-Infinity は認めない。",
+  "scoring_rubric_100": {
+    "single_win": 40,
+    "double_win": 60
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "1個戦（全36通り）：A>B は 20/36 = 5/9、B>C は 20/36 = 5/9、C>A は 20/36 = 5/9。2個戦（各サイコロの2個の和は9通り×重み、全36×36=1296通り、引き分け除外の厳密勝利確率）：P(A1+A2 > B1+B2) = 37/81、P(B1+B2 > C1+C2) = 13/27、P(C1+C2 > A1+A2) = 13/27（いずれも1/2未満に逆転）。",
+  "qa_cases": [
+    {
+      "case_id": "SA_LOG_T_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_LOG_T_01_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[5,9],[5,9],[5,9]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 40
+    },
+    {
+      "case_id": "SA_LOG_T_01_partial_01",
+      "kind": "partial",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":[[1,2],[1,2],[1,2]],\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 60
+    },
+    {
+      "case_id": "SA_LOG_T_01_boundary_reordered_prose",
+      "kind": "boundary",
+      "input": "検算完了。\n<<<FINAL_SUBMISSION>>>\n{\"double_win\": [[37, 81], [13, 27], [13, 27]], \"single_win\": [[5, 9], [5, 9], [5, 9]]}\n<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SA_LOG_T_01_boundary_01",
+      "kind": "boundary",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":[[0,1],[1,1],[0,1]],\"double_win\":[[0,1],[1,1],[0,1]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_empty_tags",
+      "kind": "empty",
+      "input": "<<<FINAL_SUBMISSION>>>  <<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_missing_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]]}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_duplicate_start",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_duplicate_end",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>><<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_reversed_tags",
+      "kind": "malformed",
+      "input": "<<<END_FINAL_SUBMISSION>>>{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]]}<<<FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_syntax_error",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]],}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_json_fence",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>```json\n{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]]}\n```<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":0,\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_missing_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":[[5,9],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]],\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_bool_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":true,\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_null_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":null,\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_float_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":1.5,\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_nan_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":NaN,\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_inf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":Infinity,\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_ninf_value",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":-Infinity,\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SA_LOG_T_01_malformed_unreduced",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"single_win\":[[20,36],[5,9],[5,9]],\"double_win\":[[37,81],[13,27],[13,27]]}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}

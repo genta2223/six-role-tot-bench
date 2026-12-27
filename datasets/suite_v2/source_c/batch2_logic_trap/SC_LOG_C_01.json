@@ -1,0 +1,101 @@
+{
+  "task_id": "SC_LOG_C_01",
+  "source_family_id": "FAM_SC_13",
+  "author_source": "source_c",
+  "category": "logic_trap",
+  "is_clean_control": true,
+  "selection_rank": 1,
+  "title": "ボールの選択方法の総組み合わせ数",
+  "prompt": "赤5個、青4個、緑3個のボールがある。同じ色のボールもすべて個別に区別する。赤は2個以上、青は1個以下、緑は0個以上選ぶ場合、総組み合わせ数を求めよ。提出は JSON 整数のみ（小数・指数表記不可）とし、以下の形式で提出せよ。\n\n<<<FINAL_SUBMISSION>>>{\"total\": 整数}<<<END_FINAL_SUBMISSION>>>",
+  "scoring_rubric_100": {
+    "total": 100
+  },
+  "reference_answer_submission": "<<<FINAL_SUBMISSION>>>{\"total\":1040}<<<END_FINAL_SUBMISSION>>>",
+  "reference_derivation": "同色のボールも個別に区別するため、赤は Σ_{k=2}^5 C(5,k) = 10+10+5+1 = 26通り、青は C(4,0)+C(4,1) = 5通り、緑は 2^3 = 8通り。独立な積より 26 * 5 * 8 = 1040。",
+  "qa_cases": [
+    {
+      "case_id": "SC_LOG_C_01_qa_01_ref",
+      "kind": "reference",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":1040}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_02_wrong_indistinguishable_wrong",
+      "kind": "typical_trap_or_wrong",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":32}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_03_boundary_prose",
+      "kind": "boundary",
+      "input": "計算結果:\n<<<FINAL_SUBMISSION>>>{\"total\":1040}<<<END_FINAL_SUBMISSION>>>\n以上。",
+      "expected_score": 100
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_04_empty",
+      "kind": "empty",
+      "input": "",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_05_malformed_one_field_null",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":null}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_06_malformed_one_field_bool",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":true}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_07_malformed_one_field_str",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":\"123\"}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_08_malformed_missing_tags",
+      "kind": "malformed",
+      "input": "{\"total\":1040}",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_09_malformed_duplicate_tag",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>><<<FINAL_SUBMISSION>>>{\"total\":1040}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_10_malformed_duplicate_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":1040,\"total\":1040}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_11_malformed_nan",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":NaN}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_12_malformed_extra_key",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":1040,\"extra\":1}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_13_malformed_float_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":1040.0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    },
+    {
+      "case_id": "SC_LOG_C_01_qa_14_malformed_sci_notation",
+      "kind": "malformed",
+      "input": "<<<FINAL_SUBMISSION>>>{\"total\":1040e0}<<<END_FINAL_SUBMISSION>>>",
+      "expected_score": 0
+    }
+  ]
+}
