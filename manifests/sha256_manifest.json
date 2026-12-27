@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 197,
+  "file_count": 220,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -634,6 +634,98 @@
     "docs/WORKFLOW_PROTOCOL.md": {
       "sha256": "53bf975bda4f713503ce49cbb2f0dc2311965eef7d4bd9e86b4fb529dfbb0e6b",
       "bytes": 11137
+    },
+    "experiments/cycle3a_structure_vs_sampling/configs/cycle3b_selected_24_tasks.json": {
+      "sha256": "06eb9b1f24fc8c89deeb17007fc1ef23629d6199e152528c711e3d0022b20b60",
+      "bytes": 6652
+    },
+    "experiments/cycle3a_structure_vs_sampling/results/data_audit.json": {
+      "sha256": "5388ab6f38ca5f8526f90a5ca55b08a1e1c44cf4219495ea6d6874c4caac0a5c",
+      "bytes": 2553
+    },
+    "experiments/cycle3a_structure_vs_sampling/results/phase1_extended_audit.json": {
+      "sha256": "9ea3a6845e33d5bd1f16bf7af717a7c37676bdbc5233143d3eb0ad911641adaa",
+      "bytes": 17805
+    },
+    "experiments/cycle3a_structure_vs_sampling/results/phase1_extended_audit.md": {
+      "sha256": "b1b7e825e20846272bf7c95f42065ebe51eb962fa5376d120c605df0a741a417",
+      "bytes": 6028
+    },
+    "experiments/cycle3a_structure_vs_sampling/results/phase1_report.json": {
+      "sha256": "534b74eceea29d1ea55de59f10c42e8d7692a36b9cf56a039dfc13ed65fedf21",
+      "bytes": 199962
+    },
+    "experiments/cycle3a_structure_vs_sampling/results/phase1_summary.md": {
+      "sha256": "d0f2fb6cfc9c55fd4cce8593c34fcf5f228687976330ee1d32aff95551b7ac75",
+      "bytes": 6306
+    },
+    "experiments/cycle3a_structure_vs_sampling/results/stage_a_selections.json": {
+      "sha256": "d1c7f1a7a103f9d7b448a405ec63c657e45b42dfcce169756dd350e7a6920d75",
+      "bytes": 274788
+    },
+    "experiments/cycle3a_structure_vs_sampling/scripts/audit_phase1_extended.py": {
+      "sha256": "3548bb0f1fe4b026ffc955ade88e9104d7e08bc70176294e2ba751f1ce2f2e1f",
+      "bytes": 23541
+    },
+    "experiments/cycle3a_structure_vs_sampling/scripts/select_cycle3b_tasks.py": {
+      "sha256": "fe5f57b1105373506f112a9749097eedfa7dcf964ff448673b4437847fe36e36",
+      "bytes": 4307
+    },
+    "experiments/cycle3a_structure_vs_sampling/scripts/stage_a_select.py": {
+      "sha256": "27b95d8a2d311663f76b24439cef8d4f6f1db9afef0620a5b1ff6f3909c56139",
+      "bytes": 10569
+    },
+    "experiments/cycle3a_structure_vs_sampling/scripts/stage_b_analyze.py": {
+      "sha256": "7382eb126e30156f46b08b557a67705aea15a25c34e27867164be03e87ad4f21",
+      "bytes": 33698
+    },
+    "experiments/cycle3a_structure_vs_sampling/scripts/verify_existing_data.py": {
+      "sha256": "38b4c683f98da50f45de40cfa28d0ff8417aed8718cc32f20deda45b8a2a61f9",
+      "bytes": 8643
+    },
+    "experiments/cycle3a_structure_vs_sampling/tests/test_cycle3a.py": {
+      "sha256": "2c6bf9e07b1a12aff20a9817a04cecfafc80d24688fd67a557705ab8f2074451",
+      "bytes": 5366
+    },
+    "experiments/cycle3b_budget_matched_sampling/manifests/cycle3b_design_lock.json": {
+      "sha256": "7fd6953ea484e9b437057a45ecb91a3a13eeba569e7626806eebf68d2a791350",
+      "bytes": 2226
+    },
+    "experiments/cycle3b_budget_matched_sampling/manifests/cycle3b_execution_lock.json": {
+      "sha256": "82b550b52b4e8b6b6e223fb6a89de5c07e864be290c70e25118de44ca710b310",
+      "bytes": 8484
+    },
+    "experiments/cycle3b_budget_matched_sampling/manifests/cycle3b_predictions.json": {
+      "sha256": "3a621a5f9cc933cca4abdf68fc8cfd33f7922926bff42c3fc0b75ca62d77d10d",
+      "bytes": 2918
+    },
+    "experiments/cycle3b_budget_matched_sampling/manifests/cycle3b_request_schedule.json": {
+      "sha256": "e5e4831be6f10a2eda6fd2bbd30b1681638eba7493733e9f26c3a8929ebe48d8",
+      "bytes": 52546
+    },
+    "experiments/cycle3b_budget_matched_sampling/prompts/cot_common.md": {
+      "sha256": "bf3ad6c15713425ba0f513dad220e00e3584902220c9798397d9539110c7073d",
+      "bytes": 1591
+    },
+    "experiments/cycle3b_budget_matched_sampling/prompts/g3_structured.md": {
+      "sha256": "fd60665bd5732dbcab94c4b82fdfa7fb298fbc577a19673caa1ed0f6335e454e",
+      "bytes": 4060
+    },
+    "experiments/cycle3b_budget_matched_sampling/scripts/build_cycle3b_locks.py": {
+      "sha256": "abc37b1f7bc77e003a730a1897169d5a0cc113faa7c968d4a2e3bc8255c31c57",
+      "bytes": 15006
+    },
+    "experiments/cycle3b_budget_matched_sampling/scripts/run_cycle3b_120.py": {
+      "sha256": "8f4cb4980636ec70989c3c6ba3d52da45e3ffb38c1f7d9dc1b17e4b6850414b7",
+      "bytes": 33946
+    },
+    "experiments/cycle3b_budget_matched_sampling/scripts/stage_a_cycle3b.py": {
+      "sha256": "6d6d294efa921ce37366c5dade60ea781bbb4f5b4df15a5e5b3799092a9b9337",
+      "bytes": 7275
+    },
+    "experiments/cycle3b_budget_matched_sampling/tests/test_cycle3b.py": {
+      "sha256": "5dc40987185e0b6ff6a52dae8fb1828c503c82a15e94958d15498cc00bad86fe",
+      "bytes": 4459
     },
     "manifests/cycle2b_preregistration_lock.json": {
       "sha256": "3440cab32a17d0eb7be39ca9ad7bdc25d33b1c16f2c218aca58e72f9c5019cd4",

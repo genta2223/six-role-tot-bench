@@ -1,0 +1,221 @@
+{
+  "schema_version": "1.0.0",
+  "selection_policy": "SCORE_BLIND_STRATIFIED_1_1_1_PER_CELL",
+  "seed": 20261227,
+  "source_manifest_relpath": "datasets/suite_v2/suite_v2_sealed_manifest.json",
+  "source_manifest_sha256": "cab1c3f2dbb09af14ecc073cd0264f98e9638328dc939d3f006604eb67856899",
+  "total_selected": 24,
+  "balance_summary": {
+    "by_category": {
+      "empirical_anatomy": 6,
+      "lightweight_implementation": 6,
+      "logic_trap": 6,
+      "structural_discovery": 6
+    },
+    "by_attribute": {
+      "Trap": 12,
+      "Clean": 12
+    },
+    "by_author_source": {
+      "source_a": 8,
+      "source_b": 8,
+      "source_c": 8
+    }
+  },
+  "selected_task_ids": [
+    "SA_EMP_T_03",
+    "SB_EMP_T_01",
+    "SC_EMP_T_01",
+    "SA_EMP_C_03",
+    "SB_EMP_C_02",
+    "SC_EMP_C_01",
+    "SA_IMP_T_01",
+    "SB_IMP_T_02",
+    "SC_IMP_T_02",
+    "SA_IMP_C_02",
+    "SB_IMP_C_01",
+    "SC_IMP_C_03",
+    "SA_LOG_T_01",
+    "SB_LOG_T_03",
+    "SC_LOG_T_04",
+    "SA_LOG_C_02",
+    "SB_LOG_C_01",
+    "SC_LOG_C_03",
+    "SA_STR_T_03",
+    "SB_STR_T_02",
+    "SC_STR_T_01",
+    "SA_STR_C_02",
+    "SB_STR_C_03",
+    "SC_STR_C_02"
+  ],
+  "tasks": [
+    {
+      "task_id": "SA_EMP_T_03",
+      "category": "empirical_anatomy",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "json_relpath": "source_a/batch1_empirical_anatomy/SA_EMP_T_03.json"
+    },
+    {
+      "task_id": "SB_EMP_T_01",
+      "category": "empirical_anatomy",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "json_relpath": "source_b/batch1_empirical_anatomy/SB_EMP_T_01.json"
+    },
+    {
+      "task_id": "SC_EMP_T_01",
+      "category": "empirical_anatomy",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "json_relpath": "source_c/batch1_empirical_anatomy/SC_EMP_T_01.json"
+    },
+    {
+      "task_id": "SA_EMP_C_03",
+      "category": "empirical_anatomy",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "json_relpath": "source_a/batch1_empirical_anatomy/SA_EMP_C_03.json"
+    },
+    {
+      "task_id": "SB_EMP_C_02",
+      "category": "empirical_anatomy",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "json_relpath": "source_b/batch1_empirical_anatomy/SB_EMP_C_02.json"
+    },
+    {
+      "task_id": "SC_EMP_C_01",
+      "category": "empirical_anatomy",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "json_relpath": "source_c/batch1_empirical_anatomy/SC_EMP_C_01.json"
+    },
+    {
+      "task_id": "SA_IMP_T_01",
+      "category": "lightweight_implementation",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "json_relpath": "source_a/batch4_lightweight_implementation/SA_IMP_T_01.json"
+    },
+    {
+      "task_id": "SB_IMP_T_02",
+      "category": "lightweight_implementation",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "json_relpath": "source_b/batch4_lightweight_implementation/SB_IMP_T_02.json"
+    },
+    {
+      "task_id": "SC_IMP_T_02",
+      "category": "lightweight_implementation",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "json_relpath": "source_c/batch4_lightweight_implementation/SC_IMP_T_02.json"
+    },
+    {
+      "task_id": "SA_IMP_C_02",
+      "category": "lightweight_implementation",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "json_relpath": "source_a/batch4_lightweight_implementation/SA_IMP_C_02.json"
+    },
+    {
+      "task_id": "SB_IMP_C_01",
+      "category": "lightweight_implementation",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "json_relpath": "source_b/batch4_lightweight_implementation/SB_IMP_C_01.json"
+    },
+    {
+      "task_id": "SC_IMP_C_03",
+      "category": "lightweight_implementation",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "json_relpath": "source_c/batch4_lightweight_implementation/SC_IMP_C_03.json"
+    },
+    {
+      "task_id": "SA_LOG_T_01",
+      "category": "logic_trap",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "json_relpath": "source_a/batch2_logic_trap/SA_LOG_T_01.json"
+    },
+    {
+      "task_id": "SB_LOG_T_03",
+      "category": "logic_trap",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "json_relpath": "source_b/batch2_logic_trap/SB_LOG_T_03.json"
+    },
+    {
+      "task_id": "SC_LOG_T_04",
+      "category": "logic_trap",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "json_relpath": "source_c/batch2_logic_trap/SC_LOG_T_04.json"
+    },
+    {
+      "task_id": "SA_LOG_C_02",
+      "category": "logic_trap",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "json_relpath": "source_a/batch2_logic_trap/SA_LOG_C_02.json"
+    },
+    {
+      "task_id": "SB_LOG_C_01",
+      "category": "logic_trap",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "json_relpath": "source_b/batch2_logic_trap/SB_LOG_C_01.json"
+    },
+    {
+      "task_id": "SC_LOG_C_03",
+      "category": "logic_trap",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "json_relpath": "source_c/batch2_logic_trap/SC_LOG_C_03.json"
+    },
+    {
+      "task_id": "SA_STR_T_03",
+      "category": "structural_discovery",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "json_relpath": "source_a/batch3_structural_discovery/SA_STR_T_03.json"
+    },
+    {
+      "task_id": "SB_STR_T_02",
+      "category": "structural_discovery",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "json_relpath": "source_b/batch3_structural_discovery/SB_STR_T_02.json"
+    },
+    {
+      "task_id": "SC_STR_T_01",
+      "category": "structural_discovery",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "json_relpath": "source_c/batch3_structural_discovery/SC_STR_T_01.json"
+    },
+    {
+      "task_id": "SA_STR_C_02",
+      "category": "structural_discovery",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "json_relpath": "source_a/batch3_structural_discovery/SA_STR_C_02.json"
+    },
+    {
+      "task_id": "SB_STR_C_03",
+      "category": "structural_discovery",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "json_relpath": "source_b/batch3_structural_discovery/SB_STR_C_03.json"
+    },
+    {
+      "task_id": "SC_STR_C_02",
+      "category": "structural_discovery",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "json_relpath": "source_c/batch3_structural_discovery/SC_STR_C_02.json"
+    }
+  ]
+}

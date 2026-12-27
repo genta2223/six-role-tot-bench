@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0.0",
+  "experiment_id": "CYCLE_3B_BUDGET_MATCHED_SAMPLING",
+  "hypotheses": [
+    {
+      "id": "H1",
+      "target": "Primary: G3_STRUCTURED_1 - COT_LOW_CAP_3 (Vote@3) on non-impl 18 tasks",
+      "predicted_direction": "positive",
+      "predicted_range_pts": [
+        5.0,
+        25.0
+      ],
+      "rationale": "Single structured 6-role ToT outperforms 3x short-cap CoT majority voting under matched nominal token cap."
+    },
+    {
+      "id": "H2",
+      "target": "Key Secondary: G3_STRUCTURED_1 - COT_HIGH_CAP_1 on all 24 tasks",
+      "predicted_direction": "positive",
+      "predicted_range_pts": [
+        3.0,
+        20.0
+      ],
+      "rationale": "Explicit functional role structure outperforms unguided long-budget CoT on open-ended reasoning tasks."
+    },
+    {
+      "id": "H3",
+      "target": "structural_discovery (6 tasks): G3_STRUCTURED_1 - COT_LOW_CAP_3 (Vote@3)",
+      "predicted_direction": "strongly_positive",
+      "predicted_range_pts": [
+        10.0,
+        45.0
+      ],
+      "rationale": "Largest structure advantage expected in structural discovery where unguided sampling fails to converge."
+    },
+    {
+      "id": "H4",
+      "target": "lightweight_implementation::Clean (3 tasks): G3_STRUCTURED_1 vs COT_HIGH_CAP_1 / COT_LOW_CAP_3 Oracle@3",
+      "predicted_direction": "zero_or_negative",
+      "predicted_range_pts": [
+        -30.0,
+        5.0
+      ],
+      "rationale": "Exploratory negative/null boundary on clear-spec clean implementation tasks."
+    },
+    {
+      "id": "H5",
+      "target": "COT_LOW_CAP_3 recovery rate eta on non-impl 18 tasks",
+      "predicted_direction": "low_to_moderate",
+      "predicted_range_ratio": [
+        0.0,
+        0.35
+      ],
+      "rationale": "Majority voting recovers only a minority of Oracle@3 search gain due to ABC dispersion and wrong consensus."
+    },
+    {
+      "id": "H6",
+      "target": "COT_LOW_CAP_3 truncation rate vs COT_HIGH_CAP_1",
+      "predicted_direction": "higher_or_equal",
+      "predicted_range_pts": [
+        0.0,
+        25.0
+      ],
+      "rationale": "Tighter per-call cap (4096 vs 12288) may increase MAX_TOKENS truncations on complex tasks."
+    },
+    {
+      "id": "H7",
+      "target": "G3_STRUCTURED_1 vs COT_LOW_CAP_3 Oracle@3 on structural_discovery (6 tasks)",
+      "predicted_direction": "positive_or_parity",
+      "predicted_range_pts": [
+        -5.0,
+        30.0
+      ],
+      "rationale": "Tests whether structure exceeds even 3-sample oracle search on structural discovery."
+    },
+    {
+      "id": "H8",
+      "target": "Measured total output tokens: G3_STRUCTURED_1 vs COT_LOW_CAP_3 (sum of 3 calls)",
+      "predicted_direction": "lower_for_G3",
+      "predicted_range_ratio": [
+        0.3,
+        0.85
+      ],
+      "rationale": "Single G3 call uses substantially fewer realized total tokens than 3 parallel CoT calls."
+    }
+  ]
+}

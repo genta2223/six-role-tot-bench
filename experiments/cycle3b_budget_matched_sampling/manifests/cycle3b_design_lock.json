@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "experiment_id": "CYCLE_3B_BUDGET_MATCHED_SAMPLING",
+  "design_profile": "STRUCTURE_VS_SAMPLING_V1",
+  "target_model": "gemini-3.5-flash-lite",
+  "temperature": 0.3,
+  "independent_context": true,
+  "tools_enabled": false,
+  "sdk_auto_retry_disabled": true,
+  "max_total_api_calls": 120,
+  "api_failure_policy": "RECORD_SEPARATELY_NO_ZERO_SCORE_CONFLATION",
+  "active_budget_profile": "12288",
+  "fallback_budget_profile_if_8192_hard_cap": "8190",
+  "budget_profiles": {
+    "12288": {
+      "G3_STRUCTURED_1": 12288,
+      "COT_HIGH_CAP_1": 12288,
+      "COT_LOW_CAP_3": 4096
+    },
+    "8190": {
+      "G3_STRUCTURED_1": 8190,
+      "COT_HIGH_CAP_1": 8190,
+      "COT_LOW_CAP_3": 2730
+    }
+  },
+  "arms": {
+    "G3_STRUCTURED_1": {
+      "calls_per_task": 1,
+      "total_calls": 24,
+      "max_output_tokens": 12288,
+      "prompt_relpath": "experiments/cycle3b_budget_matched_sampling/prompts/g3_structured.md",
+      "prompt_sha256": "fd60665bd5732dbcab94c4b82fdfa7fb298fbc577a19673caa1ed0f6335e454e"
+    },
+    "COT_HIGH_CAP_1": {
+      "calls_per_task": 1,
+      "total_calls": 24,
+      "max_output_tokens": 12288,
+      "prompt_relpath": "experiments/cycle3b_budget_matched_sampling/prompts/cot_common.md",
+      "prompt_sha256": "bf3ad6c15713425ba0f513dad220e00e3584902220c9798397d9539110c7073d"
+    },
+    "COT_LOW_CAP_3": {
+      "calls_per_task": 3,
+      "total_calls": 72,
+      "max_output_tokens": 4096,
+      "prompt_relpath": "experiments/cycle3b_budget_matched_sampling/prompts/cot_common.md",
+      "prompt_sha256": "bf3ad6c15713425ba0f513dad220e00e3584902220c9798397d9539110c7073d"
+    }
+  },
+  "cot_high_low_prompt_byte_identical": true,
+  "task_selection_seed": 20261227,
+  "execution_seed": 20261229,
+  "total_tasks": 24,
+  "non_impl_tasks": 18,
+  "impl_tasks": 6,
+  "primary_comparison": {
+    "id": "G3_MINUS_COT_LOW_CAP_VOTE3",
+    "subset": "non_implementation_18_tasks",
+    "estimand": "Mean(G3_STRUCTURED_1 - COT_LOW_CAP_3_Vote3)"
+  },
+  "key_secondary_comparison": {
+    "id": "G3_MINUS_COT_HIGH_CAP",
+    "subset": "all_24_tasks",
+    "estimand": "Mean(G3_STRUCTURED_1 - COT_HIGH_CAP_1)"
+  },
+  "bootstrap_iterations": 100000,
+  "bootstrap_seed": 20261228
+}

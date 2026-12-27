@@ -1,0 +1,113 @@
+{
+  "schema_version": "1.0.0",
+  "experiment_phase": "CYCLE_3A_REPLAY_AND_SELECTION",
+  "completeness": {
+    "expected_tasks": 72,
+    "expected_groups": [
+      "G3_six_role_tot",
+      "G5_role_free_tot"
+    ],
+    "expected_reps": [
+      1,
+      2,
+      3
+    ],
+    "expected_total_records": 432,
+    "generations_count": 432,
+    "scores_count": 432,
+    "missing_generation_keys": 0,
+    "missing_score_keys": 0,
+    "extra_generation_keys": 0,
+    "extra_score_keys": 0,
+    "slot_or_hash_mismatches": 0,
+    "complete_1_to_1": true
+  },
+  "usage_fields": {
+    "usage_metadata_raw_present_count": 432,
+    "in_tokens": {
+      "total": 432,
+      "present_count": 432,
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "min": 1070,
+      "mean": 1395.25,
+      "max": 1866
+    },
+    "out_tokens": {
+      "total": 432,
+      "present_count": 432,
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "min": 32,
+      "mean": 2353.6550925925926,
+      "max": 8288
+    },
+    "thinking_tokens": {
+      "total": 432,
+      "present_count": 0,
+      "missing_count": 432,
+      "missing_rate": 1.0,
+      "min": null,
+      "mean": null,
+      "max": null
+    },
+    "raw_prompt_token_count": {
+      "total": 432,
+      "present_count": 432,
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "min": 1070,
+      "mean": 1395.25,
+      "max": 1866
+    },
+    "raw_candidates_token_count": {
+      "total": 432,
+      "present_count": 432,
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "min": 32,
+      "mean": 2353.6550925925926,
+      "max": 8288
+    },
+    "raw_thoughts_token_count": {
+      "total": 432,
+      "present_count": 0,
+      "missing_count": 432,
+      "missing_rate": 1.0,
+      "min": null,
+      "mean": null,
+      "max": null
+    },
+    "raw_total_token_count": {
+      "total": 432,
+      "present_count": 432,
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "min": 1415,
+      "mean": 3748.9050925925926,
+      "max": 9761
+    }
+  },
+  "finish_reason": {
+    "overall": {
+      "FinishReason.MAX_TOKENS": 11,
+      "FinishReason.STOP": 421
+    },
+    "by_group": {
+      "G3_six_role_tot": {
+        "FinishReason.MAX_TOKENS": 5,
+        "FinishReason.STOP": 211
+      },
+      "G5_role_free_tot": {
+        "FinishReason.MAX_TOKENS": 6,
+        "FinishReason.STOP": 210
+      }
+    }
+  },
+  "submission_extraction": {
+    "tag_ok_stored_count": 347,
+    "tag_ok_reextracted_count": 347,
+    "tag_ok_mismatch_count": 0,
+    "extracted_submission_non_null_count": 347
+  }
+}
