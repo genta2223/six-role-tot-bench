@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 251,
+  "file_count": 261,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -790,6 +790,46 @@
     "experiments/cycle3c_zero_api_closure/tests/test_cycle3c.py": {
       "sha256": "864d9c8ad8bc12e672663ff3fe0fc48cffc1623f224f6e7b9140d133b42f5880",
       "bytes": 6768
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.1-flash-lite/grade_prompt_FM5_P1.md": {
+      "sha256": "0503a8c2bd8ecf3a390063b4b52e48203512798b09f36236ccc11cc236937092",
+      "bytes": 9638
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.1-flash-lite/grade_prompt_FM5_P2.md": {
+      "sha256": "3a5e08262c2663595f9981f4d1a8a49b7b02f86e0dbc90feaeced84c4e26c843",
+      "bytes": 6654
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.1-flash-lite/grade_prompt_FM5_P3.md": {
+      "sha256": "3dfccc235298f8f4186a398ee2f64211875695ebcd84be12ccf233af79af3f1a",
+      "bytes": 9255
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.1-flash-lite/grade_prompt_FM5_P4.md": {
+      "sha256": "2b5ffdaf19e1e4880b1fd60ae55f30266116de7148e493fd0718c4062fa49299",
+      "bytes": 9172
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.1-flash-lite/grade_prompt_FM5_P5.md": {
+      "sha256": "6bb7b1f87d52b5ba54fc631d9f7a89386c61d4615925e089c018fd5fe0734664",
+      "bytes": 9709
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.5-flash-lite/grade_prompt_FM5_P1.md": {
+      "sha256": "7fd97c8684d53b9eae58c85d326d0f221571b91a05779135d6719173f2fed1e3",
+      "bytes": 20496
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.5-flash-lite/grade_prompt_FM5_P2.md": {
+      "sha256": "7671d31083d3cb450853ddb55951a19ca8d1cda1fe5e1acef9a24414ba20ce64",
+      "bytes": 26046
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.5-flash-lite/grade_prompt_FM5_P3.md": {
+      "sha256": "52682e8a54a1c300041c52ea063a89177da4e7880e309762b83cae491ad35ca1",
+      "bytes": 17516
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.5-flash-lite/grade_prompt_FM5_P4.md": {
+      "sha256": "447432250a3a6ef5da4aa1a9833f7625a972eaba8a2cfa3ed73f4ba6aabb6fa5",
+      "bytes": 25624
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.5-flash-lite/grade_prompt_FM5_P5.md": {
+      "sha256": "68385c84b4c5a85e24cc1b3b050bdc1be05c21455e670005ca7be388d981181a",
+      "bytes": 20565
     },
     "experiments/frontier_math_5/blind_packs/gemini-3.5-flash/grade_prompt_FM5_P1.md": {
       "sha256": "248173d371b659f2227bfddb152e6827b8cea741b0f05f24eb5b76f858c9a8a2",
