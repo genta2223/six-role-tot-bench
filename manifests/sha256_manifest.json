@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 196,
+  "file_count": 197,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -12,8 +12,8 @@
       "bytes": 215
     },
     "README.md": {
-      "sha256": "3a279319c4f18e1478044eaf5333fa5ccc94132081064939a13b97488a93a52f",
-      "bytes": 12449
+      "sha256": "0085e7441fa6e97f17a22cb156d3a81ea4c1928d711fb26d6b8b1ea480389fc1",
+      "bytes": 12739
     },
     "benchmarks/tasks_schema.json": {
       "sha256": "e766f6ae95b563fe6fd3c5a5a07da4ac8bbd07842f8ea11c3b9308e24c614b32",
@@ -618,6 +618,10 @@
     "docs/MASTER_SPECIFICATION.md": {
       "sha256": "ce35c84f68b40a39c806f96202cd66fa76c60166d71a92ead6a117f56fedbbef",
       "bytes": 15214
+    },
+    "docs/PAPER_SIX_ROLE_TOT_V1.md": {
+      "sha256": "c6727d7c546e6d0407608150013ea42b42a2ab65c44fc7ac0461dee4b718a07f",
+      "bytes": 17488
     },
     "docs/PREREGISTRATION_CYCLE2B.md": {
       "sha256": "4175145dbff00339c8eb636e3c1d5204e17d66c86c533a7e1720943609a53577",

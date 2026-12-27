@@ -6,6 +6,7 @@
 - **対象リポジトリ**: `genta2223/six-role-tot-bench`
 - **公開状態**: **Cycle 2B 事前登録独立ホールドアウト（72 課題・432 スロット）完走・全公開パッケージ化済み**（非公開隔離を解除し、72 課題 JSON・72 採点器・432 生回答・二段階ロック・統計レポートをすべて収録）
 - **単一正本（SSOT）**: [docs/MASTER_SPECIFICATION.md](docs/MASTER_SPECIFICATION.md) / Cycle 2B 事前登録正本: [docs/PREREGISTRATION_CYCLE2B.md](docs/PREREGISTRATION_CYCLE2B.md)
+- **統合技術レポート／論文ドラフト（V1・計 1,572 回答）**: [docs/PAPER_SIX_ROLE_TOT_V1.md](docs/PAPER_SIX_ROLE_TOT_V1.md)
 
 ---
 
@@ -129,6 +130,7 @@ six-role-tot-bench/
 │   ├── cycle2b_preregistration_lock.json            # Cycle 2B 事前登録ロック（DESIGN_V1）
 │   └── sha256_manifest.json                         # リポジトリ全体 SHA-256 マニフェスト
 ├── docs/
+│   ├── PAPER_SIX_ROLE_TOT_V1.md                     # Cycle 1/2A/2B（計 1,572 回答）統合技術レポート／論文ドラフト V1
 │   ├── MASTER_SPECIFICATION.md                      # 共通マスター仕様書（SSOT）
 │   ├── PREREGISTRATION_CYCLE2B.md                   # Cycle 2B 事前登録正本（DESIGN_V1）
 │   ├── WORKFLOW_PROTOCOL.md
