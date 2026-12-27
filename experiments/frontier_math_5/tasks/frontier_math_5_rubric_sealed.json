@@ -32,7 +32,7 @@
         "Indicator decomposition: U_n = sum I_i (E[I_i]=1/4), P_n = sum J_i (E[J_i]=1/4).",
         "Exact phase transition at n=3 vs n>=4: for n=3, U_3 = P_3 identically (both 0 on 2 monochromatic states, both 1 on 6 remaining states), so Corr(U_3, P_3) = 1.",
         "For all n >= 4, Cov(U_n, P_n) = 0 (exact cancellation of -1/16, -1/16, +1/16, +1/16 across overlapping pairs; verify n=4 wrap-around explicitly) and Var(U_n) > 0, Var(P_n) > 0, hence Corr(U_n, P_n) = 0.",
-        "For n=4, U_4 and P_4 are NOT independent despite Corr(U_4, P_4) = 0: e.g., P(P_4 = 2) = 2/16 > 0 and P(U_4 = 2) = 2/16 > 0 (or P(U_4 >= 1) > 0), yet P_4 = 2 forces alternating (R,L,R,L) or (L,R,L,R) where U_4 = 0, so P(U_4 > 0, P_4 = 2) = 0 != P(U_4 > 0)P(P_4 = 2)."
+        "For n=4, U_4 and P_4 are NOT independent despite Corr(U_4, P_4) = 0: e.g., P(P_4 = 2) = 2/16 > 0 and P(U_4 = 2) = 4/16 = 1/4 > 0 (or P(U_4 >= 1) > 0), yet P_4 = 2 forces alternating (R,L,R,L) or (L,R,L,R) where U_4 = 0, so P(U_4 > 0, P_4 = 2) = 0 != P(U_4 > 0)P(P_4 = 2)."
       ],
       "rubric_100": {
         "n_equals_3_exact_correlation_plus_1": 25,
@@ -85,10 +85,10 @@
       "field": "Topology / Functional Equations",
       "classification": "Trap",
       "key_solution_points": [
-        "From f(f(x)) = -x, f is a bijection and f^{-1}(x) = -f(-x) is continuous, so f is a homeomorphism of D of order 4.",
+        "From f(f(x)) = -x, applying f gives f(-x) = f(f(f(x))) = -f(x) (oddness) and f(-f(x)) = -f(f(x)) = x, so f is a bijection with continuous inverse f^{-1}(x) = f(-x) = -f(x), hence a homeomorphism of D of order 4.",
         "Connected components of D are open intervals; f permutes components and f^2 maps each component I to -I.",
-        "Proof that 0 must lie in F: if 0 not in F, the central component I_0 = (-a, a) satisfies -I_0 = I_0. If f(I_0) = I_0, then f|_{I_0} is strictly monotone so f^2 is strictly increasing, contradicting f^2(x) = -x. If f(I_0) = I_1 != I_0, then f(I_1) = f^2(I_0) = I_0, hence f^2(I_1) = I_1, forcing -I_1 = I_1, impossible since I_0 is the unique symmetric component.",
-        "Since F = -F and 0 in F, |F| is odd. For |F| = 1 (F = {0}), D has 2 components I_+ and I_- = -I_+; any permutation of 2 elements has order dividing 2, so f^2(I_+) = I_+ != I_-, contradiction.",
+        "Proof of non-existence for |F| < 3 (i.e., |F| in {0, 1, 2}): first prove 0 must lie in F (ruling out all even |F|, including |F|=0 and |F|=2). If 0 not in F, the central component I_0 = (-a, a) (or R for F=empty) satisfies -I_0 = I_0. If f(I_0) = I_0, then f|_{I_0} is strictly monotone so f^2 is strictly increasing, contradicting f^2(x) = -x. If f(I_0) = I_1 != I_0, then f(I_1) = f^2(I_0) = I_0, hence f^2(I_1) = I_1, forcing -I_1 = I_1, impossible since I_0 is the unique symmetric component.",
+        "Since F = -F and 0 in F, |F| is odd. For |F| = 1 (F = {0}), D has 2 components I_+ and I_- = -I_+; any permutation of 2 elements has order dividing 2, so f^2(I_+) = I_+ != I_-, contradiction. Thus no solution exists for any |F| < 3 (|F| in {0, 1, 2}).",
         "Thus min |F| = 3. Explicit construction for F = {-1, 0, 1}: 4-cycle on components (0,1) -> (1,inf) -> (-1,0) -> (-inf,-1) -> (0,1), e.g., f(x) = 1/x on (0,1), f(x) = -1/x on (1,inf), f(x) = 1/x on (-1,0), f(x) = -1/x on (-inf,-1), verifying continuity and f(f(x)) = -x on all 4 intervals."
       ],
       "rubric_100": {

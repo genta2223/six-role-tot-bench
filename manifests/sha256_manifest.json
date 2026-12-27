@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 246,
+  "file_count": 251,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -791,6 +791,26 @@
       "sha256": "864d9c8ad8bc12e672663ff3fe0fc48cffc1623f224f6e7b9140d133b42f5880",
       "bytes": 6768
     },
+    "experiments/frontier_math_5/blind_packs/gemini-3.5-flash/grade_prompt_FM5_P1.md": {
+      "sha256": "248173d371b659f2227bfddb152e6827b8cea741b0f05f24eb5b76f858c9a8a2",
+      "bytes": 28416
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.5-flash/grade_prompt_FM5_P2.md": {
+      "sha256": "5d8b9183fff767cf475bfb367bfa7e115abb0941f1023308ba03abd86ffcd462",
+      "bytes": 18812
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.5-flash/grade_prompt_FM5_P3.md": {
+      "sha256": "0604195f75b8fdaac42e163378a50f4f2f28d9046a2cd710da33dae58f15a335",
+      "bytes": 23947
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.5-flash/grade_prompt_FM5_P4.md": {
+      "sha256": "ff801d7a00bc8c405905c963df6549c7016f4761e7e35e4d4f0683e7fab84eb2",
+      "bytes": 23837
+    },
+    "experiments/frontier_math_5/blind_packs/gemini-3.5-flash/grade_prompt_FM5_P5.md": {
+      "sha256": "9d66ec589eb25c44a3c1a4c7d69f09e2e42ecde053e7a7d22d3773d8a4f30403",
+      "bytes": 20241
+    },
     "experiments/frontier_math_5/blind_packs/gemini-4-helium/grade_prompt_FM5_P1.md": {
       "sha256": "f5b7cb0ab7b6e266dbfd0f2ee23e6cd7e37cd3289e2e333a54e4f517fe0083a3",
       "bytes": 52803
@@ -816,20 +836,20 @@
       "bytes": 4480
     },
     "experiments/frontier_math_5/scripts/run_frontier_math_5.py": {
-      "sha256": "581a9d567a7e5d18230d777d32e2667032b4dcb385ca3846c3998d5550c031b5",
-      "bytes": 27814
+      "sha256": "125fc99ced1e7f5da6f201375696a87fdbe2acbda82c34c90b53904c3c8e7b82",
+      "bytes": 28040
     },
     "experiments/frontier_math_5/tasks/frontier_math_5_public.json": {
       "sha256": "c2a06ca8e03269b96c42b50d7b12615367136d1c2e6298bc19ac5e174e202786",
       "bytes": 5083
     },
     "experiments/frontier_math_5/tasks/frontier_math_5_rubric_sealed.json": {
-      "sha256": "6725d4cbc3807c14974e3b97e36e6871be9f319942a6c9e6d55c68363c943632",
-      "bytes": 7056
+      "sha256": "c1c07ce60dae9b56f0a7287c91b3d930ef37965a5d3cd1253e0027f49408ae8d",
+      "bytes": 7353
     },
     "experiments/frontier_math_5/tests/test_frontier_math_5.py": {
-      "sha256": "e5309d7b0c1e57f0d1c9156e14e83639a573d0bbf9df415f39b7368c1af013f3",
-      "bytes": 11757
+      "sha256": "0b63e97aae4974099c343a873337d7337d5815a8a76b4edf0c7319ce658402b8",
+      "bytes": 11983
     },
     "manifests/cycle2b_preregistration_lock.json": {
       "sha256": "3440cab32a17d0eb7be39ca9ad7bdc25d33b1c16f2c218aca58e72f9c5019cd4",

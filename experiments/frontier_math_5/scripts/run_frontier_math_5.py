@@ -27,7 +27,8 @@ ARM_TEMPLATES_PATH = FM5_ROOT / "prompts" / "arm_templates.json"
 ARM_IDS = ("G0_LONG_COT", "G3_SIX_ROLE_TOT")
 
 MANDATORY_CHATGPT_OUTPUT_FOOTER = (
-    "【出力形式】日本語のMarkdownで、チャット本文に直接出力してください（ファイル生成・Canvas出力は不要）。"
+    "【出力形式】回答全体を単一のコードブロック（```markdown ... ```）に収めてチャット本文に直接出力してください"
+    "（ファイル生成・Canvas出力は不要。LaTeXブロック数式は禁止し簡潔なインライン表記とし、スコア表と減点要点のみ全体80行以内で簡潔に出力してください）。"
 )
 
 _FINAL_HEADER_RE = re.compile(r"(?m)^[ \t]*#{1,6}[ \t]*最終解答[^\n]*$")
