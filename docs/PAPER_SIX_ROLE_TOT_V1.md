@@ -9,7 +9,7 @@
 Structured multi-perspective prompting such as Tree of Thoughts (ToT) is widely used to elicit deeper reasoning from large language models, yet whether assigning explicit functional roles improves mean score beyond an instruction-matched, role-free ToT baseline remains empirically contested. Across three sequential studies totaling **1,572 API completions**, we evaluate a six-role ToT scaffold (`G3_six_role_tot`) against an instruction-matched role-free ToT control (`G5_role_free_tot`) on deterministic, code-graded reasoning tasks (0–100 integer scale with partial credit).
 In **Cycle 1** (exploratory pilot, $N=900$, 12 tasks), we observed a cross-generation reversal: while `G5` outperformed `G3` on `gemini-3.1-flash-lite` (79.8 vs. 72.9), `G5` collapsed on `gemini-3.5-flash-lite` (31.7, Holm-adjusted $p=0.0034$), whereas `G3` retained 67.0 ($\Delta = +35.3$ pts).
 In **Cycle 2A** ($N=240$, $2 \times 2$ factorial design crossing prompt and `max_output_tokens` $\in \{4096, 8192\}$), the prompt $\times$ budget interaction was near zero ($\Theta = -1.92$ pts, exact $p=0.914$), and `G3` maintained a $+26.92$-point advantage at 8,192 tokens even when `G5` reached 0/60 truncations; thus, an output-truncation-only explanation was not supported.
-In **Cycle 2B** (preregistered confirmatory holdout, $N=432$, 72 newly authored tasks stratified across 4 categories $\times$ Trap/Clean $\times$ 3 independent blind authoring sources: human-edited catalog, ChatGPT, and Claude), `G3` significantly outperformed `G5` on `gemini-3.5-flash-lite` (**56.62 vs. 42.14**, $\Delta = +14.48$ pts; exact 1D-DP sign-flip $p = 0.00140$; 100,000-iteration stratified bootstrap 95% CI $[+7.08, +22.01]$), with 432/432 offline re-grading matches and positive point estimates across all three authoring sources (Source A $+21.97$, Source B $+7.71$, Source C $+13.75$).
+In **Cycle 2B** (preregistered confirmatory holdout, $N=432$, 72 newly authored tasks stratified across 4 categories $\times$ Trap/Clean $\times$ 3 authoring sources: Gemini-authored (non-blind, pipeline-side principle catalog with automated QA), ChatGPT (blind session), and QwQ-32B (open-weight model on Colab A100, independently audited)), `G3` significantly outperformed `G5` on `gemini-3.5-flash-lite` (**56.62 vs. 42.14**, $\Delta = +14.48$ pts; exact 1D-DP sign-flip $p = 0.00140$; 100,000-iteration stratified bootstrap 95% CI $[+7.08, +22.01]$), with 432/432 offline re-grading matches and positive point estimates across all three authoring sources (Source A $+21.97$, Source B $+7.71$, Source C $+13.75$).
 Crucially, our preregistered Trap $\times$ Clean interaction hypothesis (`PRED-04`) was **not supported** ($\Delta_{\text{int}} = +2.10$ pts, $p = 0.824$): positive point estimates were observed in both Trap ($+15.53$, Holm-adjusted $p=0.0415$) and Clean ($+13.43$, raw $p=0.0439$, Holm-adjusted $p=0.0879$) tasks, though equivalence of effects across conditions is not established. Subgroup analysis revealed exploratory evidence of task-dependent heterogeneity: `G3` showed large positive point differences on open-ended structural discovery ($+36.52$ pts) and empirical anatomy ($+22.78$ pts), minimal difference on short logic traps ($+2.50$ pts), and an exploratory negative point estimate on straightforward clean implementation tasks ($-14.07$ pts across 9 tasks, exact raw $p=0.250$). All 72 tasks, deterministic graders, 432 raw generations, two-stage cryptographic locks, and offline verification scripts are publicly released for independent replication.
 
 ---
@@ -19,7 +19,7 @@ Crucially, our preregistered Trap $\times$ Clean interaction hypothesis (`PRED-0
 大規模言語モデル（LLM）の推論を引き出す手法として Tree of Thoughts（ToT）が広く知られているが、「明示的な役割分担（6人会議構造）」を与えることが、指示強度を揃えた「役割なしToT」と比べて本当に平均得点を高めるのかは十分に検証されていない。本研究は、決定論的コード採点（部分点を含む 0〜100 整数点）による計 **1,572回答** の3段階実験を通じ、6役構造化ToT（`G3_six_role_tot`）と役割なしToT（`G5_role_free_tot`）を対照比較した。
 **Cycle 1（探索・900回答）**では、`gemini-3.1-flash-lite` から `gemini-3.5-flash-lite` への世代移行で `G5` が急落（79.8 → 31.7、Holm $p=0.0034$）する一方、`G3` が 67.0 を維持する世代間逆転を発見した。
 **Cycle 2A（予算交絡検証・240回答）**では、出力上限を 4,096 → 8,192 トークンへ拡張した 2×2 要因実験において、交互作用はほぼゼロ（$\Theta = -1.92$ 点、$p=0.914$）であり、`G5` の打ち切りが解消された条件でも `G3` の優位性が維持されたため、打ち切りのみを原因とする説明は支持されなかった。
-**Cycle 2B（事前登録ホールドアウト・432回答）**では、人間編集・ChatGPT・Claude の独立 3 系統から新規作問した 72 課題（4 カテゴリ × Trap/Clean × 3 系統 × 3 課題）を封印し、確証検証を実施した。結果、`G3` は `G5` を **+14.48点** 上回り（**56.62 vs 42.14**、Exact 1D-DP $p = 0.00140$、層化ブートストラップ 95% CI `[+7.08, +22.01]`）、3 作問元すべてで正の点推定が得られた。
+**Cycle 2B（事前登録ホールドアウト・432回答）**では、Gemini 作問（実験側・非ブラインド、古典数理・アルゴリズム原理ベース）・ChatGPT（新規ブラインド）・QwQ-32B（オープンモデル・Colab A100 生成、独立監査済）の 3 系統から新規作問した 72 課題（4 カテゴリ × Trap/Clean × 3 系統 × 3 課題）を封印し、確証検証を実施した。結果、`G3` は `G5` を **+14.48点** 上回り（**56.62 vs 42.14**、Exact 1D-DP $p = 0.00140$、層化ブートストラップ 95% CI `[+7.08, +22.01]`）、3 作問元すべてで正の点推定が得られた。
 一方で、Trap 特異的な優位性を予測した事前予測（`PRED-04`）は支持されなかった（$+2.10$ 点、$p=0.824$）。Trap（$+15.53$ 点、Holm $p=0.0415$）・Clean（$+13.43$ 点、raw $p=0.0439$、Holm $p=0.0879$）の両条件で点推定は正であったが、効果の同等性が確認されたわけではない。さらに探索的カテゴリ解析により、構造発見（$+36.52$ 点）や実証解剖（$+22.78$ 点）で大きな正の得点差が観測された反面、仕様が明確な Clean 実装課題では **$-14.07$ 点** と負の点推定が得られ、適用条件に依存する可能性が示唆された（9課題・Exact raw $p=0.250$、追加検証を要する）。全 72 課題・採点器・432 生回答・二段階ロック・オフライン再現スクリプトを全公開する。
 
 ---
@@ -50,7 +50,7 @@ Crucially, our preregistered Trap $\times$ Clean interaction hypothesis (`PRED-0
 
 ### 2.3 Cycle 2B 事前登録プロトコル（`DESIGN_V1`）
 Cycle 2B は本番実行前に `docs/PREREGISTRATION_CYCLE2B.md` および `manifests/cycle2b_preregistration_lock.json` を公開コミットとして固定した。
-* **3系統ブラインド作問（72課題）**：4カテゴリ（`structural_discovery`, `empirical_anatomy`, `logic_trap`, `lightweight_implementation`）× 2属性（Trap / Clean）× 3作問元（**Source A**：外部原理カタログ・人間編集、**Source B**：ChatGPT ブラインド、**Source C**：Claude ブラインド）× 3課題 ＝ 72課題。全課題で 1,766 QA ケース × 2回決定性（3,532/3,532 PASS）を確認後、SHA-256 で封印した（Master SHA-256: `cab1c3f2...`）。
+* **3系統作問（72課題）**：4カテゴリ（`structural_discovery`, `empirical_anatomy`, `logic_trap`, `lightweight_implementation`）× 2属性（Trap / Clean）× 3作問元（**Source A**：Gemini 作問（実験側・非ブラインド、古典数理・アルゴリズム原理ベース）、**Source B**：ChatGPT（新規ブラインド）、**Source C**：QwQ-32B（オープンモデル・Colab A100 生成、独立監査済））× 3課題 ＝ 72課題。全課題で 1,766 QA ケース × 2回決定性（3,532/3,532 PASS）を確認後、SHA-256 で封印した（Master SHA-256: `cab1c3f2...`）。
 * **無作為割付と厳密検定**：課題単位の独立公平コイン（`coin_seed=20261226`）および 216 ブロック独立シャッフル（`block_seed=446131143`）により 432 スロットの実行順を決定。主検定は課題単位の Exact 1D-DP 符号反転検定（有理数厳密判定 `20 * num <= den`、$\alpha = 0.05$）とし、補助区間として Satterthwaite 95% CI および 100,000 回層化ブートストラップ 95% CI（`seed=20261225`）を算出した。
 * **二段階ロックと隔離採点**：生成フェーズ（`run`）では採点器を一切読み込まず 432 回答完了時に `cycle2b_generation_lock.json` を発行。独立の採点フェーズ（`score`）で認証環境変数を除去した隔離サブプロセス（`python -B -I`）により採点し `cycle2b_scoring_lock.json` を発行。解析フェーズ（`analyze`）で全 432 件を再採点し一致を検証した。
 
@@ -103,9 +103,9 @@ Cycle 1 では、同一 12 課題（4,096 トークン）において顕著な�
 | **軽量実装 (`lightweight_implementation`)** | 108 | 75.37 (87.0%) | **79.26** (87.0%) | -3.89 |
 | ↳ `lightweight_implementation::Trap` | 54 | 76.67 (81.5%) | 70.37 (77.8%) | +6.30 |
 | ↳ `lightweight_implementation::Clean` | 54 | 74.07 (92.6%) | **88.15** (96.3%) | **-14.07** |
-| **Source A**（人間編集カタログ） | 144 | 74.57 (87.5%) | 52.60 (76.4%) | **+21.97** |
-| **Source B**（ChatGPT ブラインド） | 144 | 42.36 (75.0%) | 34.65 (63.9%) | **+7.71** |
-| **Source C**（Claude ブラインド） | 144 | 52.92 (87.5%) | 39.17 (91.7%) | **+13.75** |
+| **Source A**（Gemini 作問（実験側・非ブラインド、古典数理・アルゴリズム原理ベース）） | 144 | 74.57 (87.5%) | 52.60 (76.4%) | **+21.97** |
+| **Source B**（ChatGPT（新規ブラインド）） | 144 | 42.36 (75.0%) | 34.65 (63.9%) | **+7.71** |
+| **Source C**（QwQ-32B（オープンモデル・Colab A100 生成、独立監査済）） | 144 | 52.92 (87.5%) | 39.17 (91.7%) | **+13.75** |
 
 作問元別（各 24 課題）では、全 3 作問元で正の点推定が得られた（未補正 Exact $p$ は Source A = `0.00454`, Source B = `0.39650`, Source C = `0.05273` であり、各作問元単独での有意な再現を示すものではない）。また、`lightweight_implementation::Clean` の $-14.07$ 点（9課題・Exact raw $p = 0.250$）は探索的所見であり、追加検証を要する。
 
@@ -122,7 +122,7 @@ Leave-One-Out 頑健性分析では、どの単一要素を除外しても一貫
 1. **「罠専用ギミック」から「探索的推論の底上げ機構」への仮説修正**
    Trap 特異的な優位性を予測した `PRED-04` は支持されなかった（両条件の点推定は正であったが、効果の同等性が確認されたわけではない）。この結果と探索的カテゴリ解析は、6人ToTの作用機序に関する仮説を示唆している。構造発見（Trap +36.19 / Clean +36.85）と実証解剖（Trap +22.04 / Clean +23.52）では大きな正の得点差が観測された一方、仕様が明確な Clean 実装では `-14.07` 点の負の点推定（9課題・Exact raw $p=0.250$）が得られ、適用条件に依存する可能性が示唆された。これらを踏まえた説明仮説として、6役割構造は「見落としやすい制約・隠れた構造を多角的に掘り起こす探索タスク」で機能しやすい反面、「明確な仕様を直線的に実装すればよいタスク」では過剰検討やノイズを生む可能性が考えられる（本説明仮説および適用境界は今後の追加検証を要する）。
 2. **出力長・書式・作問バイアスに関する検討**
-   G3 と G5 の平均出力トークン差は +11.6%（2483 vs 2224）に留まり、`MAX_TOKENS` 打ち切りも両群 2.3% vs 2.8% とほぼ同率であった。また TagOK 正常回答のみに限定した集計でも +13.44 点の差が見られたが、これは介入後の変数による選択（post-treatment selection）を伴うため、書式の影響を完全に除去した因果証拠ではなく参考集計として扱う。作問元別では全 3 作問元で正の点推定が得られた（未補正 Exact $p$ は A = `0.00454`, B = `0.39650`, C = `0.05273` であり、各作問元単独での有意な再現を示すものではない）ものの、単一作問元のみに依存する現象ではないことは LOSO 頑健性（min `+10.73`）からも確認された。
+   G3 と G5 の平均出力トークン差は +11.6%（2483 vs 2224）に留まり、`MAX_TOKENS` 打ち切りも両群 2.3% vs 2.8% とほぼ同率であった。また TagOK 正常回答のみに限定した集計でも +13.44 点の差が見られたが、これは介入後の変数による選択（post-treatment selection）を伴うため、書式の影響を完全に除去した因果証拠ではなく参考集計として扱う。作問元別では全 3 作問元で正の点推定が得られた（未補正 Exact $p$ は A = `0.00454`, B = `0.39650`, C = `0.05273` であり、各作問元単独での有意な再現を示すものではない）ものの、単一作問元のみに依存する現象ではないことは LOSO 頑健性（min `+10.73`）からも確認された。なお、Source A は実験側の Gemini で非ブラインド作問されたため同系バイアスの可能性があり実際に最大差（+21.97点）を示したが、Source A を完全に除外した異種ブラインド 2 系統（ChatGPT + QwQ-32B、48課題）のみの LOSO でも +10.73 点の正の効果が維持された。
 3. **本研究の明確な限界（Claim Boundaries）**
    * **単一モデル確証**：Cycle 2B の確証実験は `gemini-3.5-flash-lite` 単一モデルで実施しており、他社フロンティアモデル（GPT 系、Claude 系）やオープンウェイトモデルへの一般化（クロスベンダー交互作用）は今後の追試課題である。
    * **公開に伴うデータ汚染リスク**：本研究では再現性と独立査読を最優先し、72課題・採点器・432生回答を完全公開した（Commit `3ea4cb95889e7a09dd91b8ca773e7d49758ff991`）。今後のモデル学習データに混入する可能性があるため、将来モデルの評価には新規ホールドアウトの再構築が必要となる。
