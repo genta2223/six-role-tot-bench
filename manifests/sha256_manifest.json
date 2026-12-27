@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 220,
+  "file_count": 236,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -711,6 +711,34 @@
       "sha256": "fd60665bd5732dbcab94c4b82fdfa7fb298fbc577a19673caa1ed0f6335e454e",
       "bytes": 4060
     },
+    "experiments/cycle3b_budget_matched_sampling/results/production/cycle3b_analysis_report.json": {
+      "sha256": "eb9262db97d4629a4502166d2acd05e2fcd2c65e1edbc0e196cd63cb3c2d3d60",
+      "bytes": 8634
+    },
+    "experiments/cycle3b_budget_matched_sampling/results/production/cycle3b_analysis_summary.md": {
+      "sha256": "485598869e2a3715ff600327fb7c62ecfa4a58bdea7f3550cde8122810ef1e70",
+      "bytes": 311
+    },
+    "experiments/cycle3b_budget_matched_sampling/results/production/cycle3b_generation_lock.json": {
+      "sha256": "7ceb816781e149fd3bd2b09f010d465aaad3919f025223368f00af0b84298162",
+      "bytes": 594
+    },
+    "experiments/cycle3b_budget_matched_sampling/results/production/cycle3b_generations_120.jsonl": {
+      "sha256": "1375780c16802c927e43391651f1ecc35847fa872599bbdcdd2936c9fdde31ac",
+      "bytes": 941412
+    },
+    "experiments/cycle3b_budget_matched_sampling/results/production/cycle3b_scores_120.jsonl": {
+      "sha256": "3125498dd17defb679c20d75e2f057b0543455c5afb3e843caef59631f0c8309",
+      "bytes": 54070
+    },
+    "experiments/cycle3b_budget_matched_sampling/results/production/cycle3b_scoring_lock.json": {
+      "sha256": "e32d62d17acceaa40d90c686a0c61ffedf5c756a503a753b92c3a84b9b9b9b35",
+      "bytes": 678
+    },
+    "experiments/cycle3b_budget_matched_sampling/results/production/cycle3b_stage_a_selections.json": {
+      "sha256": "23d0e9840d874b36f2c6859bb3f080af8bbc557c063a1e83a74c7ddbd64fba3d",
+      "bytes": 23736
+    },
     "experiments/cycle3b_budget_matched_sampling/scripts/build_cycle3b_locks.py": {
       "sha256": "abc37b1f7bc77e003a730a1897169d5a0cc113faa7c968d4a2e3bc8255c31c57",
       "bytes": 15006
@@ -726,6 +754,42 @@
     "experiments/cycle3b_budget_matched_sampling/tests/test_cycle3b.py": {
       "sha256": "5dc40987185e0b6ff6a52dae8fb1828c503c82a15e94958d15498cc00bad86fe",
       "bytes": 4459
+    },
+    "experiments/cycle3c_zero_api_closure/docs/PAPER_STRUCTURE_VS_SAMPLING_V1.md": {
+      "sha256": "f3519b0fd131cc771a554c34b790c9a6d13069ed1bf650a09afb13dc155c7c2c",
+      "bytes": 30549
+    },
+    "experiments/cycle3c_zero_api_closure/results/claim_freeze_manifest.json": {
+      "sha256": "f9037e6ca16c141b29cce9dc7bb4372c71fdca811e6cbea07f82bcd380bb62cc",
+      "bytes": 2747
+    },
+    "experiments/cycle3c_zero_api_closure/results/cycle3c_analysis_report.json": {
+      "sha256": "0b9235b694d7d7e18fe7920033a51a39670c7ae0883b5f9d7741d0259e567947",
+      "bytes": 40338
+    },
+    "experiments/cycle3c_zero_api_closure/results/cycle3c_matched_task_table.csv": {
+      "sha256": "6684e6fbce351721554c28ea0d6708b7a19ff3324c872d9e789744ed0b5bf263",
+      "bytes": 2660
+    },
+    "experiments/cycle3c_zero_api_closure/results/cycle3c_resource_accounting.csv": {
+      "sha256": "e38e84c52158e34b27785dcaf2fe29b984ea15a80357974be197d7018a66295b",
+      "bytes": 1022
+    },
+    "experiments/cycle3c_zero_api_closure/results/cycle3c_truncation_analysis.csv": {
+      "sha256": "0bb8d862f967b7e49d79aea213c57aa0b2f472d2dce4b2781c4465f902d2f2e6",
+      "bytes": 1580
+    },
+    "experiments/cycle3c_zero_api_closure/results/cycle3c_vote_failure_analysis.csv": {
+      "sha256": "d941d421ddf59fe84bb4e21f54b8c5270c0b514143e297d8409969164e915e6b",
+      "bytes": 1756
+    },
+    "experiments/cycle3c_zero_api_closure/scripts/run_cycle3c_closure.py": {
+      "sha256": "20a314be7db668da87d4b7b2fc293da4c859c421f82d36d03612317a45833b0e",
+      "bytes": 37900
+    },
+    "experiments/cycle3c_zero_api_closure/tests/test_cycle3c.py": {
+      "sha256": "864d9c8ad8bc12e672663ff3fe0fc48cffc1623f224f6e7b9140d133b42f5880",
+      "bytes": 6768
     },
     "manifests/cycle2b_preregistration_lock.json": {
       "sha256": "3440cab32a17d0eb7be39ca9ad7bdc25d33b1c16f2c218aca58e72f9c5019cd4",

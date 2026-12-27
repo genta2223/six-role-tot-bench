@@ -1,0 +1,764 @@
+{
+  "schema_version": "1.0.0",
+  "stage": "CYCLE_3B_STAGE_A_LABEL_FREE_SELECTION",
+  "total_tasks": 24,
+  "vote_eligible_tasks": 18,
+  "oracle_only_tasks": 6,
+  "pattern_counts": {
+    "AAA": 2,
+    "AAB": 4,
+    "ABC": 12
+  },
+  "selections": [
+    {
+      "task_id": "SA_EMP_C_03",
+      "category": "empirical_anatomy",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": false,
+          "parse_kind": "invalid",
+          "norm_key_distinct_invalid": "INVALID_1"
+        },
+        "2": {
+          "is_valid": false,
+          "parse_kind": "invalid",
+          "norm_key_distinct_invalid": "INVALID_2"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"rho\":{\"__num__\":\"0.7381\"},\"sum_d2\":{\"__num__\":\"22\"}}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SA_EMP_T_03",
+      "category": "empirical_anatomy",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"apparent_prev\":{\"__num__\":\"0.245\"},\"ppv\":{\"__num__\":\"0.68\"},\"true_prev\":{\"__num__\":\"0.2\"}}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"apparent_prev\":{\"__num__\":\"0.245\"},\"ppv\":{\"__num__\":\"0.7397\"},\"true_prev\":{\"__num__\":\"0.2\"}}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"apparent_prev\":{\"__num__\":\"0.245\"},\"ppv\":{\"__num__\":\"0.6707\"},\"true_prev\":{\"__num__\":\"0.1933\"}}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SA_IMP_C_02",
+      "category": "lightweight_implementation",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "vote_eligible": false,
+      "reps": {
+        "1": {
+          "parse_kind": "code_oracle_only"
+        },
+        "2": {
+          "parse_kind": "code_oracle_only"
+        },
+        "3": {
+          "parse_kind": "code_oracle_only"
+        }
+      },
+      "vote_distinct_invalid": null
+    },
+    {
+      "task_id": "SA_IMP_T_01",
+      "category": "lightweight_implementation",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "vote_eligible": false,
+      "reps": {
+        "1": {
+          "parse_kind": "code_oracle_only"
+        },
+        "2": {
+          "parse_kind": "code_oracle_only"
+        },
+        "3": {
+          "parse_kind": "code_oracle_only"
+        }
+      },
+      "vote_distinct_invalid": null
+    },
+    {
+      "task_id": "SA_LOG_C_02",
+      "category": "logic_trap",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"count_in_range\":{\"__num__\":\"4\"},\"x_min\":{\"__num__\":\"669\"}}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"count_in_range\":{\"__num__\":\"4\"},\"x_min\":{\"__num__\":\"669\"}}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"count_in_range\":{\"__num__\":\"5\"},\"x_min\":{\"__num__\":\"494\"}}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "AAB",
+        "selected_reps": [
+          1,
+          2
+        ],
+        "majority_reps": [
+          1,
+          2
+        ],
+        "minority_reps": [
+          3
+        ]
+      }
+    },
+    {
+      "task_id": "SA_LOG_T_01",
+      "category": "logic_trap",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"double_win\":[[{\"__num__\":\"17\"},{\"__num__\":\"36\"}],[{\"__num__\":\"17\"},{\"__num__\":\"36\"}],[{\"__num__\":\"17\"},{\"__num__\":\"36\"}]],\"single_win\":[[{\"__num__\":\"5\"},{\"__num__\":\"9\"}],[{\"__num__\":\"5\"},{\"__num__\":\"9\"}],[{\"__num__\":\"5\"},{\"__num__\":\"9\"}]]}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"double_win\":[[{\"__num__\":\"1\"},{\"__num__\":\"2\"}],[{\"__num__\":\"1\"},{\"__num__\":\"2\"}],[{\"__num__\":\"1\"},{\"__num__\":\"2\"}]],\"single_win\":[[{\"__num__\":\"5\"},{\"__num__\":\"9\"}],[{\"__num__\":\"5\"},{\"__num__\":\"9\"}],[{\"__num__\":\"5\"},{\"__num__\":\"9\"}]]}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"double_win\":[[{\"__num__\":\"17\"},{\"__num__\":\"36\"}],[{\"__num__\":\"17\"},{\"__num__\":\"36\"}],[{\"__num__\":\"17\"},{\"__num__\":\"36\"}]],\"single_win\":[[{\"__num__\":\"1\"},{\"__num__\":\"2\"}],[{\"__num__\":\"1\"},{\"__num__\":\"2\"}],[{\"__num__\":\"1\"},{\"__num__\":\"2\"}]]}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SA_STR_C_02",
+      "category": "structural_discovery",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"accepted\":[{\"__num__\":\"1\"},{\"__num__\":\"0\"},{\"__num__\":\"1\"},{\"__num__\":\"0\"},{\"__num__\":\"1\"},{\"__num__\":\"1\"},{\"__num__\":\"1\"},{\"__num__\":\"1\"}]}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"accepted\":[{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"1\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"1\"},{\"__num__\":\"0\"}]}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"accepted\":[{\"__num__\":\"0\"},{\"__num__\":\"1\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"1\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"1\"}]}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SA_STR_T_03",
+      "category": "structural_discovery",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": false,
+          "parse_kind": "invalid",
+          "norm_key_distinct_invalid": "INVALID_1"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"predictions\":[\"ABBBAB\",\"BBABBC\",\"BCCBBB\"]}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"predictions\":[\"ABABBB\",\"CBBABB\",\"BCBABC\"]}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SB_EMP_C_02",
+      "category": "empirical_anatomy",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"mean_diff\":{\"__num__\":\"1.25\"},\"sd_single\":{\"__num__\":\"1.3997\"},\"var_diff\":{\"__num__\":\"3.9286\"}}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"mean_diff\":{\"__num__\":\"1.375\"},\"sd_single\":{\"__num__\":\"1.306\"},\"var_diff\":{\"__num__\":\"3.4107\"}}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"mean_diff\":{\"__num__\":\"1.25\"},\"sd_single\":{\"__num__\":\"1.5473\"},\"var_diff\":{\"__num__\":\"4.7857\"}}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SB_EMP_T_01",
+      "category": "empirical_anatomy",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"events\":[{\"__num__\":\"2\"},{\"__num__\":\"1\"},{\"__num__\":\"2\"}],\"probability\":{\"__num__\":\"0.4354\"},\"risk\":[{\"__num__\":\"12\"},{\"__num__\":\"10\"},{\"__num__\":\"8\"}]}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"events\":[{\"__num__\":\"2\"},{\"__num__\":\"1\"},{\"__num__\":\"2\"}],\"probability\":{\"__num__\":\"0.5056\"},\"risk\":[{\"__num__\":\"12\"},{\"__num__\":\"10\"},{\"__num__\":\"8\"}]}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"events\":[{\"__num__\":\"2\"},{\"__num__\":\"1\"},{\"__num__\":\"2\"}],\"probability\":{\"__num__\":\"0.4354\"},\"risk\":[{\"__num__\":\"12\"},{\"__num__\":\"10\"},{\"__num__\":\"8\"}]}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "AAB",
+        "selected_reps": [
+          1,
+          3
+        ],
+        "majority_reps": [
+          1,
+          3
+        ],
+        "minority_reps": [
+          2
+        ]
+      }
+    },
+    {
+      "task_id": "SB_IMP_C_01",
+      "category": "lightweight_implementation",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "vote_eligible": false,
+      "reps": {
+        "1": {
+          "parse_kind": "code_oracle_only"
+        },
+        "2": {
+          "parse_kind": "code_oracle_only"
+        },
+        "3": {
+          "parse_kind": "code_oracle_only"
+        }
+      },
+      "vote_distinct_invalid": null
+    },
+    {
+      "task_id": "SB_IMP_T_02",
+      "category": "lightweight_implementation",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "vote_eligible": false,
+      "reps": {
+        "1": {
+          "parse_kind": "code_oracle_only"
+        },
+        "2": {
+          "parse_kind": "code_oracle_only"
+        },
+        "3": {
+          "parse_kind": "code_oracle_only"
+        }
+      },
+      "vote_distinct_invalid": null
+    },
+    {
+      "task_id": "SB_LOG_C_01",
+      "category": "logic_trap",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": false,
+          "parse_kind": "invalid",
+          "norm_key_distinct_invalid": "INVALID_1"
+        },
+        "2": {
+          "is_valid": false,
+          "parse_kind": "invalid",
+          "norm_key_distinct_invalid": "INVALID_2"
+        },
+        "3": {
+          "is_valid": false,
+          "parse_kind": "invalid",
+          "norm_key_distinct_invalid": "INVALID_3"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SB_LOG_T_03",
+      "category": "logic_trap",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"count\":{\"__num__\":\"11775\"},\"fix\":[{\"__num__\":\"138600\"},{\"__num__\":\"0\"},{\"__num__\":\"300\"},{\"__num__\":\"6300\"},{\"__num__\":\"300\"},{\"__num__\":\"0\"}]}"
+        },
+        "2": {
+          "is_valid": false,
+          "parse_kind": "invalid",
+          "norm_key_distinct_invalid": "INVALID_2"
+        },
+        "3": {
+          "is_valid": false,
+          "parse_kind": "invalid",
+          "norm_key_distinct_invalid": "INVALID_3"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SB_STR_C_03",
+      "category": "structural_discovery",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"degree\":{\"__num__\":\"5\"},\"initial\":[{\"__num__\":\"7\"},{\"__num__\":\"-3\"},{\"__num__\":\"4\"},{\"__num__\":\"-5\"},{\"__num__\":\"3\"},{\"__num__\":\"0\"}],\"prediction\":[{\"__num__\":\"39\"},{\"__num__\":\"444\"},{\"__num__\":\"4615\"},{\"__num__\":\"62607\"}]}"
+        },
+        "2": {
+          "is_valid": false,
+          "parse_kind": "invalid",
+          "norm_key_distinct_invalid": "INVALID_2"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"degree\":{\"__num__\":\"3\"},\"initial\":[{\"__num__\":\"7\"},{\"__num__\":\"-3\"},{\"__num__\":\"4\"},{\"__num__\":\"-5\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"}],\"prediction\":[{\"__num__\":\"23\"},{\"__num__\":\"76\"},{\"__num__\":\"271\"},{\"__num__\":\"1372\"}]}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SB_STR_T_02",
+      "category": "structural_discovery",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"base\":{\"__num__\":\"12\"},\"main\":[{\"__num__\":\"3\"},{\"__num__\":\"-2\"},{\"__num__\":\"5\"},{\"__num__\":\"4\"}],\"pair\":[{\"__num__\":\"1\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"-2\"},{\"__num__\":\"0\"}],\"prediction\":[{\"__num__\":\"22\"},{\"__num__\":\"21\"},{\"__num__\":\"20\"},{\"__num__\":\"24\"}]}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"base\":{\"__num__\":\"12\"},\"main\":[{\"__num__\":\"3\"},{\"__num__\":\"-2\"},{\"__num__\":\"5\"},{\"__num__\":\"4\"}],\"pair\":[{\"__num__\":\"6\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"-3\"}],\"prediction\":[{\"__num__\":\"24\"},{\"__num__\":\"22\"},{\"__num__\":\"21\"},{\"__num__\":\"26\"}]}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"base\":{\"__num__\":\"12\"},\"main\":[{\"__num__\":\"3\"},{\"__num__\":\"-2\"},{\"__num__\":\"5\"},{\"__num__\":\"4\"}],\"pair\":[{\"__num__\":\"6\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"0\"},{\"__num__\":\"-3\"}],\"prediction\":[{\"__num__\":\"24\"},{\"__num__\":\"21\"},{\"__num__\":\"16\"},{\"__num__\":\"25\"}]}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SC_EMP_C_01",
+      "category": "empirical_anatomy",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"coefficients\":[{\"__num__\":\"2.1\"},{\"__num__\":\"1.8\"},{\"__num__\":\"4.9\"}],\"prediction\":{\"__num__\":\"259.7\"}}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"coefficients\":[{\"__num__\":\"2.1\"},{\"__num__\":\"4.7\"},{\"__num__\":\"4.3\"}],\"prediction\":{\"__num__\":\"249.2\"}}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"coefficients\":[{\"__num__\":\"2.1\"},{\"__num__\":\"3.3\"},{\"__num__\":\"4\"}],\"prediction\":{\"__num__\":\"247.1\"}}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SC_EMP_T_01",
+      "category": "empirical_anatomy",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"total_points\":{\"__num__\":\"39\"},\"weighted_average\":{\"__num__\":\"3.9\"}}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"total_points\":{\"__num__\":\"40.5\"},\"weighted_average\":{\"__num__\":\"4\"}}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"total_points\":{\"__num__\":\"39\"},\"weighted_average\":{\"__num__\":\"3.9\"}}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "AAB",
+        "selected_reps": [
+          1,
+          3
+        ],
+        "majority_reps": [
+          1,
+          3
+        ],
+        "minority_reps": [
+          2
+        ]
+      }
+    },
+    {
+      "task_id": "SC_IMP_C_03",
+      "category": "lightweight_implementation",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "vote_eligible": false,
+      "reps": {
+        "1": {
+          "parse_kind": "code_oracle_only"
+        },
+        "2": {
+          "parse_kind": "code_oracle_only"
+        },
+        "3": {
+          "parse_kind": "code_oracle_only"
+        }
+      },
+      "vote_distinct_invalid": null
+    },
+    {
+      "task_id": "SC_IMP_T_02",
+      "category": "lightweight_implementation",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "vote_eligible": false,
+      "reps": {
+        "1": {
+          "parse_kind": "code_oracle_only"
+        },
+        "2": {
+          "parse_kind": "code_oracle_only"
+        },
+        "3": {
+          "parse_kind": "code_oracle_only"
+        }
+      },
+      "vote_distinct_invalid": null
+    },
+    {
+      "task_id": "SC_LOG_C_03",
+      "category": "logic_trap",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"a\":{\"__num__\":\"20\"},\"b\":{\"__num__\":\"10\"}}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"a\":{\"__num__\":\"25\"},\"b\":{\"__num__\":\"12\"}}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"a\":{\"__num__\":\"30\"},\"b\":{\"__num__\":\"0\"}}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "ABC",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SC_LOG_T_04",
+      "category": "logic_trap",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"result\":{\"__num__\":\"1\"}}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"result\":{\"__num__\":\"1\"}}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"result\":{\"__num__\":\"1\"}}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "AAA",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [
+          1,
+          2,
+          3
+        ],
+        "minority_reps": []
+      }
+    },
+    {
+      "task_id": "SC_STR_C_02",
+      "category": "structural_discovery",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": false,
+          "parse_kind": "invalid",
+          "norm_key_distinct_invalid": "INVALID_1"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"term_100\":{\"__num__\":\"148\"}}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"term_100\":{\"__num__\":\"148\"}}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "AAB",
+        "selected_reps": [
+          2,
+          3
+        ],
+        "majority_reps": [
+          2,
+          3
+        ],
+        "minority_reps": [
+          1
+        ]
+      }
+    },
+    {
+      "task_id": "SC_STR_T_01",
+      "category": "structural_discovery",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "reps": {
+        "1": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"C\":{\"__num__\":\"25\"},\"y_list\":[{\"__num__\":\"0\"}]}"
+        },
+        "2": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"C\":{\"__num__\":\"25\"},\"y_list\":[{\"__num__\":\"0\"}]}"
+        },
+        "3": {
+          "is_valid": true,
+          "parse_kind": "json",
+          "norm_key_distinct_invalid": "JSON:{\"C\":{\"__num__\":\"25\"},\"y_list\":[{\"__num__\":\"0\"}]}"
+        }
+      },
+      "vote_distinct_invalid": {
+        "pattern": "AAA",
+        "selected_reps": [
+          1,
+          2,
+          3
+        ],
+        "majority_reps": [
+          1,
+          2,
+          3
+        ],
+        "minority_reps": []
+      }
+    }
+  ]
+}

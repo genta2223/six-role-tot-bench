@@ -1,0 +1,327 @@
+{
+  "schema_version": "1.0.0",
+  "experiment_id": "CYCLE_3B_BUDGET_MATCHED_SAMPLING",
+  "execution_mode": "production",
+  "api_error_count": 0,
+  "bootstrap_config": {
+    "n_boot": 100000,
+    "seed": 20261228
+  },
+  "primary_G3_minus_COT_LOW_Vote3_non_impl_18": {
+    "n_tasks": 18,
+    "mean_G3": 39.72222222222222,
+    "mean_COT_LOW_V3": 32.24074074074074,
+    "mean_COT_LOW_O3": 48.666666666666664,
+    "mean_diff": 7.481481481481479,
+    "bootstrap_95_ci": [
+      -12.25925925925926,
+      27.925925925925917
+    ],
+    "cot_low_recovery_eta": 0.10131712259371846
+  },
+  "key_secondary_G3_minus_COT_HIGH_all_24": {
+    "n_tasks": 24,
+    "mean_G3": 50.625,
+    "mean_COT_HIGH": 55.333333333333336,
+    "mean_diff": -4.708333333333333,
+    "bootstrap_95_ci": [
+      -25.25,
+      15.833333333333334
+    ]
+  },
+  "mean_out_tokens_by_arm": {
+    "G3_STRUCTURED_1": 2794.5833333333335,
+    "COT_HIGH_CAP_1": 2425.25,
+    "COT_LOW_CAP_3": 2147.7916666666665
+  },
+  "per_task": [
+    {
+      "task_id": "SA_EMP_C_03",
+      "category": "empirical_anatomy",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "G3_score": 100,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 33.333333333333336,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": 33.333333333333336
+    },
+    {
+      "task_id": "SA_EMP_T_03",
+      "category": "empirical_anatomy",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "G3_score": 100,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 46.666666666666664,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": 46.666666666666664
+    },
+    {
+      "task_id": "SA_IMP_C_02",
+      "category": "lightweight_implementation",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "vote_eligible": false,
+      "G3_score": 100,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 100.0,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": null
+    },
+    {
+      "task_id": "SA_IMP_T_01",
+      "category": "lightweight_implementation",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "vote_eligible": false,
+      "G3_score": 100,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 100.0,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": null
+    },
+    {
+      "task_id": "SA_LOG_C_02",
+      "category": "logic_trap",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "G3_score": 50,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 66.66666666666667,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": 100.0
+    },
+    {
+      "task_id": "SA_LOG_T_01",
+      "category": "logic_trap",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "G3_score": 100,
+      "COT_HIGH_score": 0,
+      "COT_LOW_O1": 26.666666666666668,
+      "COT_LOW_O3": 40.0,
+      "COT_LOW_V3": 26.666666666666668
+    },
+    {
+      "task_id": "SA_STR_C_02",
+      "category": "structural_discovery",
+      "is_clean_control": true,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "G3_score": 0,
+      "COT_HIGH_score": 0,
+      "COT_LOW_O1": 16.666666666666668,
+      "COT_LOW_O3": 50.0,
+      "COT_LOW_V3": 16.666666666666668
+    },
+    {
+      "task_id": "SA_STR_T_03",
+      "category": "structural_discovery",
+      "is_clean_control": false,
+      "author_source": "source_a",
+      "vote_eligible": true,
+      "G3_score": 0,
+      "COT_HIGH_score": 33,
+      "COT_LOW_O1": 22.0,
+      "COT_LOW_O3": 66.0,
+      "COT_LOW_V3": 22.0
+    },
+    {
+      "task_id": "SB_EMP_C_02",
+      "category": "empirical_anatomy",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "G3_score": 0,
+      "COT_HIGH_score": 0,
+      "COT_LOW_O1": 16.666666666666668,
+      "COT_LOW_O3": 25.0,
+      "COT_LOW_V3": 16.666666666666668
+    },
+    {
+      "task_id": "SB_EMP_T_01",
+      "category": "empirical_anatomy",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "G3_score": 25,
+      "COT_HIGH_score": 55,
+      "COT_LOW_O1": 25.0,
+      "COT_LOW_O3": 25.0,
+      "COT_LOW_V3": 25.0
+    },
+    {
+      "task_id": "SB_IMP_C_01",
+      "category": "lightweight_implementation",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "vote_eligible": false,
+      "G3_score": 100,
+      "COT_HIGH_score": 0,
+      "COT_LOW_O1": 66.66666666666667,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": null
+    },
+    {
+      "task_id": "SB_IMP_T_02",
+      "category": "lightweight_implementation",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "vote_eligible": false,
+      "G3_score": 0,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 100.0,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": null
+    },
+    {
+      "task_id": "SB_LOG_C_01",
+      "category": "logic_trap",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "G3_score": 40,
+      "COT_HIGH_score": 0,
+      "COT_LOW_O1": 0.0,
+      "COT_LOW_O3": 0.0,
+      "COT_LOW_V3": 0.0
+    },
+    {
+      "task_id": "SB_LOG_T_03",
+      "category": "logic_trap",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "G3_score": 0,
+      "COT_HIGH_score": 0,
+      "COT_LOW_O1": 0.0,
+      "COT_LOW_O3": 0.0,
+      "COT_LOW_V3": 0.0
+    },
+    {
+      "task_id": "SB_STR_C_03",
+      "category": "structural_discovery",
+      "is_clean_control": true,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "G3_score": 100,
+      "COT_HIGH_score": 40,
+      "COT_LOW_O1": 6.666666666666667,
+      "COT_LOW_O3": 20.0,
+      "COT_LOW_V3": 6.666666666666667
+    },
+    {
+      "task_id": "SB_STR_T_02",
+      "category": "structural_discovery",
+      "is_clean_control": false,
+      "author_source": "source_b",
+      "vote_eligible": true,
+      "G3_score": 0,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 70.0,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": 70.0
+    },
+    {
+      "task_id": "SC_EMP_C_01",
+      "category": "empirical_anatomy",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "G3_score": 0,
+      "COT_HIGH_score": 0,
+      "COT_LOW_O1": 0.0,
+      "COT_LOW_O3": 0.0,
+      "COT_LOW_V3": 0.0
+    },
+    {
+      "task_id": "SC_EMP_T_01",
+      "category": "empirical_anatomy",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "G3_score": 0,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 0.0,
+      "COT_LOW_O3": 0.0,
+      "COT_LOW_V3": 0.0
+    },
+    {
+      "task_id": "SC_IMP_C_03",
+      "category": "lightweight_implementation",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "vote_eligible": false,
+      "G3_score": 100,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 100.0,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": null
+    },
+    {
+      "task_id": "SC_IMP_T_02",
+      "category": "lightweight_implementation",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "vote_eligible": false,
+      "G3_score": 100,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 100.0,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": null
+    },
+    {
+      "task_id": "SC_LOG_C_03",
+      "category": "logic_trap",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "G3_score": 50,
+      "COT_HIGH_score": 0,
+      "COT_LOW_O1": 16.666666666666668,
+      "COT_LOW_O3": 50.0,
+      "COT_LOW_V3": 16.666666666666668
+    },
+    {
+      "task_id": "SC_LOG_T_04",
+      "category": "logic_trap",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "G3_score": 100,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 100.0,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": 100.0
+    },
+    {
+      "task_id": "SC_STR_C_02",
+      "category": "structural_discovery",
+      "is_clean_control": true,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "G3_score": 0,
+      "COT_HIGH_score": 0,
+      "COT_LOW_O1": 0.0,
+      "COT_LOW_O3": 0.0,
+      "COT_LOW_V3": 0.0
+    },
+    {
+      "task_id": "SC_STR_T_01",
+      "category": "structural_discovery",
+      "is_clean_control": false,
+      "author_source": "source_c",
+      "vote_eligible": true,
+      "G3_score": 50,
+      "COT_HIGH_score": 100,
+      "COT_LOW_O1": 100.0,
+      "COT_LOW_O3": 100.0,
+      "COT_LOW_V3": 100.0
+    }
+  ]
+}

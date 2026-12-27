@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0.0",
+  "lock_type": "CYCLE_3B_SCORING_LOCK",
+  "execution_mode": "production",
+  "run_id": "prod-b73010367ff1",
+  "locked_utc": "2026-12-27T04:56:40.513784+00:00",
+  "total_slots": 120,
+  "execution_lock_sha256": "afbcc01a6e07cc372ca979e38e499669d42d964535d7cb7730cdae0c4d485ae0",
+  "generation_lock_sha256": "790ade29df55b50a67710821773cf12764d7b689156366a49c4f380223cc0cbb",
+  "stage_a_sha256": "23d0e9840d874b36f2c6859bb3f080af8bbc557c063a1e83a74c7ddbd64fba3d",
+  "scores_jsonl_sha256": "3125498dd17defb679c20d75e2f057b0543455c5afb3e843caef59631f0c8309",
+  "scoring_lock_sha256": "b6f4b5b257d5f1b595a726236cdb45a2fbe259b987569eb5cef847927bf59fa6"
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "experiment_phase": "CYCLE_3C_ZERO_API_EVIDENCE_CLOSURE",
+  "GREEN_allowed_claims": [
+    "In Phase 1 (Cycle 2B replay, 432 responses across 72 tasks), G3_six_role_tot Single (56.62) outperformed G5_role_free_tot Vote@3 (32.45 on 54 non-impl tasks; diff +17.91, 95% CI [+7.64, +28.33]) and outperformed G5 Oracle@3 on structural_discovery (+16.96, 95% CI [+2.50, +33.15]).",
+    "Across both Phase 1 (G5 eta = 14.53%, 95% CI [-0.64%, 33.54%]) and Phase 2 (COT_LOW_CAP_3 eta = 10.13%, 95% CI [0.00%, 35.21%]), label-free 3-sample majority voting recovered only a small fraction of Oracle@3 search gain on open-ended non-implementation tasks.",
+    "In Phase 2 (Cycle 3B preregistered 120-API budget-matched experiment), confirmatory Primary (G3 - COT_LOW_CAP_3 Vote@3 on 18 non-impl tasks: +7.48 pts, 95% CI [-12.26, +27.93]) and Key Secondary (G3 - COT_HIGH_CAP_1 on 24 tasks: -4.71 pts, 95% CI [-25.25, +15.83]) were statistically inconclusive (both 95% CIs span zero).",
+    "In Phase 2 exploratory analysis, COT_HIGH_CAP_1 (1x12,288 cap) outperformed COT_LOW_CAP_3 Vote@3 (3x4,096 cap) on the 18 non-implementation tasks (+13.76 pts, 95% CI [+0.06, +29.50]) while using substantially fewer realized total tokens (3,636.2 vs 9,704.1 tok/task) and incurring zero MAX_TOKENS truncation (0/18 vs 15/54).",
+    "On lightweight_implementation (both Phase 1 and Phase 2), multi-sample Oracle@3 reached near-ceiling (99.44%-100.00%), demonstrating high sampling leverage when an external deterministic verifier is available."
+  ],
+  "YELLOW_exploratory_hypotheses_only": [
+    "Tighter per-call output ceilings (4,096 tokens) increase MAX_TOKENS truncation on logic/discovery tasks, which may degrade COT_LOW_CAP_3 consensus formation.",
+    "On structural_discovery 6 tasks in Cycle 3B, the drop in G3 score relative to Cycle 2B reflects both task-subset sampling variation (B-A) and single-replication run-to-run variance (C-B).",
+    "High-cap single-call CoT may dominate low-cap 3-sample majority voting when per-call reasoning depth is constrained and no external verifier exists."
+  ],
+  "RED_forbidden_claims": [
+    "Claiming that G3_STRUCTURED_1 significantly beat COT_LOW_CAP_3 Vote@3 or COT_HIGH_CAP_1 in Phase 2 (confirmatory 95% CIs include 0).",
+    "Claiming that COT_HIGH_CAP_1 significantly beat G3_STRUCTURED_1 (Key Secondary CI [-25.25, +15.83] includes 0).",
+    "Claiming causal proof that MAX_TOKENS truncation alone caused COT_LOW_CAP_3 underperformance (post-treatment stratification is non-causal).",
+    "Claiming generalization beyond gemini-3.5-flash-lite without cross-vendor replication.",
+    "Overwriting confirmatory Cycle 3B metrics or excluding truncated/hard tasks post-hoc."
+  ]
+}
