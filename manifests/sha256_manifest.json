@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 263,
+  "file_count": 268,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -870,6 +870,26 @@
     "experiments/frontier_math_5/blind_packs/gemini-4-helium/grade_prompt_FM5_P5.md": {
       "sha256": "c448f7dfd4ae84271a78980e5b0ec2ef223069be0997adec8a59ba3b47f6380b",
       "bytes": 22683
+    },
+    "experiments/frontier_math_5/blind_packs/gemma-4-31b-it/grade_prompt_FM5_P1.md": {
+      "sha256": "d500a6afbc836422158f2db024665f78e7c8d6bd59d2a8a2c7d648e26639305b",
+      "bytes": 14043
+    },
+    "experiments/frontier_math_5/blind_packs/gemma-4-31b-it/grade_prompt_FM5_P2.md": {
+      "sha256": "71371ea50ae4044baa74fbc822f17c106f122d72105e5123a4e7176e560ac41e",
+      "bytes": 12981
+    },
+    "experiments/frontier_math_5/blind_packs/gemma-4-31b-it/grade_prompt_FM5_P3.md": {
+      "sha256": "9a65aee554f1390ab6d23af6fca10d9c6bd7f37724ce38724e4ae6f1be5bc32f",
+      "bytes": 16407
+    },
+    "experiments/frontier_math_5/blind_packs/gemma-4-31b-it/grade_prompt_FM5_P4.md": {
+      "sha256": "6b9cd075f214598489a3fd98d1180524668576a5edd992c4c816da49d1463509",
+      "bytes": 14051
+    },
+    "experiments/frontier_math_5/blind_packs/gemma-4-31b-it/grade_prompt_FM5_P5.md": {
+      "sha256": "15b4c8d339a439f7dcde6b264cf288bcec97868a7ae622843c7dcf28d4a3ef84",
+      "bytes": 14114
     },
     "experiments/frontier_math_5/prompts/arm_templates.json": {
       "sha256": "b4865e943bca51e7614bcc8488b51a81ca2f280b850153e143d0b6972865aeaf",
