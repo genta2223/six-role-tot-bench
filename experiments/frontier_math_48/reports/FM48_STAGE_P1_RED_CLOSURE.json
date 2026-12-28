@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0.0",
+  "suite_id": "FRONTIER_MATH_48",
+  "report_id": "FM48_STAGE_P1_RED_CLOSURE",
+  "governing_prereg_id": "FM48_FRONTIER_HEADROOM_PREREG_V1",
+  "governing_amendment_id": "FM48_FRONTIER_HEADROOM_PREREG_V1_1_AMENDMENT",
+  "closure_date_utc": "2026-12-28",
+  "model": "gemini-4-helium",
+  "arm_id": "G0_LONG_COT",
+  "generation_cap": 65536,
+  "temperature": 0.3,
+  "gate_b_run_01": {
+    "n_tasks": 24,
+    "mean_S_full": 90.4167,
+    "mean_S_obj": 90.9583,
+    "stop_completed_count": 21,
+    "stop_completed_mean_S_full": 100.0,
+    "direct_truncation_count": 3,
+    "direct_truncation_rate": 0.125,
+    "effective_over_95pct_cap_count": 4,
+    "effective_over_95pct_cap_rate": 0.1667,
+    "N_stop_loss": 0,
+    "N_invalid": 0,
+    "official_decision": "HARDEN_AND_RECALIBRATE"
+  },
+  "stage_p1_dev_pilot_04": {
+    "pilot_id": "DEV_PILOT_04",
+    "n_tasks": 4,
+    "M_all": 75.0,
+    "M_stop": 100.0,
+    "stop_completed_count": 3,
+    "N_cut": 1,
+    "direct_truncation_rate": 0.25,
+    "N_stop_loss": 0,
+    "N_substantial_loss": 0,
+    "N_partial": 0,
+    "N_perfect": 3,
+    "N_zero": 1,
+    "N_U95": 1,
+    "U_median": 0.697326,
+    "N_invalid": 0,
+    "official_decision": "RED",
+    "triggered_red_rules": [
+      {
+        "rule_id": "RED_R2",
+        "criterion": "all valid STOP responses score 100"
+      },
+      {
+        "rule_id": "RED_R4",
+        "criterion": "M_stop >= 90.0 and N_substantial_loss_stop_le_80 <= 1"
+      },
+      {
+        "rule_id": "RED_R7",
+        "criterion": "all score losses occur exclusively on truncated (MAX_TOKENS) responses"
+      }
+    ],
+    "official_action": "STOP_AND_CONSIDER_PIVOT_DO_NOT_RUN_OFFICIAL_RECALIBRATION"
+  },
+  "combined_empirical_summary": {
+    "total_tasks": 28,
+    "combined_mean_S_full": 88.2143,
+    "total_stop_completed": 24,
+    "stop_perfect_100_count": 24,
+    "stop_loss_count": 0,
+    "total_max_tokens_truncations": 4,
+    "truncation_share_of_all_losses": 1.0,
+    "N_invalid_total": 0
+  },
+  "formal_closure": {
+    "gate_c_status": "FORMALLY_STOPPED_UNDER_CURRENT_SPEC",
+    "official_recalibration_executed": false,
+    "stage_p2_executed": false,
+    "pivot_target": "JCREATIVE_01",
+    "sealed_artifacts_excluded_from_repo": true
+  }
+}

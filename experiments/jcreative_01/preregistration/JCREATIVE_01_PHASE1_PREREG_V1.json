@@ -1,0 +1,108 @@
+{
+  "schema_version": "1.0.0",
+  "suite_id": "JCREATIVE_01",
+  "prereg_id": "JCREATIVE_01_PHASE1_PREREG_V1",
+  "created_date_utc": "2026-12-28",
+  "study_classification": "Exploratory Replication",
+  "exclusions": {
+    "phase0_dev_runs": "Excluded from primary hypothesis testing (development & calibration only).",
+    "PROTO_S01_LOCKED": "Excluded from primary analysis as a saturated control."
+  },
+  "task_design": {
+    "independent_task_count": 16,
+    "genres": {
+      "manzai": {
+        "count": 8,
+        "task_ids": ["M11", "M12", "M13", "M14", "M15", "M16", "M17", "M18"],
+        "candidate_count_K": 1
+      },
+      "haiku": {
+        "count": 4,
+        "task_ids": ["H11", "H12", "H13", "H14"],
+        "candidate_count_K": 3,
+        "candidate_generation_rule": "No fixed ordering or fixed angle labels; generate 3 semantically independent candidates plus 1 self-selected final piece."
+      },
+      "senryu": {
+        "count": 4,
+        "task_ids": ["K11", "K12", "K13", "K14"],
+        "candidate_count_K": 3,
+        "candidate_generation_rule": "No fixed ordering or fixed angle labels; generate 3 semantically independent candidates plus 1 self-selected final piece."
+      }
+    },
+    "author_source_balance": {
+      "SourceA": 8,
+      "SourceB": 8,
+      "balance_per_genre": {
+        "manzai": {"SourceA": 4, "SourceB": 4},
+        "haiku": {"SourceA": 2, "SourceB": 2},
+        "senryu": {"SourceA": 2, "SourceB": 2}
+      }
+    }
+  },
+  "arms": {
+    "G0_LONG_COT": {
+      "version_lock": "G0_V1",
+      "role_framing": false,
+      "description": "Single-caller free long chain-of-thought baseline."
+    },
+    "G3_SIX_ROLE_TOT": {
+      "version_lock": "G3_V1",
+      "role_framing": true,
+      "description": "6-role (3 Experts + 3 Assistants) 4-turn structured Tree-of-Thought discussion (frozen V1)."
+    },
+    "G5_ROLE_FREE_MATCHED": {
+      "version_lock": "G5_V1",
+      "role_framing": false,
+      "description": "Role-free 6-viewpoint 4-stage structured reasoning matched 1-to-1 with G3_V1 except for role/persona terms (frozen V1)."
+    }
+  },
+  "sampling_and_budget": {
+    "model": "gemini-4-helium",
+    "temperature": 0.3,
+    "max_output_tokens": 65536,
+    "base_replicates_per_task": 1,
+    "extra_replicate_task_ids": ["M11", "M17", "H11", "K13"],
+    "extra_replicates_per_selected_task": 1,
+    "total_task_runs_per_arm": 20,
+    "total_arms": 3,
+    "total_generation_api_calls": 60
+  },
+  "statistical_analysis_plan": {
+    "primary_comparison": "G3_V1 vs G5_V1",
+    "secondary_comparisons": ["G3_V1 vs G0_V1", "G5_V1 vs G0_V1"],
+    "independent_unit_of_analysis": "16 independent tasks (replicates within M11, M17, H11, K13 aggregated to task-level means before primary inference)",
+    "test_sidedness": "two-sided",
+    "metrics": {
+      "primary": [
+        "PreferenceAdvantage (task-level blind final-work preference)"
+      ],
+      "haiku_senryu_candidate_selection": [
+        "BestOf3",
+        "MeanOf3",
+        "Selected",
+        "SelectionRegret",
+        "SelectionGain",
+        "Hit@1"
+      ],
+      "manzai_structure": [
+        "8-item structural code similarity"
+      ],
+      "resource_and_cost": [
+        "thinking_tokens",
+        "out_tokens",
+        "upper_cap_ratio",
+        "actual_api_cost_usd"
+      ]
+    }
+  },
+  "integrity_guards": {
+    "g3_v1_modification_forbidden_until_phase1_complete": true,
+    "post_hoc_task_selection_by_arm_outcome_forbidden": true,
+    "sealed_tasks_and_logs_excluded_from_repo": true
+  },
+  "reserved_followup_phase2": {
+    "experiment_id": "JCREATIVE_02_CROSS_SELECTOR",
+    "description": "Independent cross-selection experiment reusing Phase 1 haiku and senryu candidate pools across arms.",
+    "planned_api_calls_range": [24, 48]
+  }
+}
