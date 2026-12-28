@@ -253,6 +253,66 @@ class TestFM48GateBRunner(unittest.TestCase):
             self.assertIn("F1", rep["diagnostics"]["by_domain"])
             self.assertIn("B", rep["diagnostics"]["by_search_structure"])
 
+    def test_upper_cap_ratio_thinking_only_out_none_and_decide_count(self) -> None:
+        self.assertEqual(self.runner.compute_upper_cap_ratio(None, 65536, 65536), 1.0)
+        self.assertEqual(self.runner.compute_upper_cap_ratio(3902, 61634, 65536), 1.0)
+        self.assertEqual(self.runner.compute_upper_cap_ratio(12604, 50900, 65536), 0.968994)
+        self.assertIsNone(self.runner.compute_upper_cap_ratio(None, None, 65536))
+        self.assertIsNone(self.runner.compute_upper_cap_ratio(100, 100, 0))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            s_path = Path(tmpdir) / "scores_trunc.jsonl"
+            o_path = Path(tmpdir) / "decision_trunc.json"
+            rows = [
+                {
+                    "task_id": "FM48_CAL_F2_D_02",
+                    "domain": "F2",
+                    "search_structure": "D",
+                    "S_full": 0,
+                    "S_obj": 0,
+                    "finish_reason": "FinishReason.MAX_TOKENS",
+                    "out_tokens": None,
+                    "thinking_tokens": 65536,
+                    "generation_cap": 65536,
+                    "upper_cap_ratio": None,
+                },
+                {
+                    "task_id": "FM48_CAL_F4_B_03",
+                    "domain": "F4",
+                    "search_structure": "B",
+                    "S_full": 70,
+                    "S_obj": 83,
+                    "finish_reason": "FinishReason.MAX_TOKENS",
+                    "out_tokens": 3902,
+                    "thinking_tokens": 61634,
+                    "generation_cap": 65536,
+                    "upper_cap_ratio": 1.0,
+                },
+                {
+                    "task_id": "FM48_CAL_F1_B_01",
+                    "domain": "F1",
+                    "search_structure": "B",
+                    "S_full": 100,
+                    "S_obj": 100,
+                    "finish_reason": "FinishReason.STOP",
+                    "out_tokens": 10000,
+                    "thinking_tokens": 20000,
+                    "generation_cap": 65536,
+                    "upper_cap_ratio": 0.457764,
+                },
+            ]
+            s_path.write_bytes(("\n".join(json.dumps(r) for r in rows) + "\n").encode("utf-8"))
+            proc = subprocess.run(
+                [sys.executable, str(RUNNER_PATH), "--mode", "decide", "--scores-jsonl", str(s_path), "--output-json", str(o_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            rep = json.loads(o_path.read_text(encoding="utf-8"))
+            self.assertEqual(rep["diagnostics"]["direct_truncation_count"], 2)
+            self.assertEqual(rep["diagnostics"]["over_95pct_cap_count"], 2)
+
     def test_ast_assert_zero_and_lf_in_gate_b_files(self) -> None:
         for p in (RUNNER_PATH, EXTRACTOR_PATH, Path(__file__).resolve()):
             raw = p.read_bytes()

@@ -43,6 +43,22 @@ COMMON_INSTRUCTIONS = (
 )
 
 
+def compute_upper_cap_ratio(
+    out_tokens: Optional[int],
+    thinking_tokens: Optional[int],
+    generation_cap: Optional[int],
+) -> Optional[float]:
+    """Compute (out_tokens + thinking_tokens) / generation_cap, treating out_tokens=None as 0 when thinking_tokens is present."""
+    if generation_cap is None or int(generation_cap) <= 0:
+        return None
+    if out_tokens is None and thinking_tokens is None:
+        return None
+    ho = (int(out_tokens) if out_tokens is not None else 0) + (
+        int(thinking_tokens) if thinking_tokens is not None else 0
+    )
+    return round(float(ho) / float(generation_cap), 6)
+
+
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -338,10 +354,7 @@ def run_calibration(
         lat_s = round(time.perf_counter() - t0, 4)
         safe_text = raw_text if raw_text is not None else ""
         ext = extract_final_submission(safe_text)
-        upper_cap_ratio: Optional[float] = None
-        if out_tok is not None and effective_cap > 0:
-            ho = int(out_tok) + (int(think_tok) if think_tok is not None else 0)
-            upper_cap_ratio = round(float(ho) / float(effective_cap), 6)
+        upper_cap_ratio = compute_upper_cap_ratio(out_tok, think_tok, effective_cap)
 
         record = {
             "slot_idx": slot_idx,
@@ -494,11 +507,17 @@ def run_decide(scores_jsonl: Path, output_json: Optional[Path] = None) -> int:
         }
 
     trunc_cnt = sum(1 for r in rows if "MAX_TOKENS" in str(r.get("finish_reason", "")))
-    over_95_cnt = sum(
-        1
-        for r in rows
-        if r.get("upper_cap_ratio") is not None and float(r["upper_cap_ratio"]) > 0.95
-    )
+    over_95_cnt = 0
+    for r in rows:
+        u_val = r.get("upper_cap_ratio")
+        if u_val is None:
+            u_val = compute_upper_cap_ratio(
+                r.get("out_tokens"),
+                r.get("thinking_tokens"),
+                r.get("generation_cap"),
+            )
+        if u_val is not None and float(u_val) > 0.95:
+            over_95_cnt += 1
 
     decision = classify_calibration_mean(mean_full)
     report = {

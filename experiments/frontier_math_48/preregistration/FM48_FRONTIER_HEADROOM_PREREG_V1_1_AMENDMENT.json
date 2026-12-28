@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0.0",
+  "suite_id": "FRONTIER_MATH_48",
+  "base_prereg_id": "FM48_FRONTIER_HEADROOM_PREREG_V1",
+  "amendment_id": "FM48_FRONTIER_HEADROOM_PREREG_V1_1_AMENDMENT",
+  "amended_date": "2026-12-28",
+  "status": "ACTIVE_AMENDMENT",
+  "transparency_disclosure": {
+    "trigger_event": "Gate B Run 01 (24 calibration tasks, gemini-4-helium, G0_LONG_COT, generation_cap=65536)",
+    "observed_gate_b_run_01_metrics": {
+      "n_tasks": 24,
+      "mean_S_full": 90.4167,
+      "mean_S_obj": 90.9583,
+      "stop_completed_count": 21,
+      "stop_completed_mean_S_full": 100.0,
+      "direct_truncation_count": 3,
+      "direct_truncation_rate": 0.125,
+      "effective_over_95pct_cap_count": 4,
+      "effective_over_95pct_cap_rate": 0.1667,
+      "official_decision": "HARDEN_AND_RECALIBRATE"
+    },
+    "post_hoc_disclosure": "This document is a methodological amendment enacted after observing Gate B Run 01 results. The study explicitly does NOT claim unmodified adherence to V1; all pre-amendment V1 artifacts are preserved unchanged for full auditability."
+  },
+  "recalibration_preservation": {
+    "official_max_recalibration_rounds": 1,
+    "official_recalibration_tasks": 24,
+    "official_recalibration_preserved_intact": true
+  },
+  "dev_pilot_04": {
+    "pilot_id": "DEV_PILOT_04",
+    "purpose": "Pre-recalibration engineering development gate to verify whether reverse-engineered, unscaffolded, verification-asymmetric, low-verbosity problems can produce non-saturated STOP completions (40-75 mean, substantial non-truncation losses) without 65k budget confounding.",
+    "n_tasks": 4,
+    "permanent_exclusion_from_official_recalibration_24": true,
+    "permanent_exclusion_from_primary_48": true,
+    "full_public_disclosure_of_results_and_logs": true,
+    "no_unlimited_additional_pilots": true,
+    "stage_p1": {
+      "arm": "G0_LONG_COT",
+      "planned_api_calls": 4,
+      "go_no_go_criteria": {
+        "GREEN_all_required": {
+          "N_invalid": 0,
+          "N_cut": 0,
+          "M_all_min": 40.0,
+          "M_all_max": 75.0,
+          "N_substantial_loss_stop_le_80_min": 2,
+          "N_partial_stop_30_to_79_min": 1,
+          "N_perfect_max": 2,
+          "N_U95_max": 1,
+          "U_median_max": 0.85,
+          "action": "PROCEED_TO_STAGE_P2"
+        },
+        "RED_any_triggers": [
+          "N_cut >= 2",
+          "all valid STOP responses score 100",
+          "M_all > 85.0",
+          "M_stop >= 90.0 and N_substantial_loss_stop_le_80 <= 1",
+          "M_all < 25.0",
+          "any critical mathematical defect invalidating a task (N_invalid >= 1 with structural breakdown)",
+          "all score losses occur exclusively on truncated (MAX_TOKENS) responses"
+        ],
+        "RED_action": "STOP_AND_CONSIDER_PIVOT_DO_NOT_RUN_OFFICIAL_RECALIBRATION",
+        "AMBER_definition": "Neither GREEN nor RED",
+        "AMBER_action": "DIAGNOSE_EXISTING_RESPONSES_ONLY_NO_UNLIMITED_ADDITIONAL_PILOTS"
+      }
+    },
+    "stage_p2": {
+      "entry_condition": "STAGE_P1_GREEN_ONLY",
+      "arms": ["G3_SIX_ROLE_TOT", "G5_ROLE_FREE_MATCHED"],
+      "planned_api_calls": 8,
+      "purpose": "Budget-confounding and submission-completion check only",
+      "math_scores_sealed_until_primary_spec_lock": true,
+      "task_family_selection_from_g3_g5_scores_forbidden": true,
+      "red_criteria": [
+        "truncation_count >= 2 in either G3_SIX_ROLE_TOT or G5_ROLE_FREE_MATCHED",
+        "multiple missing final submissions in either arm"
+      ],
+      "red_action": "REDESIGN_PROMPT_AND_VERBOSITY_LOAD"
+    }
+  },
+  "primary_estimand_clarification": {
+    "estimand_definition": "Total effect of structured prompting arm (G3_SIX_ROLE_TOT vs G0_LONG_COT; and G5_ROLE_FREE_MATCHED contrasts) on submittable deliverable quality (S_full and S_obj) under identical model, identical single-call API configuration, and identical 65,536-token generation cap.",
+    "internal_thinking_absorption_status": "MECHANISTIC_HYPOTHESIS_ONLY",
+    "tost_interpretation_rule": "Practical equivalence under TOST establishes equivalence of submittable deliverable quality within [-5.0, +5.0] points under the fixed 65,536-token budget; 'absorption into internal thinking' is treated strictly as a mechanistic hypothesis rather than a fact directly proved by TOST."
+  },
+  "accompanying_protocol_fixes": [
+    {
+      "id": "MAJOR_M09",
+      "target": "experiments/frontier_math_48/prompts/arm_templates.json",
+      "summary": "Aligned G5_ROLE_FREE_MATCHED stages 1-2 and 6 neutral analytical viewpoints 1-to-1 with G3_SIX_ROLE_TOT so the G3 vs G5 contrast isolates role/persona framing alone."
+    },
+    {
+      "id": "MINOR_m01",
+      "target": "experiments/frontier_math_48/runner/run_fm48_calibration.py & analysis/fm48_stats.py",
+      "summary": "Fixed upper_cap_ratio and over_95pct_cap computation when out_tokens is None and thinking_tokens is non-None (thinking-only 100% cap exhaustion)."
+    }
+  ]
+}

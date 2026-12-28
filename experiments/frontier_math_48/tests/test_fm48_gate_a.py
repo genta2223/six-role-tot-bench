@@ -154,6 +154,28 @@ class TestFM48GateA(unittest.TestCase):
         self.assertLess(rm["delta_p_H"], 0.0)
         self.assertFalse(rm["cap_warnings"]["any_cap_warning"])
 
+        # Thinking-only 100% cap exhaustion (out_tokens=None, thinking_tokens=65536, upper_cap_ratio=None)
+        trunc_recs = [
+            {"arm_id": "G0_LONG_COT", "S_full": 0, "out_tokens": None, "thinking_tokens": 65536, "total_tokens": 66500, "finish_reason": "FinishReason.MAX_TOKENS", "generation_cap": 65536, "upper_cap_ratio": None},
+            {"arm_id": "G3_SIX_ROLE_TOT", "S_full": 80, "out_tokens": 4000, "thinking_tokens": 20000, "total_tokens": 25000, "finish_reason": "FinishReason.STOP", "generation_cap": 65536, "upper_cap_ratio": 0.366211},
+        ]
+        rm_trunc = self.stats.compute_resource_metrics(trunc_recs)
+        self.assertEqual(rm_trunc["over_95_rate_a"], 1.0)
+        self.assertEqual(rm_trunc["max_U_a"], 1.0)
+        self.assertTrue(rm_trunc["cap_warnings"]["over_95pct_utilization_warning"])
+
+    def test_preregistration_v1_1_amendment_present(self) -> None:
+        amend_json = FM48_ROOT / "preregistration" / "FM48_FRONTIER_HEADROOM_PREREG_V1_1_AMENDMENT.json"
+        amend_md = FM48_ROOT / "preregistration" / "FM48_FRONTIER_HEADROOM_PREREG_V1_1_AMENDMENT.md"
+        self.assertTrue(amend_json.exists())
+        self.assertTrue(amend_md.exists())
+        doc = json.loads(amend_json.read_text(encoding="utf-8"))
+        self.assertEqual(doc["amendment_id"], "FM48_FRONTIER_HEADROOM_PREREG_V1_1_AMENDMENT")
+        self.assertEqual(doc["base_prereg_id"], "FM48_FRONTIER_HEADROOM_PREREG_V1")
+        self.assertTrue(doc["recalibration_preservation"]["official_recalibration_preserved_intact"])
+        self.assertEqual(doc["dev_pilot_04"]["n_tasks"], 4)
+        self.assertTrue(doc["dev_pilot_04"]["permanent_exclusion_from_primary_48"])
+
     def test_validator_cli_pass_and_negative_rejection(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(VALIDATOR_PATH), "--verify-gate-a"],

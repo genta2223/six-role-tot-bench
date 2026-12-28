@@ -456,8 +456,8 @@ def compute_resource_metrics(
     def _agg(sub: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
         n = len(sub)
         s_sum = sum(float(r["S_full"]) for r in sub)
-        o_sum = sum(int(r["out_tokens"]) for r in sub)
-        t_sum = sum(int(r["total_tokens"]) for r in sub)
+        o_sum = sum(int(r["out_tokens"]) for r in sub if r.get("out_tokens") is not None)
+        t_sum = sum(int(r["total_tokens"]) for r in sub if r.get("total_tokens") is not None)
         has_think = all(r.get("thinking_tokens") is not None for r in sub)
         h_sum: Optional[int] = sum(int(r["thinking_tokens"]) for r in sub) if has_think else None
         p_h: Optional[float] = (
@@ -470,8 +470,10 @@ def compute_resource_metrics(
             u_val = r.get("upper_cap_ratio")
             if u_val is None:
                 cap = float(r.get("generation_cap") or 0)
-                if cap > 0:
-                    ho = int(r["out_tokens"]) + (int(r["thinking_tokens"]) if r.get("thinking_tokens") is not None else 0)
+                if cap > 0 and (r.get("out_tokens") is not None or r.get("thinking_tokens") is not None):
+                    ho = (int(r["out_tokens"]) if r.get("out_tokens") is not None else 0) + (
+                        int(r["thinking_tokens"]) if r.get("thinking_tokens") is not None else 0
+                    )
                     u_val = float(ho) / cap
             if u_val is not None:
                 uf = float(u_val)
