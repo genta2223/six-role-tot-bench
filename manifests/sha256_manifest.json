@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 280,
+  "file_count": 283,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -811,6 +811,14 @@
       "sha256": "2b2d88ad16da17c17331ccec256a3796f1f3ab0913eec1709fd9e62ffd9468b6",
       "bytes": 7910
     },
+    "experiments/frontier_math_48/runner/fm48_extractor.py": {
+      "sha256": "16ced2df66e1dfba4c45a564b1a96d5af68215c432227dcc9ff9306447c0d47f",
+      "bytes": 1440
+    },
+    "experiments/frontier_math_48/runner/run_fm48_calibration.py": {
+      "sha256": "c052534c38ef1656344bcfd0cebcf4b7edff6209c4ac32d5dcd432e60e313f70",
+      "bytes": 23249
+    },
     "experiments/frontier_math_48/schemas/design_card_schema.json": {
       "sha256": "78d111a9cde16914b7dd54e546a3683ade546e385b030d41103e746b0376f8e3",
       "bytes": 1760
@@ -830,6 +838,10 @@
     "experiments/frontier_math_48/tests/test_fm48_gate_a.py": {
       "sha256": "fbcfc675eef9b321b5e4095d87f2c63f38494e5e468e509d70410d44cd1ad89e",
       "bytes": 10007
+    },
+    "experiments/frontier_math_48/tests/test_fm48_gate_b_runner.py": {
+      "sha256": "8811d6e058fc3697a0239d00a2ee7174934e6c8cf3e515a87f2184d0ec3dfbb2",
+      "bytes": 11835
     },
     "experiments/frontier_math_5/blind_packs/gemini-3.1-flash-lite/grade_prompt_FM5_P1.md": {
       "sha256": "0503a8c2bd8ecf3a390063b4b52e48203512798b09f36236ccc11cc236937092",
