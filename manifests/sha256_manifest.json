@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "phase": "PURE_DISCOVERY",
-  "file_count": 270,
+  "file_count": 280,
   "files": {
     ".gitattributes": {
       "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
@@ -790,6 +790,46 @@
     "experiments/cycle3c_zero_api_closure/tests/test_cycle3c.py": {
       "sha256": "864d9c8ad8bc12e672663ff3fe0fc48cffc1623f224f6e7b9140d133b42f5880",
       "bytes": 6768
+    },
+    "experiments/frontier_math_48/README.md": {
+      "sha256": "4ec1869dd8a0af1ab54f8eba40ea802cf7036c059cac2ad2bb225e471f54ee9b",
+      "bytes": 3132
+    },
+    "experiments/frontier_math_48/analysis/fm48_stats.py": {
+      "sha256": "09fde675dd4fff3e1c9295a897d3720d0c99fbbb726709b3ae4b14b5272367e1",
+      "bytes": 17553
+    },
+    "experiments/frontier_math_48/preregistration/FM48_FRONTIER_HEADROOM_PREREG_V1.json": {
+      "sha256": "2007f74e5e019bdb599339097583684e9944cab942ed1c23bab91fb6e16a341d",
+      "bytes": 7688
+    },
+    "experiments/frontier_math_48/preregistration/FM48_FRONTIER_HEADROOM_PREREG_V1.md": {
+      "sha256": "05fe57be1486d51ceba864e29b227f00727d1fd051d51e858dd481dbd2f24b9a",
+      "bytes": 5561
+    },
+    "experiments/frontier_math_48/prompts/arm_templates.json": {
+      "sha256": "2b2d88ad16da17c17331ccec256a3796f1f3ab0913eec1709fd9e62ffd9468b6",
+      "bytes": 7910
+    },
+    "experiments/frontier_math_48/schemas/design_card_schema.json": {
+      "sha256": "78d111a9cde16914b7dd54e546a3683ade546e385b030d41103e746b0376f8e3",
+      "bytes": 1760
+    },
+    "experiments/frontier_math_48/schemas/grader_result_schema.json": {
+      "sha256": "e6e6b34a8a3209a0c41244b0f457c48ed8211f6d0224f62ccfda651dc5bc539e",
+      "bytes": 2513
+    },
+    "experiments/frontier_math_48/schemas/task_schema.json": {
+      "sha256": "0a392a753f4364c8c2d006f87475d1601f7c59a187efc1b6b0e339503c7f0f13",
+      "bytes": 2823
+    },
+    "experiments/frontier_math_48/scripts/fm48_validator.py": {
+      "sha256": "f539f98111f6ef9b12f91f1417fe6e8adbbe960b6c69ff598007502d78880a0a",
+      "bytes": 10420
+    },
+    "experiments/frontier_math_48/tests/test_fm48_gate_a.py": {
+      "sha256": "fbcfc675eef9b321b5e4095d87f2c63f38494e5e468e509d70410d44cd1ad89e",
+      "bytes": 10007
     },
     "experiments/frontier_math_5/blind_packs/gemini-3.1-flash-lite/grade_prompt_FM5_P1.md": {
       "sha256": "0503a8c2bd8ecf3a390063b4b52e48203512798b09f36236ccc11cc236937092",

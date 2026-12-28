@@ -1,0 +1,221 @@
+{
+  "schema_version": "1.0.0",
+  "suite_id": "FRONTIER_MATH_48",
+  "prereg_id": "FM48_FRONTIER_HEADROOM_PREREG_V1",
+  "gate": "GATE_A_DESIGN_LOCK",
+  "primary_model": "gemini-4-helium",
+  "comparison_model": "gemini-3.5-flash",
+  "primary_arms": [
+    "G0_LONG_COT",
+    "G3_SIX_ROLE_TOT",
+    "G5_ROLE_FREE_MATCHED"
+  ],
+  "comparison_arms": [
+    "G0_LONG_COT",
+    "G3_SIX_ROLE_TOT"
+  ],
+  "sealed_storage_root": "G:\\マイドライブ\\six-role-tot-bench-sealed\\frontier_math_48\\",
+  "task_design": {
+    "n_calibration_tasks": 24,
+    "calibration_design": {
+      "domains": ["F1", "F2", "F3", "F4"],
+      "search_structures": ["B", "D"],
+      "difficulty_levels": ["L2", "L3", "L4"],
+      "per_cell": 1,
+      "strictly_independent_from_primary": true,
+      "reuse_for_primary_selection_forbidden": true
+    },
+    "n_primary_tasks": 48,
+    "primary_design": {
+      "domains": {
+        "F1": "Analysis / Variational & Functional Equations",
+        "F2": "Linear Algebra / Representation & Spectral Structure",
+        "F3": "Probability / Combinatorial Stochastics & Phase Transitions",
+        "F4": "Combinatorics / Extremal Optimization & Games"
+      },
+      "search_structures": {
+        "B": "Breadth / Multi-Path Search",
+        "D": "Depth / Single-Track Deep Derivation"
+      },
+      "tasks_per_domain_structure_cell": 6,
+      "trap_clean_per_cell": {
+        "Trap": 3,
+        "Clean": 3
+      },
+      "author_sources": {
+        "SourceA": 16,
+        "SourceB": 16,
+        "SourceC": 16
+      }
+    },
+    "n_reserve_tasks": 16,
+    "reserve_design": {
+      "cells": 8,
+      "per_cell": 2,
+      "replacement_allowed_reasons": [
+        "MATHEMATICAL_DEFECT",
+        "DUPLICATE_OR_ISOMORPHIC",
+        "CONTAMINATION_OR_LEAKAGE"
+      ],
+      "replacement_order": "PREREGISTERED_FIXED_RANK",
+      "score_based_replacement_forbidden": true
+    }
+  },
+  "calibration_target": {
+    "target_model": "gemini-4-helium",
+    "target_arm": "G0_LONG_COT",
+    "target_mean_range": [55.0, 75.0],
+    "target_center_range": [55.0, 65.0],
+    "max_recalibration_rounds": 1,
+    "recalibration_additional_api_calls": 24,
+    "adjustment_rules": [
+      {"condition": "mean > 85.0", "action": "HARDEN_AND_RECALIBRATE"},
+      {"condition": "75.0 < mean <= 85.0", "action": "INCREASE_L3_L4_SHARE"},
+      {"condition": "55.0 <= mean <= 75.0", "action": "MAINTAIN_DISTRIBUTION"},
+      {"condition": "40.0 <= mean < 55.0", "action": "INCREASE_L2_L3_SHARE"},
+      {"condition": "25.0 <= mean < 40.0", "action": "EASE_AND_RECALIBRATE"},
+      {"condition": "mean < 25.0", "action": "STOP_AND_REDESIGN"}
+    ]
+  },
+  "generation_config": {
+    "temperature": 0.3,
+    "generation_cap": 65536,
+    "cap_policy": "VERIFY_MODEL_ACCEPTANCE_THEN_LOCK",
+    "repetitions": 1,
+    "technical_retry_limit": 2,
+    "exclude_truncation": false,
+    "single_api_call_per_slot": true
+  },
+  "scoring": {
+    "total_points": 100,
+    "rubric_breakdown": {
+      "final_value_or_classification": 20,
+      "construction_or_witness": 20,
+      "core_lemma_or_certificate": 25,
+      "boundary_and_exceptions": 15,
+      "proof_completeness": 20
+    },
+    "min_mechanically_verified_points_target": 80,
+    "recorded_score_metrics": ["S_full", "S_obj"],
+    "no_llm_only_override_of_S_obj": true
+  },
+  "statistical_plan": {
+    "primary_test": {
+      "name": "Helium_G3_minus_G0_paired_t",
+      "model": "gemini-4-helium",
+      "contrast": "G3_SIX_ROLE_TOT - G0_LONG_COT",
+      "unit": "task_id (N=48)",
+      "test_type": "two_sided_paired_t_test",
+      "alpha": 0.05,
+      "target_effect": 10.0,
+      "equivalence_margin": 5.0,
+      "tost_alpha": 0.05
+    },
+    "secondary_tests_holm": [
+      {
+        "id": "SEC_1",
+        "name": "Helium_G5_minus_G0",
+        "model": "gemini-4-helium",
+        "contrast": "G5_ROLE_FREE_MATCHED - G0_LONG_COT",
+        "method": "two_sided_paired_t_test"
+      },
+      {
+        "id": "SEC_2",
+        "name": "Helium_G3_minus_G5",
+        "model": "gemini-4-helium",
+        "contrast": "G3_SIX_ROLE_TOT - G5_ROLE_FREE_MATCHED",
+        "method": "two_sided_paired_t_test"
+      },
+      {
+        "id": "SEC_3",
+        "name": "Helium_Breadth_minus_Depth_interaction",
+        "model": "gemini-4-helium",
+        "contrast": "(G3 - G0)_B - (G3 - G0)_D",
+        "method": "welch_two_sided_t_test"
+      },
+      {
+        "id": "SEC_4",
+        "name": "Helium_minus_Flash_model_interaction_Theta",
+        "models": ["gemini-4-helium", "gemini-3.5-flash"],
+        "contrast": "(G3 - G0)_Helium - (G3 - G0)_Flash",
+        "method": "two_sided_paired_t_test"
+      }
+    ],
+    "holm_correction_family_size": 4,
+    "robustness_checks": {
+      "mc_sign_flip_iterations": 1000000,
+      "mc_sign_flip_seed": 20261228,
+      "stratified_bootstrap": true,
+      "leave_one_out_suites": ["LOTO", "LODO", "LOSO"],
+      "record_influence_max": true,
+      "cap_proximity_warning_thresholds": {
+        "direct_truncation_rate_ge": 0.10,
+        "between_arm_truncation_gap_ge": 0.10,
+        "over_95pct_cap_utilization_rate_ge": 0.25
+      }
+    },
+    "primary_verdict_classes": [
+      "STRONG_POSITIVE_PERFORMANCE_EFFECT",
+      "MODEST_POSITIVE_PERFORMANCE_EFFECT",
+      "PRACTICALLY_EQUIVALENT_NULL",
+      "INCONCLUSIVE_UNDERPOWERED_OR_BORDERLINE",
+      "MODEST_NEGATIVE_PERFORMANCE_EFFECT",
+      "STRONG_NEGATIVE_PERFORMANCE_EFFECT"
+    ]
+  },
+  "predictions": [
+    {
+      "id": "P01",
+      "topic": "Primary performance effect (Helium G3 - G0)",
+      "jackpot_condition": "mean_diff >= +10.0, two_sided_p < 0.05, CI95_lo > 0, LOTO sign stable",
+      "retreat_condition": "TOST_p < 0.05 within [-5.0, +5.0] OR mean_diff <= 0 with p < 0.05"
+    },
+    {
+      "id": "P02",
+      "topic": "Role vs structure decomposition (Helium G3 - G5 vs G5 - G0)",
+      "jackpot_condition": "G3 - G5 > 0 (Holm p < 0.05) indicating role-label benefit beyond matched 4-step procedure",
+      "retreat_condition": "G5 - G0 >= G3 - G0 or G3 - G5 <= 0 indicating procedure rather than role framing drives effect"
+    },
+    {
+      "id": "P03",
+      "topic": "Search-structure interaction (Breadth B vs Depth D)",
+      "jackpot_condition": "Welch interaction (G3 - G0)_B - (G3 - G0)_D > 0 with Holm p < 0.05",
+      "retreat_condition": "Interaction <= 0 or Holm p >= 0.05 across B and D cells"
+    },
+    {
+      "id": "P04",
+      "topic": "Cross-tier model interaction Theta (Helium - Flash)",
+      "jackpot_condition": "Theta = (G3 - G0)_Helium - (G3 - G0)_Flash > 0 with Holm p < 0.05 (headroom unlocks G3)",
+      "retreat_condition": "Theta <= 0 or no divergence between Helium and Flash once non-saturated"
+    },
+    {
+      "id": "P05",
+      "topic": "Thinking-share shift delta p_H = p_H(G3) - p_H(G0)",
+      "jackpot_condition": "delta p_H < 0 replicated across all LOTO/LODO subsets (consistent formatting shift)",
+      "retreat_condition": "delta p_H >= 0 or unstable sign across domains"
+    },
+    {
+      "id": "P06",
+      "topic": "Objective vs full score alignment (S_obj vs S_full)",
+      "jackpot_condition": "Direction and significance of G3 - G0 agree between S_full and S_obj",
+      "retreat_condition": "Primary conclusion reverses when restricted to mechanically verified S_obj"
+    }
+  ],
+  "planned_api_calls": {
+    "menu_c_minimum_recommended": {
+      "total": 168,
+      "breakdown": {
+        "calibration_helium_g0": 24,
+        "primary_helium_g0_g3_g5": 144
+      }
+    },
+    "menu_d_full_recommended": {
+      "total": 264,
+      "breakdown": {
+        "calibration_helium_g0": 24,
+        "primary_helium_g0_g3_g5": 144,
+        "comparison_flash_g0_g3": 96
+      }
+    }
+  }
+}

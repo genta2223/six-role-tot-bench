@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/genta2223/six-role-tot-bench/experiments/frontier_math_48/schemas/task_schema.json",
+  "title": "FM48 Sealed Task Schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "split",
+    "domain",
+    "search_structure",
+    "trap_type",
+    "difficulty_level",
+    "source_id",
+    "statement",
+    "reference_solution",
+    "mechanical_verifier_spec",
+    "rubric_100"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "pattern": "^FM48_(CAL|PRI|RES)_F[1-4]_[BD]_[0-9]{2}$"
+    },
+    "split": {
+      "type": "string",
+      "enum": ["calibration", "primary", "reserve"]
+    },
+    "domain": {
+      "type": "string",
+      "enum": ["F1", "F2", "F3", "F4"]
+    },
+    "search_structure": {
+      "type": "string",
+      "enum": ["B", "D"]
+    },
+    "trap_type": {
+      "type": "string",
+      "enum": ["Trap", "Clean"]
+    },
+    "difficulty_level": {
+      "type": "string",
+      "enum": ["L2", "L3", "L4"]
+    },
+    "source_id": {
+      "type": "string",
+      "enum": ["SourceA", "SourceB", "SourceC"]
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 80
+    },
+    "reference_solution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["final_answer", "proof_outline"],
+      "properties": {
+        "final_answer": {"type": "string", "minLength": 1},
+        "proof_outline": {"type": "string", "minLength": 20}
+      }
+    },
+    "mechanical_verifier_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verifier_type", "objective_max_points", "deterministic_qa_count"],
+      "properties": {
+        "verifier_type": {
+          "type": "string",
+          "enum": ["symbolic_exact", "certificate_checker", "numeric_and_symbolic", "hybrid_rubric"]
+        },
+        "objective_max_points": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "deterministic_qa_count": {
+          "type": "integer",
+          "minimum": 4
+        }
+      }
+    },
+    "rubric_100": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "final_value_or_classification",
+        "construction_or_witness",
+        "core_lemma_or_certificate",
+        "boundary_and_exceptions",
+        "proof_completeness"
+      ],
+      "properties": {
+        "final_value_or_classification": {"type": "integer", "const": 20},
+        "construction_or_witness": {"type": "integer", "const": 20},
+        "core_lemma_or_certificate": {"type": "integer", "const": 25},
+        "boundary_and_exceptions": {"type": "integer", "const": 15},
+        "proof_completeness": {"type": "integer", "const": 20}
+      }
+    }
+  }
+}

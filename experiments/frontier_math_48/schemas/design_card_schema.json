@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/genta2223/six-role-tot-bench/experiments/frontier_math_48/schemas/design_card_schema.json",
+  "title": "FM48 Task Design Card Schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "split",
+    "domain",
+    "search_structure",
+    "trap_type",
+    "difficulty_level",
+    "source_id",
+    "core_math_signature",
+    "verification_plan"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "pattern": "^FM48_(CAL|PRI|RES)_F[1-4]_[BD]_[0-9]{2}$"
+    },
+    "split": {
+      "type": "string",
+      "enum": ["calibration", "primary", "reserve"]
+    },
+    "domain": {
+      "type": "string",
+      "enum": ["F1", "F2", "F3", "F4"]
+    },
+    "search_structure": {
+      "type": "string",
+      "enum": ["B", "D"]
+    },
+    "trap_type": {
+      "type": "string",
+      "enum": ["Trap", "Clean"]
+    },
+    "difficulty_level": {
+      "type": "string",
+      "enum": ["L2", "L3", "L4"]
+    },
+    "source_id": {
+      "type": "string",
+      "enum": ["SourceA", "SourceB", "SourceC"]
+    },
+    "reserve_rank": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 2
+    },
+    "core_math_signature": {
+      "type": "string",
+      "minLength": 16
+    },
+    "verification_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mechanically_verifiable_points", "verification_method"],
+      "properties": {
+        "mechanically_verifiable_points": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "verification_method": {
+          "type": "string",
+          "minLength": 8
+        }
+      }
+    }
+  }
+}
