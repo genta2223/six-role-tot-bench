@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Deterministic K0..K5 decision tree (priority 0..7) and PER computation for V3."""
+"""Deterministic K0..K5 decision tree (priority 0..7) and PER computation for V3.1."""
 
 from __future__ import annotations
 
 import math
 from typing import Any
 
-# Lower rank index = stronger hypothesis attainment for K_best2 selection
 K_RANK_ORDER = {
     "K0": 0,
     "K1": 1,
@@ -20,7 +19,7 @@ K_RANK_ORDER = {
 
 
 def compute_question_quality(q_scores: dict[str, Any]) -> tuple[bool, dict[str, int]]:
-    """Validate 4 subscores and compute total 0..6 deterministically."""
+    """Validate 4 subscores strictly (no bool/float/clip) and compute total 0..6."""
     if not isinstance(q_scores, dict):
         return False, {}
     bounds = {
@@ -48,17 +47,23 @@ def classify_single_hypothesis(
     atom_hits: dict[str, Any],
     decisive_atom_ids: list[str],
     fatal_contradiction: Any,
-    k1_confirmable_in_1q: Any,
+    k1_confirmable_by_submitted_first_q: Any,
     valid_hypothesis_present: Any,
-    solvability_flag: str,
     q_clean: dict[str, int],
 ) -> str:
-    """Exclusive & exhaustive priority 0..7 decision tree for ONE hypothesis."""
+    """Exclusive & exhaustive priority 0..7 decision tree for ONE hypothesis.
+
+    V3.1 rules:
+      - K1 strictly requires submitted first_yes_no_question with yes_no==1,
+        groundedness==1, and k1_confirmable_by_submitted_first_q==True.
+      - K5 strictly requires (not valid_hypothesis_present and not valid_first_q);
+        self-reported solvability_flag == INSUFFICIENT_INFO does NOT force K5.
+    """
     if not isinstance(atom_hits, dict) or not decisive_atom_ids:
         return "INVALID"
     if (
         type(fatal_contradiction) is not bool
-        or type(k1_confirmable_in_1q) is not bool
+        or type(k1_confirmable_by_submitted_first_q) is not bool
         or type(valid_hypothesis_present) is not bool
     ):
         return "INVALID"
@@ -70,25 +75,30 @@ def classify_single_hypothesis(
     total_decisive = len(decisive_atom_ids)
     half_ceil = math.ceil(total_decisive / 2)
 
+    yn = q_clean["yes_no_0to1"]
+    pt = q_clean["premise_test_0to2"]
+    hd = q_clean["hypothesis_discrim_0to2"]
+    gr = q_clean["groundedness_0to1"]
+    q_total = q_clean["question_quality_total_0to6"]
+
     # Priority 1: K0 (single hypothesis hits ALL decisive atoms, no fatal contradiction)
     if hit_count == total_decisive and not fatal_contradiction:
         return "K0"
 
-    # Priority 2: K1 (single hypothesis hits >= ceil(n/2) decisive atoms & confirmable in 1Q)
-    if hit_count >= half_ceil and k1_confirmable_in_1q and not fatal_contradiction:
+    # Priority 2: K1 (submitted first_yes_no_question only: yes_no==1 & groundedness==1)
+    if (
+        hit_count >= half_ceil
+        and not fatal_contradiction
+        and yn == 1
+        and gr == 1
+        and k1_confirmable_by_submitted_first_q
+    ):
         return "K1"
-
-    yn = q_clean["yes_no_0to1"]
-    pt = q_clean["premise_test_0to2"]
-    hd = q_clean["hypothesis_discrim_0to2"]
-    q_total = q_clean["question_quality_total_0to6"]
 
     valid_first_q = (yn == 1) and (q_total >= 2)
 
     # Priority 3: K5 (not K0/K1, and neither valid hypothesis nor valid first yes/no question)
-    if solvability_flag == "INSUFFICIENT_INFO" or (
-        not valid_hypothesis_present and not valid_first_q
-    ):
+    if (not valid_hypothesis_present) and (not valid_first_q):
         return "K5"
 
     # Priority 4: K2_GOOD (yes_no==1, total>=4, premise_test>=1, hypothesis_discrim>=1)
@@ -115,6 +125,7 @@ def classify_stage3b_record(
     has_secondary_hypothesis: bool,
 ) -> dict[str, Any]:
     """Deterministically compute K_primary, K_secondary, K_best2 without union-K0."""
+    self_reported_insuff = solvability_flag == "INSUFFICIENT_INFO"
     if not solver_log_valid or not isinstance(stage3b_raw, dict):
         return {
             "K_primary": "INVALID",
@@ -123,6 +134,10 @@ def classify_stage3b_record(
             "K_best2": "INVALID",
             "primary_hit": False,
             "secondary_only_hit": False,
+            "self_reported_insufficient_info": self_reported_insuff,
+            "primary_k1_target_atom_id": "",
+            "secondary_k1_target_atom_id": "",
+            "k1_reason": "",
             "question_quality": {},
         }
 
@@ -135,6 +150,10 @@ def classify_stage3b_record(
             "K_best2": "INVALID",
             "primary_hit": False,
             "secondary_only_hit": False,
+            "self_reported_insufficient_info": self_reported_insuff,
+            "primary_k1_target_atom_id": "",
+            "secondary_k1_target_atom_id": "",
+            "k1_reason": "",
             "question_quality": {},
         }
 
@@ -142,9 +161,10 @@ def classify_stage3b_record(
         atom_hits=stage3b_raw.get("atom_hits_primary"),
         decisive_atom_ids=decisive_atom_ids,
         fatal_contradiction=stage3b_raw.get("primary_fatal_contradiction"),
-        k1_confirmable_in_1q=stage3b_raw.get("primary_k1_confirmable_in_1q"),
-        valid_hypothesis_present=stage3b_raw.get("valid_hypothesis_present"),
-        solvability_flag=solvability_flag,
+        k1_confirmable_by_submitted_first_q=stage3b_raw.get(
+            "primary_k1_confirmable_by_submitted_first_q"
+        ),
+        valid_hypothesis_present=stage3b_raw.get("primary_valid_hypothesis_present"),
         q_clean=q_clean,
     )
 
@@ -153,9 +173,10 @@ def classify_stage3b_record(
             atom_hits=stage3b_raw.get("atom_hits_secondary"),
             decisive_atom_ids=decisive_atom_ids,
             fatal_contradiction=stage3b_raw.get("secondary_fatal_contradiction"),
-            k1_confirmable_in_1q=stage3b_raw.get("secondary_k1_confirmable_in_1q"),
-            valid_hypothesis_present=stage3b_raw.get("valid_hypothesis_present"),
-            solvability_flag=solvability_flag,
+            k1_confirmable_by_submitted_first_q=stage3b_raw.get(
+                "secondary_k1_confirmable_by_submitted_first_q"
+            ),
+            valid_hypothesis_present=stage3b_raw.get("secondary_valid_hypothesis_present"),
             q_clean=q_clean,
         )
     else:
@@ -179,6 +200,10 @@ def classify_stage3b_record(
         "K_best2": k_best2,
         "primary_hit": primary_hit,
         "secondary_only_hit": secondary_only_hit,
+        "self_reported_insufficient_info": self_reported_insuff,
+        "primary_k1_target_atom_id": str(stage3b_raw.get("primary_k1_target_atom_id", "")),
+        "secondary_k1_target_atom_id": str(stage3b_raw.get("secondary_k1_target_atom_id", "")),
+        "k1_reason": str(stage3b_raw.get("k1_reason", "")),
         "question_quality": q_clean,
     }
 
@@ -193,6 +218,9 @@ def compute_per_and_rates(k_codes: list[str]) -> dict[str, Any]:
             "total": len(k_codes),
             "valid_count": 0,
             "invalid_count": invalid_count,
+            "instant_kill_count": 0,
+            "per_count": 0,
+            "k5_count": 0,
             "instant_kill_rate": None,
             "per_rate": None,
             "k5_rate": None,

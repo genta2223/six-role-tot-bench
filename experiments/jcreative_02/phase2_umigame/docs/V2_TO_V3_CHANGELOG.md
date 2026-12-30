@@ -49,3 +49,35 @@
 | `V2-m-06` | 原型 ID・原子 ID の重複検査 | `verify_phase2_lock_v3.py` で重複禁止検査 | `scripts/verify_phase2_lock_v3.py` |
 | `V2-m-07` | 読み取り専用検証時のファイル書き込みゼロ保証 | `--verify-manifest` は書き込み処理を持たない構造に分離 | `scripts/verify_phase2_lock_v3.py` |
 | `V2-m-08` | Stage 3A プロンプトからの合否推奨（`work_lock_recommendation`）分離 | Stage 3A は事実記録のみ、合否は `work_lock_gate_v3.py` で機械確定 | `prompts/v3/eval_stage3a_manipulation_check.md`, `scripts/work_lock_gate_v3.py` |
+
+---
+
+# V3 → V3.1 最終監査指摘全件対応表（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3`）
+
+## BLOCKER（V3-B-01〜V3-B-11）
+
+| ID | 指摘概要 | V3.1 解消内容 |
+|---|---|---|
+| `V3-B-01` | K5 が自己申告 `INSUFFICIENT_INFO` で強制される仕様不整合 | OR 強制を削除し `not valid_hypothesis_present and not valid_first_q` に限定、自己申告は副次指標へ分離 |
+| `V3-B-02` | K1 が仮想質問を許容し曖昧 | 提出済み `first_yes_no_question`（`yes_no==1` かつ `groundedness==1` かつ `k1_confirmable_by_submitted_first_q==true`）に厳格限定＋対象原子・理由保存 |
+| `V3-B-03` | Work Lock 停止判定後も Stage 2〜4 が続行される | Stage 1+3A 直後に `decision != PROCEED_TO_STAGE2` なら即停止（後続 API 0 件・`confirmatory_analysis_executed: false`） |
+| `V3-B-04` | 送信前試行台帳がなく失敗・タイムアウト再送で 256 超過リスク | `attempt_ledger.jsonl` へ送信前 `ATTEMPTED` 永続追記・フラッシュ、台帳総試行 `<= 256` 厳格強制、INVALID/UNKNOWN 自動再送禁止 |
+| `V3-B-05` | `--mode analyze` でログ削除リスク・既存本番ログ上書き保護不足 | `analyze` 完全読み取り専用化、`--mode run` 非 resume 既存ログ即拒否（`EXISTING_LOG_PROTECTED`） |
+| `V3-B-06` | dry-run と本番ログの分離・起源メタデータ・resume 整合性検査不足 | `dry_run/` vs `production/` 分離、全レコードへ `execution_mode`/`is_mock`/`bundle_sha256` 等刻印、混入・不一致・重複 `slot_id` 即停止 |
+| `V3-B-07` | `--mode run` / `analyze` で `--out-dir` 未指定時に一時フォルダ消滅 | `--mode run`・`analyze` は `--out-dir` 必須（一時フォルダは `dry-run` 専用） |
+| `V3-B-08` | `--mode run` 前の外部期待 Bundle SHA-256 検証・二重起動ロック未強制 | `--expected-bundle-sha256` 必須＋実行前読み取り専用検証＋`run.lock` 排他ロック |
+| `V3-B-09` | Primary I で `INVALID` を `0.0` 変換する欠測バイアス | `INVALID` 除外・完全対応 2 解き手原型のみ集計、有効原型 `<= 6` なら `ANALYSIS_HALTED_INSUFFICIENT_VALID_DATA` |
+| `V3-B-10` | 全 6 Stage 応答スキーマ検証不足（範囲外自動変換リスク） | 全 6 Stage 厳密型・範囲・ID 一致検証（自動クリップ禁止、不正値は即 `INVALID`） |
+| `V3-B-11` | 最終集計に事前登録全分析項目が未統合 | `stats_analyzer_v3.py`＋ランナー最終出力に全指標・Bootstrap・LOPO・U07/U08 除外・Solver 層別・P1〜P8・人間監査抽出を統合 |
+
+## MAJOR（V3-M-01〜V3-M-12）＆ MINOR（V3-m-01〜V3-m-05）
+
+- `V3-M-01`: `R-58` を V3.1 マニフェスト登録済み Python ファイル集合で自己完結化。
+- `V3-M-02`: `shared_truth_d_on` の「穏やか」集中を 0/8（`<= 2/8`）へ自然分散（全 8 原型 OFF/ON 文字数差 ±6 以内・正負混在維持）。
+- `V3-M-03` / `V3-M-04`: Stage 3B へ `boundary_rules`、Stage 3A へ `decisive_atoms_descriptions`・`approved_world_facts` をホワイトリスト転送。
+- `V3-M-05`: `primary_valid_hypothesis_present` / `secondary_valid_hypothesis_present` を完全分離。
+- `V3-M-06`: `n_valid == 7` 時に HOLD 原型 4 作品を後続除外（28 作品・総 232 枠）する方針を明記・実装。
+- `V3-M-07` / `V3-M-11` / `V3-M-12`: `duplicate_slot_calls` を試行台帳から実測集計、重複 `slot_id` 拒否、生応答原文・解析失敗理由保存。
+- `V3-M-08` / `V3-M-09`: `i_low_valid_count == 0` 時の `UNDETERMINED_ZERO_VALID` 安全返却、停止状態最優先の `classify_decision_pattern()`。
+- `V3-M-10`: `PHASE1_OVERLAP_COMPARISON_V3.md` へ Phase 1 個別 12 ID・核心機構一覧を明記。
+- `V3-m-01`〜`V3-m-05`: 識別子大文字小文字変種・接尾辞付き原型 ID 遮断、旧 ID 対応整理、V3.1 マニフェスト `phase2_v3_1_sha256.json` 封印。

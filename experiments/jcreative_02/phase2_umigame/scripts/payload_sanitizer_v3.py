@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict whitelist payload builders and leak guards for JCREATIVE_02 Phase 2 V3."""
+"""Strict whitelist payload builders and leak guards for JCREATIVE_02 Phase 2 V3.1."""
 
 from __future__ import annotations
 
@@ -42,13 +42,14 @@ FORBIDDEN_KEYS = {
     "prototype_id",
 }
 
-# Avoid \b dependency so Japanese-adjacent tokens (e.g. "C01条件", "P2_U03です") are caught.
+# Case-insensitive & non-\b-bound patterns to catch Japanese-adjacent tokens,
+# lowercase variants (c01, i_high), and suffixed prototype IDs (P2_U04__foo).
 FORBIDDEN_VALUE_PATTERNS = [
-    re.compile(r"C(?:00|01|10|11)_I_(?:HIGH|LOW)_D_(?:OFF|ON)"),
-    re.compile(r"(?<![A-Za-z0-9_])C(?:00|01|10|11)(?![A-Za-z0-9_])"),
-    re.compile(r"(?<![A-Za-z0-9_])I_(?:HIGH|LOW)(?![A-Za-z0-9_])"),
-    re.compile(r"(?<![A-Za-z0-9_])D_(?:ON|OFF)(?![A-Za-z0-9_])"),
-    re.compile(r"(?<![A-Za-z0-9_])P2_U0[1-8](?![A-Za-z0-9_])"),
+    re.compile(r"C(?:00|01|10|11)_I_(?:HIGH|LOW)_D_(?:OFF|ON)", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z0-9_])C(?:00|01|10|11)(?![A-Za-z0-9_])", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z0-9_])I_(?:HIGH|LOW)(?![A-Za-z0-9_])", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z0-9_])D_(?:ON|OFF)(?![A-Za-z0-9_])", re.IGNORECASE),
+    re.compile(r"P2_U0[1-8]", re.IGNORECASE),
 ]
 
 VALID_SOLVABILITY_FLAGS = {"SOLVABLE", "INSUFFICIENT_INFO"}
@@ -114,7 +115,7 @@ def _scan_obj(obj: Any, path: str, findings: list[str]) -> None:
                 findings.append(f"Non-string key at {path}: {type(k).__name__}")
                 continue
             next_path = f"{path}.{k}" if path else k
-            if k in FORBIDDEN_KEYS:
+            if k in FORBIDDEN_KEYS or k.lower() in {fk.lower() for fk in FORBIDDEN_KEYS}:
                 findings.append(f"Forbidden key at {next_path}")
             _scan_obj(v, next_path, findings)
     elif isinstance(obj, list):
@@ -139,10 +140,7 @@ def check_no_forbidden_leak(payload: dict[str, Any], stage_name: str) -> None:
 
 
 def validate_solver_log(solver_log: Any) -> tuple[bool, dict[str, str], list[str]]:
-    """Validate Stage 2 solver_log strictly without silent defaults.
-
-    Returns (is_valid, sanitized_log_or_empty, error_reasons).
-    """
+    """Validate Stage 2 solver_log strictly without silent defaults."""
     reasons: list[str] = []
     if not isinstance(solver_log, dict):
         return False, {}, ["solver_log must be a dict"]
@@ -200,9 +198,32 @@ def build_stage3a_payload(
     anonymous_id: str,
     work: dict[str, Any],
     prototype_spec: dict[str, Any],
+    core_atoms_entry: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """Stage 3A (Work Lock): includes decisive_atoms_descriptions and approved_world_facts."""
     if not isinstance(work, dict) or not isinstance(prototype_spec, dict):
         raise PayloadSanitizationError("work and prototype_spec must be dict")
+
+    ws = prototype_spec.get("world_state")
+    if not isinstance(ws, dict):
+        raise PayloadSanitizationError("prototype_spec.world_state must be dict")
+    approved_facts = _require_str_list(ws.get("facts"), "world_state.facts")
+
+    decisive_descs: list[str] = []
+    if core_atoms_entry is not None:
+        if not isinstance(core_atoms_entry, dict):
+            raise PayloadSanitizationError("core_atoms_entry must be dict")
+        raw_atoms = core_atoms_entry.get("required_atoms")
+        if not isinstance(raw_atoms, list) or not raw_atoms:
+            raise PayloadSanitizationError("core_atoms_entry.required_atoms must be non-empty list")
+        for idx, atom in enumerate(raw_atoms):
+            if not isinstance(atom, dict):
+                raise PayloadSanitizationError(f"required_atoms[{idx}] must be dict")
+            if _require_bool(atom.get("is_decisive"), f"required_atoms[{idx}].is_decisive"):
+                decisive_descs.append(
+                    _require_str(atom.get("description"), f"required_atoms[{idx}].description")
+                )
+
     payload = {
         "anonymous_id": validate_anonymous_id(anonymous_id),
         "puzzle": _require_str(work.get("puzzle"), "puzzle"),
@@ -218,6 +239,8 @@ def build_stage3a_payload(
             "low_info_omissions": _require_str_list(
                 prototype_spec.get("low_info_omissions"), "low_info_omissions"
             ),
+            "decisive_atoms_descriptions": decisive_descs,
+            "approved_world_facts": approved_facts,
         },
     }
     check_no_forbidden_leak(payload, "Stage3A")
@@ -230,6 +253,7 @@ def build_stage3b_payload(
     core_atoms_entry: dict[str, Any],
     solver_log: dict[str, Any],
 ) -> dict[str, Any]:
+    """Stage 3B (blind K classification): forwards boundary_rules strictly."""
     if (
         not isinstance(work, dict)
         or not isinstance(core_atoms_entry, dict)
@@ -272,6 +296,9 @@ def build_stage3b_payload(
             ),
             "accepted_alternatives": _require_str_list(
                 core_atoms_entry.get("accepted_alternatives"), "accepted_alternatives"
+            ),
+            "boundary_rules": _require_str(
+                core_atoms_entry.get("boundary_rules"), "boundary_rules"
             ),
             "non_hits": _require_str_list(core_atoms_entry.get("non_hits"), "non_hits"),
         },

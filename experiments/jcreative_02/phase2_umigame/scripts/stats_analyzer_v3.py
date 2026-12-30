@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human 16-item sampler."""
+"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.1)."""
 
 from __future__ import annotations
 
@@ -22,14 +22,7 @@ CONDITIONS_4 = [
 def compute_prototype_deltas(
     cell_values: dict[str, dict[str, float]],
 ) -> dict[str, dict[str, float]]:
-    """Compute Delta_I, Delta_D, Delta_ID per prototype with fixed sign convention.
-
-    cell_values: {prototype_id: {condition_id: float_metric}}
-    Sign convention:
-      Delta_I  = ((C00 + C01) - (C10 + C11)) / 2   (I_HIGH - I_LOW)
-      Delta_D  = ((C01 + C11) - (C00 + C10)) / 2   (D_ON - D_OFF)
-      Delta_ID = (C01 - C00) - (C11 - C10)         (interaction)
-    """
+    """Compute Delta_I, Delta_D, Delta_ID per prototype with fixed sign convention."""
     out: dict[str, dict[str, float]] = {}
     for pid in sorted(cell_values.keys()):
         c = cell_values[pid]
@@ -46,19 +39,19 @@ def compute_prototype_deltas(
 
 
 def exact_sign_flip_test(deltas: list[float]) -> dict[str, Any]:
-    """Dynamic exact 2^n_valid two-sided sign-flip randomization test.
-
-    Assumes sign symmetry of prototype-level paired differences under H0.
-    """
+    """Dynamic exact 2^n_valid two-sided sign-flip randomization test."""
     n = len(deltas)
     if n == 0:
         return {
             "n_valid": 0,
+            "n_nonzero": 0,
             "n_permutations": 0,
+            "min_achievable_p": None,
             "mean_delta": None,
             "p_value_two_sided": None,
             "assumption": "sign_symmetry_under_H0",
         }
+    n_nonzero = sum(1 for d in deltas if not math.isclose(d, 0.0, abs_tol=1e-12))
     obs_abs = abs(sum(deltas))
     n_perm = 1 << n
     extreme = 0
@@ -66,9 +59,12 @@ def exact_sign_flip_test(deltas: list[float]) -> dict[str, Any]:
         stat = abs(sum(s * d for s, d in zip(signs, deltas)))
         if stat >= obs_abs - 1e-12:
             extreme += 1
+    min_p = (2.0 / (1 << n_nonzero)) if n_nonzero > 0 else 1.0
     return {
         "n_valid": n,
+        "n_nonzero": n_nonzero,
         "n_permutations": n_perm,
+        "min_achievable_p": min(1.0, min_p),
         "mean_delta": sum(deltas) / n,
         "p_value_two_sided": extreme / n_perm,
         "assumption": "sign_symmetry_under_H0",
@@ -170,15 +166,17 @@ def classify_decision_pattern(
     solver_divergent: bool,
     interaction_sig: bool,
     d_instant_kill_increase: bool,
-    i_low_relative_k5_increase: bool,
-    i_low_absolute_k5_withdraw: bool,
+    i_low_relative_k5_increase: bool | None,
+    i_low_absolute_k5_withdraw: bool | None,
     d_aha_sig_increase: bool,
     d_warmth_increase: bool,
     i_low_ik_sig_decrease: bool,
     i_low_per_maintained: bool,
 ) -> dict[str, Any]:
-    """Priority-ordered decision classifier: P7 -> P8 -> P6 -> P3/P5 -> P2/P4/P1 -> INCONCLUSIVE."""
-    matched: list[str] = []
+    """Priority-ordered decision classifier.
+
+    Stopped / halted states ALWAYS take highest priority and NEVER emit P1..P6.
+    """
     if work_lock_decision == "P7_OPERATION_FAILED":
         return {
             "primary_pattern": "P7",
@@ -186,17 +184,33 @@ def classify_decision_pattern(
             "withdraw_low_due_to_absolute_k5": i_low_absolute_k5_withdraw,
             "pattern_P5_relative_deterioration": i_low_relative_k5_increase,
         }
+    if work_lock_decision in (
+        "STOP_INSUFFICIENT_PROTOTYPES",
+        "ANALYSIS_HALTED_INSUFFICIENT_VALID_DATA",
+    ) or work_lock_decision != "PROCEED_TO_STAGE2":
+        return {
+            "primary_pattern": work_lock_decision,
+            "matched_patterns": [work_lock_decision],
+            "withdraw_low_due_to_absolute_k5": i_low_absolute_k5_withdraw,
+            "pattern_P5_relative_deterioration": i_low_relative_k5_increase,
+        }
+
+    matched: list[str] = []
     if solver_divergent:
         matched.append("P8")
     if interaction_sig:
         matched.append("P6")
     if d_instant_kill_increase:
         matched.append("P3")
-    if i_low_relative_k5_increase:
+    if i_low_relative_k5_increase is True:
         matched.append("P5")
     if d_aha_sig_increase and not d_instant_kill_increase:
         matched.append("P2")
-    if i_low_ik_sig_decrease and i_low_per_maintained and not i_low_relative_k5_increase:
+    if (
+        i_low_ik_sig_decrease
+        and i_low_per_maintained
+        and i_low_relative_k5_increase is not True
+    ):
         matched.append("P4")
     if d_warmth_increase and not d_aha_sig_increase and not d_instant_kill_increase:
         matched.append("P1")
@@ -214,19 +228,15 @@ def sample_human_spot_audit_16(
     works: list[dict[str, Any]],
     seed: int = DEFAULT_SEED,
 ) -> list[dict[str, Any]]:
-    """Deterministic stratified sampling of 16 works (2 per prototype, 4 per condition).
-
-    Uses fixed prototype/condition sort order and random.Random(seed).
-    """
+    """Deterministic stratified sampling (2 per valid prototype: 16 for n=8, 14 for n=7)."""
     by_proto: dict[str, dict[str, dict[str, Any]]] = {}
     for w in works:
         by_proto.setdefault(w["prototype_id"], {})[w["condition_id"]] = w
 
     pids = sorted(by_proto.keys())
-    if len(pids) != 8:
-        raise ValueError(f"Expected 8 prototypes for 16-item audit sampling, got {len(pids)}")
+    if len(pids) not in (7, 8):
+        raise ValueError(f"Expected 7 or 8 prototypes for audit sampling, got {len(pids)}")
 
-    # 6 possible pairs of 2 conditions out of 4; assign balanced 4-per-condition using 2 complementary pairs x 4
     pair_pool = [
         ("C00_I_HIGH_D_OFF", "C01_I_HIGH_D_ON"),
         ("C10_I_LOW_D_OFF", "C11_I_LOW_D_ON"),
@@ -241,7 +251,7 @@ def sample_human_spot_audit_16(
     rng.shuffle(pair_pool)
 
     sampled: list[dict[str, Any]] = []
-    for pid, (c1, c2) in zip(pids, pair_pool):
+    for pid, (c1, c2) in zip(pids, pair_pool[: len(pids)]):
         sampled.append(by_proto[pid][c1])
         sampled.append(by_proto[pid][c2])
     return sampled
