@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.8)."""
+"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.9)."""
 
 from __future__ import annotations
 

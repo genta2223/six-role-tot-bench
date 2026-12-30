@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Production 256-API runner for JCREATIVE_02 Phase 2 V3.8 (Budget Mode A: 0 regen).
+"""Production 256-API runner for JCREATIVE_02 Phase 2 V3.9 (Budget Mode A: 0 regen).
 
-Strict V3.8 guarantees (WP-L..WP-N):
-  - FD-based regular-file & single-hardlink verification (st_nlink == 1, stable (st_dev, st_ino))
-    on budget checkpoint before read and before every reservation append
-    (BUDGET_CHECKPOINT_MULTIPLE_HARDLINKS / BUDGET_CHECKPOINT_IDENTITY_CHANGED).
-  - Non-destructive protection for explicit --budget-checkpoint-path across ALL modes when
-    resume=False (EXISTING_BUDGET_CHECKPOINT_PROTECTED; zero bytes modified or deleted).
+Strict V3.9 guarantees (WP-O):
+  - OS-level non-blocking exclusive file lock directly on the open budget checkpoint file
+    descriptor (budget_fd) via fcntl.flock (POSIX) / msvcrt.locking (Windows), held across
+    initial validation, all reservation appends, and final verification until finally unlock/close.
+  - Single-FD guarantee: lock target == initial validation source == append target, with
+    path-vs-FD (st_dev, st_ino) re-verification (BUDGET_CHECKPOINT_LOCK_TARGET_MISMATCH /
+    BUDGET_CHECKPOINT_IDENTITY_CHANGED) and safe fail-closed BUDGET_CHECKPOINT_LOCK_UNSUPPORTED.
 """
 
 from __future__ import annotations
 
 import argparse
 import collections
+import errno
 import hashlib
 import importlib.metadata
 import json
@@ -28,6 +30,16 @@ import tempfile
 import uuid
 from typing import Any
 
+try:
+    import fcntl  # type: ignore
+except ImportError:
+    fcntl = None  # type: ignore
+
+try:
+    import msvcrt  # type: ignore
+except ImportError:
+    msvcrt = None  # type: ignore
+
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
 
@@ -40,7 +52,7 @@ import stats_analyzer_v3  # noqa: E402
 import verify_phase2_lock_v3  # noqa: E402
 import work_lock_gate_v3  # noqa: E402
 
-EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V3_8"
+EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V3_9"
 MAX_API_CALLS = 256
 INTERLEAVE_SEED = 20261230
 SUPPORTED_MODES = {"dry-run", "mock-run", "run", "analyze"}
@@ -150,6 +162,117 @@ def _verify_budget_file_identity(
         return _verify_budget_fd_identity(fd, budget_path, expected_identity)
     finally:
         os.close(fd)
+
+
+def _os_lock_fd_nonblocking(fd: int, budget_path: pathlib.Path) -> None:
+    """Acquire non-blocking OS-level exclusive lock on the open budget_fd entity (WP-O)."""
+    if fcntl is not None:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError as exc:
+            raise RunnerGuardError(
+                f"CONCURRENT_BUDGET_CHECKPOINT_LOCKED: OS flock busy on {budget_path}"
+            ) from exc
+        except OSError as exc:
+            if exc.errno in (errno.EACCES, errno.EAGAIN, getattr(errno, "EWOULDBLOCK", errno.EAGAIN)):
+                raise RunnerGuardError(
+                    f"CONCURRENT_BUDGET_CHECKPOINT_LOCKED: OS flock busy on {budget_path}"
+                ) from exc
+            raise RunnerGuardError(
+                f"BUDGET_CHECKPOINT_LOCK_UNSUPPORTED: OS flock failed ({exc}) on {budget_path}"
+            ) from exc
+    if msvcrt is not None:
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return
+        except (BlockingIOError, PermissionError) as exc:
+            raise RunnerGuardError(
+                f"CONCURRENT_BUDGET_CHECKPOINT_LOCKED: OS msvcrt lock busy on {budget_path}"
+            ) from exc
+        except OSError as exc:
+            if exc.errno in (
+                errno.EACCES,
+                errno.EAGAIN,
+                getattr(errno, "EDEADLK", -1),
+                getattr(errno, "EWOULDBLOCK", -1),
+            ):
+                raise RunnerGuardError(
+                    f"CONCURRENT_BUDGET_CHECKPOINT_LOCKED: OS msvcrt lock busy on {budget_path}"
+                ) from exc
+            raise RunnerGuardError(
+                f"BUDGET_CHECKPOINT_LOCK_UNSUPPORTED: OS msvcrt lock failed ({exc}) on {budget_path}"
+            ) from exc
+    raise RunnerGuardError(
+        f"BUDGET_CHECKPOINT_LOCK_UNSUPPORTED: no OS file lock backend available for {budget_path}"
+    )
+
+
+def _os_unlock_fd(fd: int) -> None:
+    """Release OS-level exclusive lock held on budget_fd (best-effort in finally)."""
+    try:
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        elif msvcrt is not None:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    except Exception:
+        pass
+
+
+def _read_jsonl_from_fd(fd: int) -> list[dict[str, Any]]:
+    """Read entire JSONL content directly from the held, locked file descriptor (WP-O)."""
+    os.lseek(fd, 0, os.SEEK_SET)
+    chunks: list[bytes] = []
+    while True:
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            break
+        chunks.append(chunk)
+    raw = b"".join(chunks).decode("utf-8")
+    out: list[dict[str, Any]] = []
+    for line in raw.splitlines():
+        if line.strip():
+            out.append(json.loads(line))
+    return out
+
+
+def _verify_path_matches_identity(
+    budget_path: pathlib.Path,
+    expected_identity: tuple[int, int],
+    error_code: str = "BUDGET_CHECKPOINT_IDENTITY_CHANGED",
+) -> None:
+    try:
+        pst = os.stat(str(budget_path))
+    except OSError as exc:
+        raise RunnerGuardError(f"{error_code}: stat failed on {budget_path}: {exc}") from exc
+    path_ident = (int(pst.st_dev), int(pst.st_ino))
+    if path_ident != expected_identity:
+        raise RunnerGuardError(
+            f"{error_code}: path {path_ident} != fd {expected_identity} for {budget_path}"
+        )
+
+
+def _append_budget_reservation_on_fd(
+    fd: int,
+    budget_path: pathlib.Path,
+    record: dict[str, Any],
+    expected_identity: tuple[int, int],
+) -> tuple[int, int]:
+    """Verify held FD identity, st_nlink == 1, and path match BEFORE appending directly to fd (WP-O)."""
+    ident = _verify_budget_fd_identity(fd, budget_path, expected_identity)
+    _verify_path_matches_identity(budget_path, ident, "BUDGET_CHECKPOINT_IDENTITY_CHANGED")
+    data = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")
+    os.lseek(fd, 0, os.SEEK_END)
+    written = 0
+    while written < len(data):
+        n = os.write(fd, data[written:])
+        if n <= 0:
+            raise RunnerGuardError(f"BUDGET_CHECKPOINT_WRITE_FAILED: {budget_path}")
+        written += n
+    os.fsync(fd)
+    return ident
 
 
 def _append_budget_reservation_checked(
@@ -610,8 +733,9 @@ def validate_experiment_store(
     prompts: dict[str, str] | None = None,
     instance_path: pathlib.Path | None = None,
     budget_checkpoint_path: pathlib.Path | None = None,
+    budget_fd: int | None = None,
 ) -> dict[str, Any]:
-    """Unified V3.6 store validator: instance_id, budget checkpoint, stage barrier, reconstruction."""
+    """Unified V3.9 store validator: single-FD budget read, instance_id, stage barrier, reconstruction."""
     errors: list[str] = []
     registry = build_formal_slot_registry(protos)
     reg_set = set(registry.keys())
@@ -627,14 +751,23 @@ def validate_experiment_store(
     has_log = log_path.is_file()
     has_ledger = ledger_path.is_file()
     has_inst = inst_p.is_file()
-    has_budget = budget_p.is_file()
+    has_budget = (budget_fd is not None) or budget_p.is_file()
 
     if has_log and not has_ledger:
         errors.append("LEDGER_MISSING_OR_MISMATCH: result log exists without attempt_ledger.jsonl")
     log_rows = _read_jsonl(log_path) if has_log else []
     ledger_rows = _read_jsonl(ledger_path) if has_ledger else []
     budget_rows: list[dict[str, Any]] = []
-    if has_budget:
+    if budget_fd is not None:
+        try:
+            _verify_budget_fd_identity(budget_fd, budget_p)
+        except RunnerGuardError as exc:
+            errors.append(str(exc))
+        try:
+            budget_rows = _read_jsonl_from_fd(budget_fd)
+        except Exception as exc:
+            errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:invalid_jsonl:{exc}")
+    elif has_budget:
         try:
             _verify_budget_file_identity(budget_p)
         except RunnerGuardError as exc:
@@ -1603,6 +1736,7 @@ def analyze_logs(
     snapshot: dict[str, bytes] | None = None,
     export_human_audit_dir: pathlib.Path | None = None,
     budget_checkpoint_path: pathlib.Path | None = None,
+    budget_fd: int | None = None,
 ) -> dict[str, Any]:
     """Strictly read-only analysis (writes human audit files ONLY if export_human_audit_dir set)."""
     if expected_mode == "run" and snapshot is None:
@@ -1632,6 +1766,7 @@ def analyze_logs(
         atoms=atoms,
         prompts=prompts,
         budget_checkpoint_path=budget_checkpoint_path,
+        budget_fd=budget_fd,
     )
     lstats = store["ledger_stats"]
     by_slot = store["by_slot"]
@@ -2116,8 +2251,12 @@ def run_pipeline(
 
         _acquire_lock(lock_path, "CONCURRENT_RUN_LOCKED")
         budget_lock_acquired = False
+        budget_fd: int | None = None
+        os_lock_acquired = False
+        created_fresh_budget = False
+        reservations_written_this_run = 0
         try:
-            # WP-H: Acquire independent budget checkpoint lock in fixed order (run.lock -> budget.lock)
+            # WP-H: Acquire companion path lock in fixed order (run.lock -> budget.lock)
             _acquire_lock(budget_lock_path, "CONCURRENT_BUDGET_CHECKPOINT_LOCKED")
             budget_lock_acquired = True
 
@@ -2142,10 +2281,19 @@ def run_pipeline(
                     "RESUME_SOURCE_NOT_FOUND: no existing experiment artifacts found for --resume"
                 )
 
-            # WP-L: Verify existing budget checkpoint FD identity & st_nlink == 1 BEFORE any read/send
-            budget_identity: tuple[int, int] | None = None
-            if budget_path.is_file() and (resume or external_budget_specified or mode == "run"):
-                budget_identity = _verify_budget_file_identity(budget_path)
+            # WP-O: Open budget_fd directly, acquire OS-level exclusive lock on entity, verify FD & path
+            budget_path.parent.mkdir(parents=True, exist_ok=True)
+            existed_before = budget_path.exists()
+            open_flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
+            budget_fd = os.open(str(budget_path), open_flags, 0o600)
+            created_fresh_budget = not existed_before
+            _os_lock_fd_nonblocking(budget_fd, budget_path)
+            os_lock_acquired = True
+
+            budget_identity: tuple[int, int] = _verify_budget_fd_identity(budget_fd, budget_path)
+            _verify_path_matches_identity(
+                budget_path, budget_identity, "BUDGET_CHECKPOINT_LOCK_TARGET_MISMATCH"
+            )
 
             live_client: Any = None
             live_cfg: Any = None
@@ -2163,12 +2311,13 @@ def run_pipeline(
             run_id = f"RUN_{uuid.uuid4().hex[:12].upper()}"
 
             if mode in ("dry-run", "mock-run") and not resume:
-                cleanup_targets = [log_path, ledger_path, instance_path]
-                if not external_budget_specified:
-                    cleanup_targets.append(budget_path)
-                for p in cleanup_targets:
+                for p in (log_path, ledger_path, instance_path):
                     if p.is_file():
                         p.unlink()
+                if not external_budget_specified:
+                    os.lseek(budget_fd, 0, os.SEEK_SET)
+                    os.ftruncate(budget_fd, 0)
+                    os.fsync(budget_fd)
 
             completed_by_slot: dict[str, dict[str, Any]] = {}
             attempted_slots: set[str] = set()
@@ -2176,7 +2325,7 @@ def run_pipeline(
             total_attempts = 0
             experiment_instance_id = ""
 
-            if resume and (log_path.is_file() or ledger_path.is_file() or instance_path.is_file() or budget_path.is_file()):
+            if resume and has_any_store:
                 store = validate_experiment_store(
                     log_path=log_path,
                     ledger_path=ledger_path,
@@ -2190,6 +2339,7 @@ def run_pipeline(
                     prompts=prompts,
                     instance_path=instance_path,
                     budget_checkpoint_path=budget_path,
+                    budget_fd=budget_fd,
                 )
                 if not store["ok"]:
                     raise RunnerGuardError(f"RESUME_INTEGRITY_ERROR: {'; '.join(store['errors'])}")
@@ -2234,7 +2384,7 @@ def run_pipeline(
                 atom_ids: list[str] | None = None,
                 decisive_atom_ids: list[str] | None = None,
             ) -> dict[str, Any]:
-                nonlocal total_attempts, api_calls_made_this_run, live_client, live_cfg, sdk_ver, budget_identity
+                nonlocal total_attempts, api_calls_made_this_run, live_client, live_cfg, sdk_ver, budget_identity, reservations_written_this_run
                 if slot_id in completed_by_slot:
                     return completed_by_slot[slot_id]
                 if slot_id in attempted_slots:
@@ -2331,8 +2481,9 @@ def run_pipeline(
                     "prompt_sha256": prompt_sha,
                 }
 
-                # WP-E2 & WP-L: Verify FD identity + st_nlink == 1 and append budget reservation BEFORE ATTEMPTED
-                budget_identity = _append_budget_reservation_checked(
+                # WP-E2 & WP-O: Verify held FD identity + st_nlink == 1 + path match, append directly to budget_fd
+                budget_identity = _append_budget_reservation_on_fd(
+                    budget_fd,
                     budget_path,
                     {
                         "experiment_id": EXPERIMENT_ID,
@@ -2345,6 +2496,7 @@ def run_pipeline(
                     },
                     expected_identity=budget_identity,
                 )
+                reservations_written_this_run += 1
                 _append_jsonl_flush(
                     ledger_path,
                     {**meta_stamp, **req_stamp, "status": "ATTEMPTED"},
@@ -2517,6 +2669,7 @@ def run_pipeline(
                         snapshot=snapshot,
                         export_human_audit_dir=export_human_audit_dir,
                         budget_checkpoint_path=budget_path,
+                        budget_fd=budget_fd,
                     )
                     report["mode"] = mode
                     report["api_calls_made_this_run"] = api_calls_made_this_run
@@ -2620,6 +2773,7 @@ def run_pipeline(
                     snapshot=snapshot,
                     export_human_audit_dir=export_human_audit_dir,
                     budget_checkpoint_path=budget_path,
+                    budget_fd=budget_fd,
                 )
                 report["mode"] = mode
                 report["api_calls_made_this_run"] = api_calls_made_this_run
@@ -2648,6 +2802,19 @@ def run_pipeline(
                     "max_api_calls_cap": max_api_calls,
                 }
         finally:
+            if budget_fd is not None:
+                if os_lock_acquired:
+                    _os_unlock_fd(budget_fd)
+                try:
+                    os.close(budget_fd)
+                except Exception:
+                    pass
+                if created_fresh_budget and reservations_written_this_run == 0:
+                    try:
+                        if budget_path.is_file() and budget_path.stat().st_size == 0:
+                            budget_path.unlink()
+                    except Exception:
+                        pass
             if budget_lock_acquired:
                 _release_lock(budget_lock_path)
             _release_lock(lock_path)
@@ -2657,7 +2824,7 @@ def run_pipeline(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.8 256-API runner")
+    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.9 256-API runner")
     parser.add_argument("--mode", choices=["dry-run", "mock-run", "run", "analyze"], default="dry-run")
     parser.add_argument("--out-dir", type=str, default="", help="Output directory (mandatory for run/analyze)")
     parser.add_argument("--resume", action="store_true", help="Resume from existing log")

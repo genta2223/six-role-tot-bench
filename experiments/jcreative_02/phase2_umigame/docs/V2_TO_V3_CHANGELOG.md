@@ -228,3 +228,17 @@
 
 - `V3.7-M-01`: `dry-run` / `mock-run` / `run` 全モードで、明示指定 `--budget-checkpoint-path` に既存ファイルがある状態で `resume=False` の場合は 1 バイトも削除・変更せず `EXISTING_BUDGET_CHECKPOINT_PROTECTED` で即停止。
 - `V3.7-m-01`: `validate_human_audit_public_no_leaks()` を第 1 段階（厳密 ASCII `"anonymous_id"` / `"export_pair_id"` の `str` 型＆完全一致形式検査、全角キー・`null`・13 桁 ANON 拒否）と第 2 段階（ASCII 隣接 `xANON_123456ABCDEFz` 含む境界なし再帰スキャン）の 2 段階へ厳格化。`phase2_v3_8_sha256.json` を封印（11 科学素材ファイルの SHA-256 は V3.7 と完全同一を維持）。
+
+---
+
+# V3.8 → V3.9 最終監査指摘全件対応表（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.8`）
+
+## BLOCKER（V3.8-B-01・唯一残存 BLOCKER）
+
+| ID | 指摘概要 | V3.9 解消内容 |
+|---|---|---|
+| `V3.8-B-01` | 別名 `.lock` 取得と予算ファイルオープン間のシンボリックリンク・参照先差し替えによる TOCTOU の余地 | 予算チェックポイント実体そのものを開いた単一 `budget_fd` へ OS 排他ロック（POSIX `fcntl.flock` / Windows `msvcrt.locking`）を取得して実行終了まで保持し、ロック対象＝初期検証読込対象＝全予約追記対象を単一 `fd` へ統一。パスとの不一致は `BUDGET_CHECKPOINT_LOCK_TARGET_MISMATCH`、非対応 FS は `BUDGET_CHECKPOINT_LOCK_UNSUPPORTED` で安全停止 |
+
+## 運用補足（V3.8-OBS-01）＆ 封印
+
+- `V3.8-OBS-01`: `--mode mock-run` が Python テスト向け `api_fn` 注入専用であり CLI 単独実行時は `MOCK_API_FN_REQUIRED`（exit 2）で安全停止する設計意図を正本・ロック JSON へ明記。`phase2_v3_9_sha256.json` を封印（11 科学素材ファイルの SHA-256 は V3.7/V3.8 と完全同一を維持）。

@@ -1,8 +1,8 @@
 {
-  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_8",
-  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.7",
-  "version_lineage": ["V3", "V3.1", "V3.2", "V3.3", "V3.4", "V3.5", "V3.6", "V3.7", "V3.8"],
-  "status": "FINAL_LOCK_CANDIDATE_V3_8",
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_9",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.8",
+  "version_lineage": ["V3", "V3.1", "V3.2", "V3.3", "V3.4", "V3.5", "V3.6", "V3.7", "V3.8", "V3.9"],
+  "status": "FINAL_LOCK_CANDIDATE_V3_9",
   "architecture_id": "SHARED_WORKS_DUAL_SOLVER_BLIND_EVAL_256",
   "budget_mode": "A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER",
   "d_definition": "D-B_STRICT",
@@ -55,6 +55,14 @@
     "independent_budget_reservation_checkpoint_required": true,
     "budget_checkpoint_exclusive_lock_fixed_order": "run.lock -> <budget_checkpoint_path>.lock",
     "budget_checkpoint_fd_regular_single_hardlink_enforced": true,
+    "budget_checkpoint_single_fd_os_exclusive_lock": {
+      "enabled": true,
+      "posix_backend": "fcntl.flock(LOCK_EX | LOCK_NB)",
+      "windows_backend": "msvcrt.locking(LK_NBLCK, 1) at offset 0",
+      "unsupported_fs_policy": "FAIL_CLOSED_BUDGET_CHECKPOINT_LOCK_UNSUPPORTED",
+      "single_fd_guarantee": "lock_target == initial_validation_fd == append_fd"
+    },
+    "mock_run_cli_note": "V3.8-OBS-01: --mode mock-run は Python テストから api_fn を明示注入するための試験専用モードであり、CLI からの単独実行時は安全側で MOCK_API_FN_REQUIRED（exit 2）として拒否される。",
     "budget_checkpoint_single_hardlink_operational_premise": "予算チェックポイント実体は通常ファイルかつ st_nlink == 1 の単一リンクファイルシステム上でのみ運用し、複数ハードリンクや実行中ファイル差し替えを os.fstat(fd) の (st_dev, st_ino, st_nlink) で即時拒否する。",
     "external_budget_checkpoint_non_destructive_all_modes": true,
     "registered_run_ids_and_4way_slot_run_id_match_required": true,

@@ -1,8 +1,8 @@
-# JCREATIVE_02 Phase 2: ウミガメ専用 2×2 要因分離実験 事前登録正本（V3.8・最終ロック候補）
+# JCREATIVE_02 Phase 2: ウミガメ専用 2×2 要因分離実験 事前登録正本（V3.9・最終ロック候補）
 
 - **プロジェクト**: `JCREATIVE_02`
 - **フェーズ**: `Phase 2`（ウミガメのスープ専用・2×2 要因分離実験）
-- **版数**: `V3.8`（独立再監査 `INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.7` の Gate B 残存 1 BLOCKER / 1 MAJOR / 1 MINOR 完全解消版；V3→V3.1→V3.2→V3.3→V3.4→V3.5→V3.6→V3.7→V3.8 の正式継承系列）
+- **版数**: `V3.9`（独立再監査 `INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.8` の唯一残存 BLOCKER `V3.8-B-01` 完全解消版；V3→V3.1→V3.2→V3.3→V3.4→V3.5→V3.6→V3.7→V3.8→V3.9 の正式継承系列）
 - **実行アーキテクチャ**: `SHARED_WORKS_DUAL_SOLVER_BLIND_EVAL_256`（**予算方式 A：厳格 256 正式スロットレジストリ・再生成 0 回・送信前帰属刻印台帳・集合排他＆256保存則・メモリ内検証済みスナップショット固定**）
 - **隔離ポリシー**: Phase 3（人間評価・クラウド評価）のブラインド保護のため、Phase 3 関連ファイル・封印キー・スプレッドシートには一切アクセスしない。
 
@@ -28,6 +28,7 @@
 - **Stage 間終端完了境界 ＆ 実送信前の期待要求独立照合（WP-E / WP-F）**: 正式 Stage 順（`stage1 → stage3a → stage2a → stage2b → stage3b → stage4a → stage4b`）において、後続 Stage の `ATTEMPTED` が 1 件でも存在する場合は全先行 Stage の非スキップ必要スロット終端完了（`INCOMPLETE_PRIOR_STAGE`）と最終終端インデックス先行（`INVALID_STAGE_TERMINAL_ORDER`）を厳格強制する。さらに `execute_slot()` は予算予約・`ATTEMPTED`・SDK 送信のすべてより前に `build_stage_request_materials()` で期待 `payload`/`prompt` を独立再構築照合し、1 バイトでも不一致なら 0 予約・0 送信で即 `INTEGRITY_ERROR`（`PRE_SEND_RECONSTRUCTED_PAYLOAD_MISMATCH` / `PRE_SEND_RECONSTRUCTED_PROMPT_MISMATCH`、CLI 非ゼロ終了）とする。
 - **予算チェックポイント排他ロック・`run_id` 4 者照合・空履歴 `resume` 拒否（WP-H〜WP-J）**: 主出力先の `run.lock` に加え、使用する予算チェックポイント実パスに対応する `<budget_checkpoint_path>.lock` を固定順序（`run.lock` → 予算ロック）で `O_CREAT | O_EXCL` 取得し、取得失敗時は即 `CONCURRENT_BUDGET_CHECKPOINT_LOCKED`（予算予約 0・ATTEMPTED 0・送信 0・CLI 非ゼロ）で停止する（既存他主体ロックの無断削除禁止）。`experiment_instance.json` の `registered_run_ids`（`^RUN_[0-9A-F]{12}$`・無重複）へ全予算／台帳／結果行の `run_id` が登録済みであること（未登録は `UNREGISTERED_RUN_ID`）、および各スロット単位で `budget.run_id == attempted.run_id == terminal.run_id == result.run_id`（不一致は `BUDGET_ATTEMPT_RUN_ID_MISMATCH` / `SLOT_RUN_ID_MISMATCH`）を強制する。さらに `mode in ("run", "mock-run")` かつ `resume=True` で既存成果物が 1 つも存在しない場合は新規系列を作成せず `RESUME_SOURCE_NOT_FOUND` で即停止する。
 - **予算チェックポイント実体排他・単一ハードリンク強制 ＆ 外部予算ファイル非破壊保護（WP-L / WP-M）**: 予算チェックポイントを開く際は、実際に開いたファイル記述子 `fd` に対する `os.fstat(fd)` で通常ファイル（`S_ISREG`）かつ単一ハードリンク（`st_nlink == 1`）を検証し、`st_nlink != 1` は `BUDGET_CHECKPOINT_MULTIPLE_HARDLINKS` で即停止する。初期確定した `(st_dev, st_ino)` を保持し、各予約追記直前の `fd` でも同一実体かつ `st_nlink == 1` を再検証（不一致時は `BUDGET_CHECKPOINT_IDENTITY_CHANGED` で追記前即停止）。単一ハードリンク制約は `st_nlink` をサポートする通常ファイルシステム前提とする。また `dry-run` / `mock-run` / `run` 全モードで、明示指定された `--budget-checkpoint-path` に既存ファイルがある状態で `resume=False` が指定された場合は 1 バイトも削除・変更せず `EXISTING_BUDGET_CHECKPOINT_PROTECTED` で即停止する。
+- **予算ファイル実体（単一 `fd`）直接 OS 排他ロック（WP-O）**: 予算チェックポイントファイル実体そのものを開いたファイル記述子 `budget_fd` に対し、OS 排他ロック（POSIX：`fcntl.flock(LOCK_EX | LOCK_NB)`、Windows：`msvcrt.locking(LK_NBLCK, 1)`）を取得し、実行終了（`finally`）まで閉じずに保持する。非対応 FS／ロック不可時は安全側で `BUDGET_CHECKPOINT_LOCK_UNSUPPORTED`（予約 0・送信 0・CLI 非ゼロ）とし、競合時は `CONCURRENT_BUDGET_CHECKPOINT_LOCKED` で即停止する。ロック取得直後に `os.fstat(budget_fd)` で通常ファイル・`st_nlink == 1`・`(st_dev, st_ino)` を確定し、パス解決結果との一致（不一致時は `BUDGET_CHECKPOINT_LOCK_TARGET_MISMATCH`）を検証。初期検証読込・全予約追記・最終検証のすべてを同一 `budget_fd` 上で完結させることで TOCTOU を根絶する。なお `V3.8-OBS-01` 補足として、`--mode mock-run` は Python テストから `api_fn` を注入する試験専用モードであり、CLI 単独実行時は意図的に `MOCK_API_FN_REQUIRED`（exit 2）で拒否される。
 - **正式 7 実験状態**: `IN_PROGRESS` / `PENDING_RECOVERY` / `HALTED_WORK_LOCK` / `HALTED_TECHNICAL` / `INTEGRITY_ERROR` / `COMPLETE` / `COMPLETE_WITH_MISSING`。
 
 ---
