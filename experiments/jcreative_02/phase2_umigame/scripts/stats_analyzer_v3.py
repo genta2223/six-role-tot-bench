@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.7)."""
+"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.8)."""
 
 from __future__ import annotations
 
@@ -49,8 +49,9 @@ HUMAN_AUDIT_LEAK_RE = re.compile(
     re.IGNORECASE,
 )
 
-ANON_ID_LEAK_RE = re.compile(r"(?<![A-Za-z0-9])ANON_[0-9A-F]{12}(?![A-Za-z0-9])", re.IGNORECASE)
-EXPORT_PAIR_ID_LEAK_RE = re.compile(r"(?<![A-Za-z0-9])PAIR_[0-9A-F]{16}(?![A-Za-z0-9])", re.IGNORECASE)
+# WP-N: Unbounded substring detection for ANON_/PAIR_ tokens (catches ASCII-adjacent e.g. xANON_...z)
+ANON_ID_LEAK_RE = re.compile(r"ANON_[0-9A-F]{12}", re.IGNORECASE)
+EXPORT_PAIR_ID_LEAK_RE = re.compile(r"PAIR_[0-9A-F]{16}", re.IGNORECASE)
 EXACT_ANON_ID_RE = re.compile(r"^ANON_[0-9A-F]{12}$")
 EXACT_PAIR_ID_RE = re.compile(r"^PAIR_[0-9A-F]{16}$")
 
@@ -59,21 +60,13 @@ class HumanAuditBlindLeakError(ValueError):
     """Raised when forbidden metadata or blind identifiers leak into human_audit_public."""
 
 
-def _check_leak_string(
-    text: str,
-    location: str,
-    exact_allowed_kind: str = "",
-) -> None:
+def _check_leak_string(text: str, location: str) -> None:
     norm = unicodedata.normalize("NFKC", text)
     m = HUMAN_AUDIT_LEAK_RE.search(norm)
     if m:
         raise HumanAuditBlindLeakError(
             f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked token '{m.group(0)}' at {location}"
         )
-    if exact_allowed_kind == "anonymous_id" and EXACT_ANON_ID_RE.fullmatch(text):
-        return
-    if exact_allowed_kind == "export_pair_id" and EXACT_PAIR_ID_RE.fullmatch(text):
-        return
     m_anon = ANON_ID_LEAK_RE.search(norm)
     if m_anon:
         raise HumanAuditBlindLeakError(
@@ -86,13 +79,8 @@ def _check_leak_string(
         )
 
 
-def validate_human_audit_public_no_leaks(
-    obj: Any,
-    path: str = "root",
-    exact_allowed_kind: str = "",
-    is_top_level_record: bool = False,
-) -> None:
-    """Recursively scan ALL dict keys and ALL string values; ID exception strictly top-level exact (WP-K)."""
+def _scan_recursive_no_exceptions(obj: Any, path: str) -> None:
+    """Stage 2 recursive leak scan with zero ID exceptions."""
     if isinstance(obj, dict):
         for k, v in obj.items():
             ks = str(k)
@@ -101,29 +89,52 @@ def validate_human_audit_public_no_leaks(
                 raise HumanAuditBlindLeakError(
                     f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: forbidden key '{ks}' at {path}"
                 )
-            _check_leak_string(ks, f"{path}.<key:{ks}>", exact_allowed_kind="")
-            child_allow = (
-                ks_norm
-                if (is_top_level_record and ks_norm in ("anonymous_id", "export_pair_id"))
-                else ""
-            )
-            validate_human_audit_public_no_leaks(
-                v,
-                f"{path}.{ks}",
-                exact_allowed_kind=child_allow,
-                is_top_level_record=False,
-            )
+            _check_leak_string(ks, f"{path}.<key:{ks}>")
+            _scan_recursive_no_exceptions(v, f"{path}.{ks}")
     elif isinstance(obj, list):
-        top_elems = path == "root"
         for i, item in enumerate(obj):
-            validate_human_audit_public_no_leaks(
-                item,
-                f"{path}[{i}]",
-                exact_allowed_kind="",
-                is_top_level_record=(top_elems and isinstance(item, dict)),
-            )
+            _scan_recursive_no_exceptions(item, f"{path}[{i}]")
     elif isinstance(obj, str):
-        _check_leak_string(obj, path, exact_allowed_kind=exact_allowed_kind)
+        _check_leak_string(obj, path)
+
+
+def validate_human_audit_public_no_leaks(obj: Any, path: str = "root") -> None:
+    """Two-stage validation: (1) strict ASCII top-level ID format/type, (2) recursive leak scan (WP-N)."""
+    if isinstance(obj, list) and path == "root":
+        for i, item in enumerate(obj):
+            item_path = f"{path}[{i}]"
+            if not isinstance(item, dict):
+                _scan_recursive_no_exceptions(item, item_path)
+                continue
+            # Stage 1: Validate top-level keys & exact ASCII anonymous_id / export_pair_id
+            for k, v in item.items():
+                ks = str(k)
+                ks_norm = unicodedata.normalize("NFKC", ks).lower()
+                if ks_norm in HUMAN_AUDIT_FORBIDDEN_KEYS:
+                    raise HumanAuditBlindLeakError(
+                        f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: forbidden key '{ks}' at {item_path}"
+                    )
+                if ks == "anonymous_id":
+                    if type(v) is not str or not EXACT_ANON_ID_RE.fullmatch(v):
+                        raise HumanAuditBlindLeakError(
+                            f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: invalid top-level anonymous_id {v!r} at {item_path}"
+                        )
+                    continue
+                if ks == "export_pair_id":
+                    if type(v) is not str or not EXACT_PAIR_ID_RE.fullmatch(v):
+                        raise HumanAuditBlindLeakError(
+                            f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: invalid top-level export_pair_id {v!r} at {item_path}"
+                        )
+                    continue
+                if ks_norm in ("anonymous_id", "export_pair_id"):
+                    raise HumanAuditBlindLeakError(
+                        f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: non-canonical ID key '{ks}' at {item_path}"
+                    )
+                # Stage 2: Scan all other keys and values recursively with zero ID exceptions
+                _check_leak_string(ks, f"{item_path}.<key:{ks}>")
+                _scan_recursive_no_exceptions(v, f"{item_path}.{ks}")
+        return
+    _scan_recursive_no_exceptions(obj, path)
 
 
 def merge_human_audit_public_and_private(

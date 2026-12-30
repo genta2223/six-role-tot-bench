@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic K0..K5 decision tree (priority 0..7) and PER computation (V3.7 inherited)."""
+"""Deterministic K0..K5 decision tree (priority 0..7) and PER computation (V3.8 inherited)."""
 
 from __future__ import annotations
 

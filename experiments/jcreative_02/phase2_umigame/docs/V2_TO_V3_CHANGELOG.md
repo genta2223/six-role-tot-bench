@@ -213,3 +213,18 @@
 - `V3.6-M-01`: `registered_run_ids` の形式（`^RUN_[0-9A-F]{12}$`）・無重複検証、全予算／台帳／結果行の `run_id` 登録済み強制（`UNREGISTERED_RUN_ID`）、およびスロット単位 4 者 `run_id` 一致（`BUDGET_ATTEMPT_RUN_ID_MISMATCH` / `SLOT_RUN_ID_MISMATCH`）を実装。
 - `V3.6-M-02`: `mode in ("run", "mock-run")` かつ `resume=True` で既存成果物が 0 件の場合は新規系列を作成せず `RESUME_SOURCE_NOT_FOUND` で即停止。
 - `V3.6-m-01`: 匿名 ID / ペア ID 例外を公開レコード直下の完全一致（`^ANON_[0-9A-F]{12}$` / `^PAIR_[0-9A-F]{16}$`）のみへ限定し、入れ子・余計な文字を `HUMAN_AUDIT_BLIND_LEAK_DETECTED` で拒否。`merge_human_audit_public_and_private()` でも両側の `anonymous_id` 型・形式を検証。`phase2_v3_7_sha256.json` を封印。
+
+---
+
+# V3.7 → V3.8 最終監査指摘全件対応表（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.7`）
+
+## BLOCKER（V3.7-B-01・唯一 BLOCKER）
+
+| ID | 指摘概要 | V3.8 解消内容 |
+|---|---|---|
+| `V3.7-B-01` | 同一予算ファイルの別パスへのハードリンク経由で `<budget_path>.lock` が別名となり排他を迂回可能 | 開いた `fd` に対する `os.fstat(fd)` で通常ファイル（`S_ISREG`）・単一ハードリンク（`st_nlink == 1`）・実体識別子 `(st_dev, st_ino)` 一致を初期検証時および毎予約追記直前に強制（`BUDGET_CHECKPOINT_MULTIPLE_HARDLINKS` / `BUDGET_CHECKPOINT_IDENTITY_CHANGED`） |
+
+## MAJOR（V3.7-M-01）＆ MINOR（V3.7-m-01）
+
+- `V3.7-M-01`: `dry-run` / `mock-run` / `run` 全モードで、明示指定 `--budget-checkpoint-path` に既存ファイルがある状態で `resume=False` の場合は 1 バイトも削除・変更せず `EXISTING_BUDGET_CHECKPOINT_PROTECTED` で即停止。
+- `V3.7-m-01`: `validate_human_audit_public_no_leaks()` を第 1 段階（厳密 ASCII `"anonymous_id"` / `"export_pair_id"` の `str` 型＆完全一致形式検査、全角キー・`null`・13 桁 ANON 拒否）と第 2 段階（ASCII 隣接 `xANON_123456ABCDEFz` 含む境界なし再帰スキャン）の 2 段階へ厳格化。`phase2_v3_8_sha256.json` を封印（11 科学素材ファイルの SHA-256 は V3.7 と完全同一を維持）。

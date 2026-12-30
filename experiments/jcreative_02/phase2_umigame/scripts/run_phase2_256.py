@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Production 256-API runner for JCREATIVE_02 Phase 2 V3.7 (Budget Mode A: 0 regen).
+"""Production 256-API runner for JCREATIVE_02 Phase 2 V3.8 (Budget Mode A: 0 regen).
 
-Strict V3.7 guarantees (WP-H..WP-K):
-  - Exclusive lock on BOTH stage run.lock AND independent budget checkpoint (<budget_path>.lock)
-    in fixed acquisition order (run.lock -> budget.lock), preventing cross-directory concurrent
-    over-budget sends (CONCURRENT_BUDGET_CHECKPOINT_LOCKED).
-  - Strict run_id provenance: registered_run_ids format/uniqueness check, all budget/ledger/log
-    run_ids registered (UNREGISTERED_RUN_ID), and 4-way per-slot run_id match
-    (budget == attempted == terminal == result -> BUDGET_ATTEMPT_RUN_ID_MISMATCH / SLOT_RUN_ID_MISMATCH).
-  - Empty-history rejection on resume=True for run/mock-run (RESUME_SOURCE_NOT_FOUND).
+Strict V3.8 guarantees (WP-L..WP-N):
+  - FD-based regular-file & single-hardlink verification (st_nlink == 1, stable (st_dev, st_ino))
+    on budget checkpoint before read and before every reservation append
+    (BUDGET_CHECKPOINT_MULTIPLE_HARDLINKS / BUDGET_CHECKPOINT_IDENTITY_CHANGED).
+  - Non-destructive protection for explicit --budget-checkpoint-path across ALL modes when
+    resume=False (EXISTING_BUDGET_CHECKPOINT_PROTECTED; zero bytes modified or deleted).
 """
 
 from __future__ import annotations
@@ -23,6 +21,7 @@ import pathlib
 import random
 import re
 import secrets
+import stat
 import subprocess
 import sys
 import tempfile
@@ -41,7 +40,7 @@ import stats_analyzer_v3  # noqa: E402
 import verify_phase2_lock_v3  # noqa: E402
 import work_lock_gate_v3  # noqa: E402
 
-EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V3_7"
+EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V3_8"
 MAX_API_CALLS = 256
 INTERLEAVE_SEED = 20261230
 SUPPORTED_MODES = {"dry-run", "mock-run", "run", "analyze"}
@@ -118,6 +117,55 @@ def _write_json_flush(path: pathlib.Path, obj: dict[str, Any]) -> None:
         f.write((json.dumps(obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
         f.flush()
         os.fsync(f.fileno())
+
+
+def _verify_budget_fd_identity(
+    fd: int,
+    budget_path: pathlib.Path,
+    expected_identity: tuple[int, int] | None = None,
+) -> tuple[int, int]:
+    """Verify open FD is a regular file with st_nlink == 1 and stable (st_dev, st_ino) (WP-L)."""
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode):
+        raise RunnerGuardError(f"BUDGET_CHECKPOINT_NOT_REGULAR_FILE: {budget_path}")
+    if st.st_nlink != 1:
+        raise RunnerGuardError(
+            f"BUDGET_CHECKPOINT_MULTIPLE_HARDLINKS: st_nlink={st.st_nlink} for {budget_path}"
+        )
+    ident = (int(st.st_dev), int(st.st_ino))
+    if expected_identity is not None and ident != expected_identity:
+        raise RunnerGuardError(
+            f"BUDGET_CHECKPOINT_IDENTITY_CHANGED: {ident} != {expected_identity} for {budget_path}"
+        )
+    return ident
+
+
+def _verify_budget_file_identity(
+    budget_path: pathlib.Path,
+    expected_identity: tuple[int, int] | None = None,
+) -> tuple[int, int]:
+    """Open budget_path and verify regular file + single hardlink + identity via fstat(fd) (WP-L)."""
+    fd = os.open(str(budget_path), os.O_RDONLY)
+    try:
+        return _verify_budget_fd_identity(fd, budget_path, expected_identity)
+    finally:
+        os.close(fd)
+
+
+def _append_budget_reservation_checked(
+    budget_path: pathlib.Path,
+    record: dict[str, Any],
+    expected_identity: tuple[int, int] | None = None,
+) -> tuple[int, int]:
+    """Verify FD identity & st_nlink == 1 BEFORE writing any byte to budget checkpoint (WP-L)."""
+    budget_path.parent.mkdir(parents=True, exist_ok=True)
+    with budget_path.open("ab") as f:
+        fd = f.fileno()
+        ident = _verify_budget_fd_identity(fd, budget_path, expected_identity)
+        f.write((json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8"))
+        f.flush()
+        os.fsync(fd)
+        return ident
 
 
 def _sha256_json(obj: Any) -> str:
@@ -585,7 +633,16 @@ def validate_experiment_store(
         errors.append("LEDGER_MISSING_OR_MISMATCH: result log exists without attempt_ledger.jsonl")
     log_rows = _read_jsonl(log_path) if has_log else []
     ledger_rows = _read_jsonl(ledger_path) if has_ledger else []
-    budget_rows = _read_jsonl(budget_p) if has_budget else []
+    budget_rows: list[dict[str, Any]] = []
+    if has_budget:
+        try:
+            _verify_budget_file_identity(budget_p)
+        except RunnerGuardError as exc:
+            errors.append(str(exc))
+        try:
+            budget_rows = _read_jsonl(budget_p)
+        except Exception as exc:
+            errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:invalid_jsonl:{exc}")
     lstats = _ledger_stats(ledger_rows)
     errors.extend(lstats["fsm_errors"])
 
@@ -2064,6 +2121,13 @@ def run_pipeline(
             _acquire_lock(budget_lock_path, "CONCURRENT_BUDGET_CHECKPOINT_LOCKED")
             budget_lock_acquired = True
 
+            external_budget_specified = budget_checkpoint_path is not None
+            # WP-M: Non-destructive protection for explicit --budget-checkpoint-path across ALL modes
+            if external_budget_specified and (not resume) and budget_path.is_file():
+                raise RunnerGuardError(
+                    "EXISTING_BUDGET_CHECKPOINT_PROTECTED: explicit --budget-checkpoint-path already exists with resume=False"
+                )
+
             has_any_store = (
                 log_path.is_file()
                 or ledger_path.is_file()
@@ -2077,6 +2141,11 @@ def run_pipeline(
                 raise RunnerGuardError(
                     "RESUME_SOURCE_NOT_FOUND: no existing experiment artifacts found for --resume"
                 )
+
+            # WP-L: Verify existing budget checkpoint FD identity & st_nlink == 1 BEFORE any read/send
+            budget_identity: tuple[int, int] | None = None
+            if budget_path.is_file() and (resume or external_budget_specified or mode == "run"):
+                budget_identity = _verify_budget_file_identity(budget_path)
 
             live_client: Any = None
             live_cfg: Any = None
@@ -2094,7 +2163,10 @@ def run_pipeline(
             run_id = f"RUN_{uuid.uuid4().hex[:12].upper()}"
 
             if mode in ("dry-run", "mock-run") and not resume:
-                for p in (log_path, ledger_path, instance_path, budget_path):
+                cleanup_targets = [log_path, ledger_path, instance_path]
+                if not external_budget_specified:
+                    cleanup_targets.append(budget_path)
+                for p in cleanup_targets:
                     if p.is_file():
                         p.unlink()
 
@@ -2162,7 +2234,7 @@ def run_pipeline(
                 atom_ids: list[str] | None = None,
                 decisive_atom_ids: list[str] | None = None,
             ) -> dict[str, Any]:
-                nonlocal total_attempts, api_calls_made_this_run, live_client, live_cfg, sdk_ver
+                nonlocal total_attempts, api_calls_made_this_run, live_client, live_cfg, sdk_ver, budget_identity
                 if slot_id in completed_by_slot:
                     return completed_by_slot[slot_id]
                 if slot_id in attempted_slots:
@@ -2259,8 +2331,8 @@ def run_pipeline(
                     "prompt_sha256": prompt_sha,
                 }
 
-                # WP-E2: Append independent budget reservation BEFORE ATTEMPTED & BEFORE SDK send
-                _append_jsonl_flush(
+                # WP-E2 & WP-L: Verify FD identity + st_nlink == 1 and append budget reservation BEFORE ATTEMPTED
+                budget_identity = _append_budget_reservation_checked(
                     budget_path,
                     {
                         "experiment_id": EXPERIMENT_ID,
@@ -2271,6 +2343,7 @@ def run_pipeline(
                         "bundle_sha256": bundle_sha,
                         "run_id": run_id,
                     },
+                    expected_identity=budget_identity,
                 )
                 _append_jsonl_flush(
                     ledger_path,
@@ -2584,7 +2657,7 @@ def run_pipeline(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.7 256-API runner")
+    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.8 256-API runner")
     parser.add_argument("--mode", choices=["dry-run", "mock-run", "run", "analyze"], default="dry-run")
     parser.add_argument("--out-dir", type=str, default="", help="Output directory (mandatory for run/analyze)")
     parser.add_argument("--resume", action="store_true", help="Resume from existing log")

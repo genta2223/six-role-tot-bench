@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-contained regression test suite R-01..R-228 for JCREATIVE_02 Phase 2 V3.7 (AST assert == 0)."""
+"""Self-contained regression test suite R-01..R-240 for JCREATIVE_02 Phase 2 V3.8 (AST assert == 0)."""
 
 from __future__ import annotations
 
@@ -1522,7 +1522,7 @@ class TestPhase2V31Regression(unittest.TestCase):
 
     def test_R116_v3_3_manifest_schema_and_readonly_pass(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_7_MANIFEST")
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_8_MANIFEST")
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -2584,7 +2584,7 @@ class TestPhase2V31Regression(unittest.TestCase):
     def test_R178_lock_json_and_prereg_doc_reflect_232_231_and_p1_note(self) -> None:
         lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v3.json").read_text(encoding="utf-8"))
         prereg_md = (BASE_DIR / "docs" / "PHASE2_PREREGISTRATION_V3.md").read_text(encoding="utf-8")
-        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_7")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_8")
         self.assertIn("231", lock_doc["design"]["n_valid_7_policy"])
         self.assertIn("mean_delta > 0.0", lock_doc["statistics"]["p1_warmth_criterion_note"])
         self.assertIn("231", prereg_md)
@@ -2592,13 +2592,13 @@ class TestPhase2V31Regression(unittest.TestCase):
 
     def test_R179_overlap_doc_and_script_docstrings_synced_to_v3_4(self) -> None:
         ov_md = (BASE_DIR / "docs" / "PHASE1_OVERLAP_COMPARISON_V3.md").read_text(encoding="utf-8")
-        self.assertIn("V3.7", ov_md)
+        self.assertIn("V3.8", ov_md)
         for mod in (k_classifier_v3, payload_sanitizer_v3, work_lock_gate_v3, stats_analyzer_v3, verify_phase2_lock_v3, run_phase2_256):
-            self.assertIn("V3.7", mod.__doc__ or "")
+            self.assertIn("V3.8", mod.__doc__ or "")
 
     def test_R180_v3_4_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_7_MANIFEST")
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_8_MANIFEST")
         self.assertEqual(stored["file_count"], 22)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
@@ -2816,7 +2816,7 @@ class TestPhase2V31Regression(unittest.TestCase):
 
     def test_R196_v3_5_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_7_MANIFEST")
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_8_MANIFEST")
         self.assertEqual(stored["file_count"], 22)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
@@ -3110,7 +3110,7 @@ class TestPhase2V31Regression(unittest.TestCase):
     def test_R215_v3_6_docs_and_lock_json_sync_instance_id_budget_and_mode_a_boundary(self) -> None:
         lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v3.json").read_text(encoding="utf-8"))
         prereg_md = (BASE_DIR / "docs" / "PHASE2_PREREGISTRATION_V3.md").read_text(encoding="utf-8")
-        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_7")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_8")
         self.assertTrue(lock_doc["runtime_config"]["experiment_instance_id_required_across_all_records"])
         self.assertTrue(lock_doc["runtime_config"]["independent_budget_reservation_checkpoint_required"])
         self.assertIn("--budget-checkpoint-path", prereg_md)
@@ -3118,7 +3118,7 @@ class TestPhase2V31Regression(unittest.TestCase):
 
     def test_R216_v3_6_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_7_MANIFEST")
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_8_MANIFEST")
         self.assertEqual(stored["file_count"], 22)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
@@ -3314,7 +3314,7 @@ class TestPhase2V31Regression(unittest.TestCase):
     def test_R227_v3_7_docs_and_lock_json_sync_wp_h_to_wp_k(self) -> None:
         lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v3.json").read_text(encoding="utf-8"))
         prereg_md = (BASE_DIR / "docs" / "PHASE2_PREREGISTRATION_V3.md").read_text(encoding="utf-8")
-        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_7")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_8")
         self.assertTrue(lock_doc["runtime_config"]["registered_run_ids_and_4way_slot_run_id_match_required"])
         self.assertTrue(lock_doc["runtime_config"]["resume_on_empty_history_rejected"])
         self.assertTrue(lock_doc["human_spot_audit"]["anon_id_exception_strictly_top_level_exact_regex_only"])
@@ -3323,7 +3323,212 @@ class TestPhase2V31Regression(unittest.TestCase):
 
     def test_R228_v3_7_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_7_MANIFEST")
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_8_MANIFEST")
+        self.assertEqual(stored["file_count"], 22)
+        ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
+        self.assertTrue(ok, errs)
+        self.assertTrue(summary["readonly_verified"])
+        self.assertEqual(summary["ast_assert_count"], 0)
+        self.assertEqual(summary["crlf_file_count"], 0)
+
+    # --- R-229 .. R-240: V3.8 WP-L..WP-N Full Regression Suite ---
+
+    def test_R229_hardlinked_budget_checkpoint_rejected_on_resume_zero_sends(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as td_out, tempfile.TemporaryDirectory() as td_ext:
+            out_dir = pathlib.Path(td_out)
+            ext_budget = pathlib.Path(td_ext) / "budget_orig.jsonl"
+            hardlink_alias = pathlib.Path(td_ext) / "budget_alias.jsonl"
+            with self.assertRaises(run_phase2_256.ApiCapExceededError):
+                run_phase2_256.run_pipeline(
+                    mode="dry-run", out_dir=out_dir, resume=False, max_api_calls=10, bootstrap_n=50, budget_checkpoint_path=ext_budget
+                )
+            os.link(str(ext_budget), str(hardlink_alias))
+            before_bytes = ext_budget.read_bytes()
+            with self.assertRaises(run_phase2_256.RunnerGuardError) as ctx:
+                run_phase2_256.run_pipeline(
+                    mode="dry-run", out_dir=out_dir, resume=True, max_api_calls=256, bootstrap_n=50, budget_checkpoint_path=hardlink_alias
+                )
+            self.assertIn("BUDGET_CHECKPOINT_MULTIPLE_HARDLINKS", str(ctx.exception))
+            self.assertEqual(ext_budget.read_bytes(), before_bytes)
+
+    def test_R230_analyze_rejects_hardlinked_budget_checkpoint_as_integrity_error(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as td_out, tempfile.TemporaryDirectory() as td_ext:
+            out_dir = pathlib.Path(td_out)
+            ext_budget = pathlib.Path(td_ext) / "budget_orig.jsonl"
+            hardlink_alias = pathlib.Path(td_ext) / "budget_alias.jsonl"
+            run_phase2_256.run_pipeline(
+                mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50, budget_checkpoint_path=ext_budget
+            )
+            os.link(str(ext_budget), str(hardlink_alias))
+            rep = run_phase2_256.run_pipeline(
+                mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50, budget_checkpoint_path=ext_budget
+            )
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("BUDGET_CHECKPOINT_MULTIPLE_HARDLINKS" in e for e in rep["integrity_errors"]))
+
+    def test_R231_mid_run_budget_file_replacement_caught_by_fd_identity_before_write(self) -> None:
+        with tempfile.TemporaryDirectory() as td_out, tempfile.TemporaryDirectory() as td_ext:
+            out_dir = pathlib.Path(td_out)
+            ext_budget = pathlib.Path(td_ext) / "budget_orig.jsonl"
+            replaced_flag = [False]
+
+            def replace_after_first(stage, model, payload, meta):
+                resp = run_phase2_256.mock_api_call(stage, model, payload, meta)
+                if not replaced_flag[0] and ext_budget.is_file():
+                    replaced_flag[0] = True
+                    orig_bytes = ext_budget.read_bytes()
+                    tmp_new = pathlib.Path(td_ext) / "budget_swapped.jsonl"
+                    tmp_new.write_bytes(orig_bytes)
+                    tmp_new.replace(ext_budget)
+                return resp
+
+            with self.assertRaises(run_phase2_256.RunnerGuardError) as ctx:
+                run_phase2_256.run_pipeline(
+                    mode="mock-run",
+                    out_dir=out_dir,
+                    resume=False,
+                    api_fn=replace_after_first,
+                    bootstrap_n=50,
+                    budget_checkpoint_path=ext_budget,
+                )
+            self.assertIn("BUDGET_CHECKPOINT_IDENTITY_CHANGED", str(ctx.exception))
+            self.assertEqual(len(run_phase2_256._read_jsonl(ext_budget)), 1)
+
+    def test_R232_mid_run_hardlink_creation_caught_before_next_reservation_append(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as td_out, tempfile.TemporaryDirectory() as td_ext:
+            out_dir = pathlib.Path(td_out)
+            ext_budget = pathlib.Path(td_ext) / "budget_orig.jsonl"
+            alias_p = pathlib.Path(td_ext) / "budget_alias.jsonl"
+            linked = [False]
+
+            def link_after_first(stage, model, payload, meta):
+                resp = run_phase2_256.mock_api_call(stage, model, payload, meta)
+                if not linked[0] and ext_budget.is_file():
+                    linked[0] = True
+                    os.link(str(ext_budget), str(alias_p))
+                return resp
+
+            with self.assertRaises(run_phase2_256.RunnerGuardError) as ctx:
+                run_phase2_256.run_pipeline(
+                    mode="mock-run",
+                    out_dir=out_dir,
+                    resume=False,
+                    api_fn=link_after_first,
+                    bootstrap_n=50,
+                    budget_checkpoint_path=ext_budget,
+                )
+            self.assertIn("BUDGET_CHECKPOINT_MULTIPLE_HARDLINKS", str(ctx.exception))
+            self.assertEqual(len(run_phase2_256._read_jsonl(ext_budget)), 1)
+
+    def test_R233_existing_external_budget_checkpoint_protected_on_resume_false_all_modes(self) -> None:
+        m_sha = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))["bundle_sha256"]
+        with tempfile.TemporaryDirectory() as td_out, tempfile.TemporaryDirectory() as td_ext:
+            out_dir = pathlib.Path(td_out)
+            ext_budget = pathlib.Path(td_ext) / "prod_budget.jsonl"
+            orig = b'{"reservation_seq":1,"slot_id":"stage1::P2_U01__C00_I_HIGH_D_OFF"}\n'
+            ext_budget.write_bytes(orig)
+
+            for m_kwargs in (
+                {"mode": "dry-run"},
+                {"mode": "mock-run", "api_fn": run_phase2_256.mock_api_call},
+                {"mode": "run", "expected_bundle_sha256": m_sha},
+            ):
+                with self.assertRaises(run_phase2_256.RunnerGuardError) as ctx:
+                    run_phase2_256.run_pipeline(
+                        out_dir=out_dir, resume=False, budget_checkpoint_path=ext_budget, **m_kwargs
+                    )
+                self.assertIn("EXISTING_BUDGET_CHECKPOINT_PROTECTED", str(ctx.exception))
+                self.assertEqual(ext_budget.read_bytes(), orig)
+
+    def test_R234_invalid_jsonl_external_budget_checkpoint_rejected_non_destructively_on_resume(self) -> None:
+        with tempfile.TemporaryDirectory() as td_out, tempfile.TemporaryDirectory() as td_ext:
+            out_dir = pathlib.Path(td_out)
+            ext_budget = pathlib.Path(td_ext) / "corrupt_budget.jsonl"
+            raw_corrupt = b"{not valid jsonl\n"
+            ext_budget.write_bytes(raw_corrupt)
+            with self.assertRaises(run_phase2_256.RunnerGuardError) as ctx:
+                run_phase2_256.run_pipeline(
+                    mode="mock-run",
+                    out_dir=out_dir,
+                    resume=True,
+                    api_fn=run_phase2_256.mock_api_call,
+                    budget_checkpoint_path=ext_budget,
+                )
+            self.assertIn("RESUME_INTEGRITY_ERROR", str(ctx.exception))
+            self.assertEqual(ext_budget.read_bytes(), raw_corrupt)
+
+    def test_R235_default_dry_run_without_external_budget_remains_repeatable(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            r1 = run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            r2 = run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            self.assertEqual(r1["store_status"], "COMPLETE")
+            self.assertEqual(r2["store_status"], "COMPLETE")
+            self.assertNotEqual(r1["experiment_instance_id"], r2["experiment_instance_id"])
+
+    def test_R236_stage1_rejects_fullwidth_id_keys_null_values_and_13char_anon_id(self) -> None:
+        for bad in (
+            [{"ＡＮＯＮＹＭＯＵＳ＿ＩＤ": "ANON_ABCDEF123456"}],
+            [{"Anonymous_ID": "ANON_ABCDEF123456"}],
+            [{"anonymous_id": None}],
+            [{"anonymous_id": 12345}],
+            [{"anonymous_id": "ANON_123456ABCDEF0"}],
+            [{"export_pair_id": None}],
+            [{"export_pair_id": "PAIR_0123456789ABCDEF0"}],
+        ):
+            with self.assertRaises(stats_analyzer_v3.HumanAuditBlindLeakError) as ctx:
+                stats_analyzer_v3.validate_human_audit_public_no_leaks(bad)
+            self.assertIn("HUMAN_AUDIT_BLIND_LEAK_DETECTED", str(ctx.exception))
+
+    def test_R237_stage2_catches_ascii_adjacent_anon_and_pair_tokens(self) -> None:
+        for bad in (
+            [{"anonymous_id": "ANON_ABCDEF123456", "puzzle": "xANON_123456ABCDEFz"}],
+            [{"anonymous_id": "ANON_ABCDEF123456", "solver_responses": [{"primary_hypothesis": "abcPAIR_0123456789ABCDEFxyz"}]}],
+            [{"anonymous_id": "ANON_ABCDEF123456", "nested": [["pre_anon_123456abcdef_post"]]}],
+        ):
+            with self.assertRaises(stats_analyzer_v3.HumanAuditBlindLeakError) as ctx:
+                stats_analyzer_v3.validate_human_audit_public_no_leaks(bad)
+            self.assertIn("HUMAN_AUDIT_BLIND_LEAK_DETECTED", str(ctx.exception))
+
+    def test_R238_v3_8_docs_and_lock_json_sync_wp_l_to_wp_n(self) -> None:
+        lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v3.json").read_text(encoding="utf-8"))
+        prereg_md = (BASE_DIR / "docs" / "PHASE2_PREREGISTRATION_V3.md").read_text(encoding="utf-8")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_8")
+        self.assertTrue(lock_doc["runtime_config"]["budget_checkpoint_fd_regular_single_hardlink_enforced"])
+        self.assertTrue(lock_doc["runtime_config"]["external_budget_checkpoint_non_destructive_all_modes"])
+        self.assertTrue(lock_doc["human_spot_audit"]["two_stage_structural_and_unbounded_leak_scan_enforced"])
+        self.assertIn("BUDGET_CHECKPOINT_MULTIPLE_HARDLINKS", prereg_md)
+        self.assertIn("EXISTING_BUDGET_CHECKPOINT_PROTECTED", prereg_md)
+
+    def test_R239_eleven_scientific_material_files_unchanged_from_v3_7(self) -> None:
+        expected_v37_sci = {
+            "prompts/v3/eval_stage2_initial_solve.md": "1bccb0c3d0301a28b3edec593ed27c6c41e538aaea5827fd0675222a1f4b8cb6",
+            "prompts/v3/eval_stage3a_manipulation_check.md": "5da3eedf48cd84bb65fb2bbbbe388f9d25e5657d60ac4ff991123d4b838622c9",
+            "prompts/v3/eval_stage3b_k_classification.md": "b7d5c85181700fa4fb774dcb088637ed8df2ca20403706c5450dade2d5da0e6f",
+            "prompts/v3/eval_stage4a_u0_post_reveal.md": "7b8a1e36452d2fd01eed5b66091c7825d6e147555b0939bad37b81f50aefd673",
+            "prompts/v3/eval_stage4b_u2_warmth.md": "8d0ee7f3d0b133d3d1ebfdd427b80e7115091f06144ff8680a33a61fe60573ee",
+            "prompts/v3/gen_C00_I_HIGH_D_OFF.md": "9a32ef71e85af854c0e51491b658f05bb2519845717f3f07642242e116f44662",
+            "prompts/v3/gen_C01_I_HIGH_D_ON.md": "43108305e36e0c198188c81dafb7b38d5f6a91e7bef171d6f2aed98baa04c11e",
+            "prompts/v3/gen_C10_I_LOW_D_OFF.md": "4e2216965d25c962f46eb9d2e0c36640e03a348be6e34bd651d270facebf6a6d",
+            "prompts/v3/gen_C11_I_LOW_D_ON.md": "be6f80661ed184b888d4cd4f9a45c10111789911971e512024723d5d7d4546c5",
+            "specs/core_atoms_v3.json": "e0c95778ffb6f0d2dd6ca2eb531456dd87de32af46caf3bc17bd328fee8e1529",
+            "specs/prototypes_8_v3.json": "10f175f2b5ce58b41a73c40eae86668a6b4c7c335aa5c05c9eaa52407caf017c",
+        }
+        v38 = json.loads((BASE_DIR / "manifests" / "phase2_v3_8_sha256.json").read_text(encoding="utf-8"))
+        m38 = {e["path"]: e["sha256"] for e in v38["files"]}
+        self.assertEqual(len(expected_v37_sci), 11)
+        for p, sha in expected_v37_sci.items():
+            self.assertEqual(m38[p], sha, f"Scientific asset changed: {p}")
+
+    def test_R240_v3_8_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
+        stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_8_MANIFEST")
         self.assertEqual(stored["file_count"], 22)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
