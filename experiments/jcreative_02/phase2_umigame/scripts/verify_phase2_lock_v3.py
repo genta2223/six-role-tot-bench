@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""V3.6 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2.
+"""V3.7 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2.
 
 Modes:
   --build-manifest
-      Runs all V3.6 validations and writes manifests/phase2_v3_6_sha256.json.
+      Runs all V3.7 validations and writes manifests/phase2_v3_7_sha256.json.
   --verify-manifest --expected-bundle-sha256 <64-hex>
-      Strictly read-only verification (zero writes) against manifests/phase2_v3_6_sha256.json.
+      Strictly read-only verification (zero writes) against manifests/phase2_v3_7_sha256.json.
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ import sys
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
-MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v3_6_sha256.json"
-MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V3_6_MANIFEST"
+MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v3_7_sha256.json"
+MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V3_7_MANIFEST"
 
 V3_2_TARGET_REL_PATHS = [
     "docs/PHASE1_OVERLAP_COMPARISON_V3.md",
@@ -168,7 +168,7 @@ def check_v3_lock_json(errors: list[str], summary: dict, snapshot: dict[str, byt
         errors.append("Missing manifests/phase2_preregistration_lock_v3.json")
         return
     data = json.loads(raw.decode("utf-8"))
-    if data.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_6":
+    if data.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_7":
         errors.append("Invalid schema_version in phase2_preregistration_lock_v3.json")
     if data.get("budget_mode") != "A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER":
         errors.append("budget_mode must be A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER")
@@ -389,7 +389,7 @@ def load_verified_snapshot(
     if not re.fullmatch(r"[0-9a-f]{64}", exp):
         errors.append("--expected-bundle-sha256 must be a 64-char lowercase hex string")
     if not MANIFEST_PATH.is_file():
-        errors.append("Missing manifests/phase2_v3_6_sha256.json")
+        errors.append("Missing manifests/phase2_v3_7_sha256.json")
     else:
         stored = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         if stored.get("schema_version") != MANIFEST_SCHEMA_VERSION:
@@ -417,9 +417,9 @@ def verify_readonly(expected_bundle_sha256: str) -> tuple[bool, dict, list[str]]
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.6 lock verifier")
+    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.7 lock verifier")
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--build-manifest", action="store_true", help="Validate and write V3.6 manifest")
+    group.add_argument("--build-manifest", action="store_true", help="Validate and write V3.7 manifest")
     group.add_argument("--verify-manifest", action="store_true", help="Strictly read-only verification")
     parser.add_argument("--expected-bundle-sha256", type=str, default="", help="Expected 64-hex SHA-256")
     args = parser.parse_args()
@@ -440,13 +440,13 @@ def main() -> int:
                 (json.dumps(computed, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
             )
             if b"\r" in MANIFEST_PATH.read_bytes():
-                errors.append("Generated V3.6 manifest contains CR")
+                errors.append("Generated V3.7 manifest contains CR")
         summary["manifest_file_count"] = computed["file_count"]
         summary["bundle_sha256"] = computed["bundle_sha256"]
         ok = len(errors) == 0
 
     status = "PASS" if ok else "FAIL"
-    print(f"PHASE2_V3_6_LOCK_VERIFICATION: {status}")
+    print(f"PHASE2_V3_7_LOCK_VERIFICATION: {status}")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     if errors:
         print("ERRORS:")

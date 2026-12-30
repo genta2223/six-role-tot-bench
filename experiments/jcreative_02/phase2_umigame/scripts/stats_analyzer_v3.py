@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.6)."""
+"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.7)."""
 
 from __future__ import annotations
 
@@ -51,39 +51,48 @@ HUMAN_AUDIT_LEAK_RE = re.compile(
 
 ANON_ID_LEAK_RE = re.compile(r"(?<![A-Za-z0-9])ANON_[0-9A-F]{12}(?![A-Za-z0-9])", re.IGNORECASE)
 EXPORT_PAIR_ID_LEAK_RE = re.compile(r"(?<![A-Za-z0-9])PAIR_[0-9A-F]{16}(?![A-Za-z0-9])", re.IGNORECASE)
-ALLOWED_ID_FIELDS = {"anonymous_id", "export_pair_id"}
+EXACT_ANON_ID_RE = re.compile(r"^ANON_[0-9A-F]{12}$")
+EXACT_PAIR_ID_RE = re.compile(r"^PAIR_[0-9A-F]{16}$")
 
 
 class HumanAuditBlindLeakError(ValueError):
     """Raised when forbidden metadata or blind identifiers leak into human_audit_public."""
 
 
-def _check_leak_string(text: str, location: str, allow_id_tokens: bool = False) -> None:
+def _check_leak_string(
+    text: str,
+    location: str,
+    exact_allowed_kind: str = "",
+) -> None:
     norm = unicodedata.normalize("NFKC", text)
     m = HUMAN_AUDIT_LEAK_RE.search(norm)
     if m:
         raise HumanAuditBlindLeakError(
             f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked token '{m.group(0)}' at {location}"
         )
-    if not allow_id_tokens:
-        m_anon = ANON_ID_LEAK_RE.search(norm)
-        if m_anon:
-            raise HumanAuditBlindLeakError(
-                f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked internal anon_id '{m_anon.group(0)}' at {location}"
-            )
-        m_pair = EXPORT_PAIR_ID_LEAK_RE.search(norm)
-        if m_pair:
-            raise HumanAuditBlindLeakError(
-                f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked export_pair_id '{m_pair.group(0)}' at {location}"
-            )
+    if exact_allowed_kind == "anonymous_id" and EXACT_ANON_ID_RE.fullmatch(text):
+        return
+    if exact_allowed_kind == "export_pair_id" and EXACT_PAIR_ID_RE.fullmatch(text):
+        return
+    m_anon = ANON_ID_LEAK_RE.search(norm)
+    if m_anon:
+        raise HumanAuditBlindLeakError(
+            f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked internal anon_id '{m_anon.group(0)}' at {location}"
+        )
+    m_pair = EXPORT_PAIR_ID_LEAK_RE.search(norm)
+    if m_pair:
+        raise HumanAuditBlindLeakError(
+            f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked export_pair_id '{m_pair.group(0)}' at {location}"
+        )
 
 
 def validate_human_audit_public_no_leaks(
     obj: Any,
     path: str = "root",
-    field_name: str = "",
+    exact_allowed_kind: str = "",
+    is_top_level_record: bool = False,
 ) -> None:
-    """Recursively scan ALL dict keys and ALL string values with context-aware ID check (WP-G)."""
+    """Recursively scan ALL dict keys and ALL string values; ID exception strictly top-level exact (WP-K)."""
     if isinstance(obj, dict):
         for k, v in obj.items():
             ks = str(k)
@@ -92,20 +101,36 @@ def validate_human_audit_public_no_leaks(
                 raise HumanAuditBlindLeakError(
                     f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: forbidden key '{ks}' at {path}"
                 )
-            _check_leak_string(ks, f"{path}.<key:{ks}>", allow_id_tokens=False)
-            validate_human_audit_public_no_leaks(v, f"{path}.{ks}", field_name=ks_norm)
+            _check_leak_string(ks, f"{path}.<key:{ks}>", exact_allowed_kind="")
+            child_allow = (
+                ks_norm
+                if (is_top_level_record and ks_norm in ("anonymous_id", "export_pair_id"))
+                else ""
+            )
+            validate_human_audit_public_no_leaks(
+                v,
+                f"{path}.{ks}",
+                exact_allowed_kind=child_allow,
+                is_top_level_record=False,
+            )
     elif isinstance(obj, list):
+        top_elems = path == "root"
         for i, item in enumerate(obj):
-            validate_human_audit_public_no_leaks(item, f"{path}[{i}]", field_name="")
+            validate_human_audit_public_no_leaks(
+                item,
+                f"{path}[{i}]",
+                exact_allowed_kind="",
+                is_top_level_record=(top_elems and isinstance(item, dict)),
+            )
     elif isinstance(obj, str):
-        _check_leak_string(obj, path, allow_id_tokens=(field_name in ALLOWED_ID_FIELDS))
+        _check_leak_string(obj, path, exact_allowed_kind=exact_allowed_kind)
 
 
 def merge_human_audit_public_and_private(
     public_pkg: list[dict[str, Any]],
     private_key: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Strictly validate export_pair_id & anonymous_id set equality before merging (V3.5-m-01)."""
+    """Strictly validate export_pair_id & anonymous_id format/set equality before merging (WP-K)."""
     if not isinstance(public_pkg, list) or not isinstance(private_key, list):
         raise ValueError("INVALID_AUDIT_PACKAGE_TYPE: expected lists")
     if len(public_pkg) == 0 or len(public_pkg) != len(private_key):
@@ -114,13 +139,22 @@ def merge_human_audit_public_and_private(
         )
     pub_pairs = {x.get("export_pair_id") for x in public_pkg}
     priv_pairs = {x.get("export_pair_id") for x in private_key}
-    if len(pub_pairs) != 1 or len(priv_pairs) != 1 or None in pub_pairs or "" in pub_pairs:
+    if (
+        len(pub_pairs) != 1
+        or len(priv_pairs) != 1
+        or not isinstance(next(iter(pub_pairs)), str)
+        or not EXACT_PAIR_ID_RE.fullmatch(next(iter(pub_pairs)))
+    ):
         raise ValueError(f"INVALID_EXPORT_PAIR_ID: public={pub_pairs}, private={priv_pairs}")
     if pub_pairs != priv_pairs:
         raise ValueError(f"EXPORT_PAIR_ID_MISMATCH: public={pub_pairs} != private={priv_pairs}")
 
     pub_ids = [x.get("anonymous_id") for x in public_pkg]
     priv_ids = [x.get("anonymous_id") for x in private_key]
+    for side, ids in (("public", pub_ids), ("private", priv_ids)):
+        for aid in ids:
+            if not isinstance(aid, str) or not EXACT_ANON_ID_RE.fullmatch(aid):
+                raise ValueError(f"INVALID_ANONYMOUS_ID_FORMAT:{side}:{aid!r}")
     if len(pub_ids) != len(set(pub_ids)) or len(priv_ids) != len(set(priv_ids)):
         raise ValueError("DUPLICATE_ANONYMOUS_ID_IN_AUDIT_MERGE")
     if set(pub_ids) != set(priv_ids):

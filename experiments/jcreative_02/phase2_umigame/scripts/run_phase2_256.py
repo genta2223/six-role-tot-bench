@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Production 256-API runner for JCREATIVE_02 Phase 2 V3.6 (Budget Mode A: 0 regen).
+"""Production 256-API runner for JCREATIVE_02 Phase 2 V3.7 (Budget Mode A: 0 regen).
 
-Strict V3.6 guarantees (WP-D..WP-G):
-  - Unique per-series experiment_instance_id (INST_<16hex>) in experiment_instance.json,
-    budget checkpoint, ATTEMPTED/terminal ledger, result log, and analysis report.
-  - Independent append-only budget reservation checkpoint written (flush+fsync) BEFORE ATTEMPTED
-    and bidirectionally verified against main ledger (BUDGET_CHECKPOINT_LEDGER_MISMATCH).
-  - Strict inter-stage terminal completion barrier (INCOMPLETE_PRIOR_STAGE & INVALID_STAGE_TERMINAL_ORDER).
-  - Pre-send independent payload/prompt reconstruction & verification inside execute_slot()
-    BEFORE budget reservation, ATTEMPTED, and SDK send (PRE_SEND_RECONSTRUCTED_*_MISMATCH).
+Strict V3.7 guarantees (WP-H..WP-K):
+  - Exclusive lock on BOTH stage run.lock AND independent budget checkpoint (<budget_path>.lock)
+    in fixed acquisition order (run.lock -> budget.lock), preventing cross-directory concurrent
+    over-budget sends (CONCURRENT_BUDGET_CHECKPOINT_LOCKED).
+  - Strict run_id provenance: registered_run_ids format/uniqueness check, all budget/ledger/log
+    run_ids registered (UNREGISTERED_RUN_ID), and 4-way per-slot run_id match
+    (budget == attempted == terminal == result -> BUDGET_ATTEMPT_RUN_ID_MISMATCH / SLOT_RUN_ID_MISMATCH).
+  - Empty-history rejection on resume=True for run/mock-run (RESUME_SOURCE_NOT_FOUND).
 """
 
 from __future__ import annotations
@@ -41,12 +41,13 @@ import stats_analyzer_v3  # noqa: E402
 import verify_phase2_lock_v3  # noqa: E402
 import work_lock_gate_v3  # noqa: E402
 
-EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V3_6"
+EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V3_7"
 MAX_API_CALLS = 256
 INTERLEAVE_SEED = 20261230
 SUPPORTED_MODES = {"dry-run", "mock-run", "run", "analyze"}
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 INSTANCE_ID_RE = re.compile(r"^INST_[0-9A-F]{16}$")
+RUN_ID_RE = re.compile(r"^RUN_[0-9A-F]{12}$")
 FORMAL_STAGE_ORDER = (
     "stage1",
     "stage3a",
@@ -588,8 +589,9 @@ def validate_experiment_store(
     lstats = _ledger_stats(ledger_rows)
     errors.extend(lstats["fsm_errors"])
 
-    # WP-D: experiment_instance.json validation
+    # WP-D & WP-I: experiment_instance.json & registered_run_ids validation
     expected_instance_id = ""
+    registered_run_set: set[str] = set()
     if has_log or has_ledger or has_budget or has_inst:
         if not has_inst:
             errors.append("EXPERIMENT_INSTANCE_MISSING_OR_INVALID: experiment_instance.json missing")
@@ -607,11 +609,22 @@ def validate_experiment_store(
                     errors.append("EXPERIMENT_INSTANCE_MISSING_OR_INVALID:execution_mode_mismatch")
                 if expected_bundle_sha and inst_doc.get("bundle_sha256") != expected_bundle_sha:
                     errors.append("EXPERIMENT_INSTANCE_MISSING_OR_INVALID:bundle_sha256_mismatch")
+                reg_runs = inst_doc.get("registered_run_ids")
+                if (
+                    not isinstance(reg_runs, list)
+                    or len(reg_runs) == 0
+                    or any(not isinstance(r, str) or not RUN_ID_RE.fullmatch(r) for r in reg_runs)
+                    or len(reg_runs) != len(set(reg_runs))
+                ):
+                    errors.append("EXPERIMENT_INSTANCE_MISSING_OR_INVALID:invalid_registered_run_ids")
+                else:
+                    registered_run_set = set(reg_runs)
             except Exception as exc:
                 errors.append(f"EXPERIMENT_INSTANCE_MISSING_OR_INVALID:parse_error:{exc}")
 
-    # WP-E2: Independent budget reservation checkpoint validation
+    # WP-E2 & WP-I: Independent budget reservation checkpoint validation
     budget_slots: set[str] = set()
+    budget_run_by_slot: dict[str, Any] = {}
     if (has_log or has_ledger) and not has_budget:
         errors.append("BUDGET_CHECKPOINT_LEDGER_MISMATCH: budget reservation checkpoint missing")
     for bidx, brow in enumerate(budget_rows):
@@ -626,12 +639,15 @@ def validate_experiment_store(
         if bsid in budget_slots:
             errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:duplicate_reservation:{bsid}")
         budget_slots.add(bsid)
+        budget_run_by_slot[bsid] = brow.get("run_id")
         if brow.get("stage") != registry[bsid]["stage"]:
             errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:stage_mismatch:{bsid}")
         if brow.get("experiment_id") != EXPERIMENT_ID:
             errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:experiment_id_mismatch:{bsid}")
         if expected_instance_id and brow.get("experiment_instance_id") != expected_instance_id:
             errors.append(f"EXPERIMENT_INSTANCE_MISMATCH:budget_row_{bidx}:{bsid}")
+        if registered_run_set and brow.get("run_id") not in registered_run_set:
+            errors.append(f"UNREGISTERED_RUN_ID:budget_row_{bidx}:{bsid}:{brow.get('run_id')!r}")
         if expected_bundle_sha and brow.get("bundle_sha256") != expected_bundle_sha:
             errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:bundle_sha256_mismatch:{bsid}")
     if len(budget_rows) > max_api_calls:
@@ -640,7 +656,7 @@ def validate_experiment_store(
     expect_mock = expected_mode != "run"
     ledger_anon_by_stage: dict[str, set[str]] = collections.defaultdict(set)
 
-    # Full metadata, registry, request attribution & digest validation on EVERY ledger row (WP-2 & WP-D)
+    # Full metadata, registry, request attribution & digest validation on EVERY ledger row (WP-2, WP-D, WP-I)
     for idx, lrow in enumerate(ledger_rows):
         sid = lrow.get("slot_id")
         if sid not in registry:
@@ -654,6 +670,8 @@ def validate_experiment_store(
             errors.append(f"ledger_row_{idx}:experiment_id_mismatch:{sid}")
         if expected_instance_id and lrow.get("experiment_instance_id") != expected_instance_id:
             errors.append(f"EXPERIMENT_INSTANCE_MISMATCH:ledger_row_{idx}:{sid}")
+        if registered_run_set and lrow.get("run_id") not in registered_run_set:
+            errors.append(f"UNREGISTERED_RUN_ID:ledger_row_{idx}:{sid}:{lrow.get('run_id')!r}")
         if lrow.get("execution_mode") != expected_mode:
             errors.append(f"ledger_row_{idx}:execution_mode_mismatch:{sid}")
         if lrow.get("is_mock") is not expect_mock:
@@ -742,6 +760,8 @@ def validate_experiment_store(
             errors.append(f"experiment_id_mismatch:{sid}")
         if expected_instance_id and row.get("experiment_instance_id") != expected_instance_id:
             errors.append(f"EXPERIMENT_INSTANCE_MISMATCH:log_row:{sid}")
+        if registered_run_set and row.get("run_id") not in registered_run_set:
+            errors.append(f"UNREGISTERED_RUN_ID:log_row:{sid}:{row.get('run_id')!r}")
         if row.get("execution_mode") != expected_mode:
             errors.append(f"execution_mode_mismatch:{sid}:{row.get('execution_mode')}!={expected_mode}")
         if row.get("is_mock") is not expect_mock:
@@ -846,6 +866,20 @@ def validate_experiment_store(
         errors.append(
             f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:reserved_not_in_ledger={missing_in_ledger[:5]},ledger_not_reserved={missing_in_budget[:5]}"
         )
+
+    # WP-I: Per-slot 4-way run_id equality (budget == attempted == terminal == result)
+    for sid in sorted(a_set | budget_slots | l_set):
+        b_rid = budget_run_by_slot.get(sid)
+        att_rid = (lstats["attempted_rows"].get(sid) or {}).get("run_id")
+        term_rid = (lstats["terminal_rows"].get(sid) or {}).get("run_id")
+        log_rid = (by_slot.get(sid) or {}).get("run_id")
+        if b_rid is not None and att_rid is not None and b_rid != att_rid:
+            errors.append(f"BUDGET_ATTEMPT_RUN_ID_MISMATCH:{sid}:{b_rid}!={att_rid}")
+        present_rids = [r for r in (b_rid, att_rid, term_rid, log_rid) if r is not None]
+        if len(set(present_rids)) > 1:
+            errors.append(
+                f"SLOT_RUN_ID_MISMATCH:{sid}:budget={b_rid},att={att_rid},term={term_rid},log={log_rid}"
+            )
 
     # Parent-child reachability & execution order checks across ALL attempted slots (WP-3)
     att_idx = lstats["attempted_idx"]
@@ -1916,14 +1950,14 @@ def analyze_logs(
     }
 
 
-def _acquire_lock(lock_path: pathlib.Path) -> None:
+def _acquire_lock(lock_path: pathlib.Path, error_code: str = "CONCURRENT_RUN_LOCKED") -> None:
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         os.write(fd, f"pid={os.getpid()}\n".encode("utf-8"))
         os.close(fd)
     except FileExistsError as exc:
-        raise RunnerGuardError(f"CONCURRENT_RUN_LOCKED: {lock_path.name} already exists") from exc
+        raise RunnerGuardError(f"{error_code}: {lock_path.name} already exists") from exc
 
 
 def _release_lock(lock_path: pathlib.Path) -> None:
@@ -2021,15 +2055,28 @@ def run_pipeline(
             else default_budget_checkpoint_path(log_path)
         )
         lock_path = stage_dir / "run.lock"
+        budget_lock_path = pathlib.Path(str(budget_path.resolve()) + ".lock")
 
-        _acquire_lock(lock_path)
+        _acquire_lock(lock_path, "CONCURRENT_RUN_LOCKED")
+        budget_lock_acquired = False
         try:
-            if (
-                mode == "run"
-                and (not resume)
-                and (log_path.is_file() or ledger_path.is_file() or instance_path.is_file() or budget_path.is_file())
-            ):
+            # WP-H: Acquire independent budget checkpoint lock in fixed order (run.lock -> budget.lock)
+            _acquire_lock(budget_lock_path, "CONCURRENT_BUDGET_CHECKPOINT_LOCKED")
+            budget_lock_acquired = True
+
+            has_any_store = (
+                log_path.is_file()
+                or ledger_path.is_file()
+                or instance_path.is_file()
+                or budget_path.is_file()
+            )
+            if mode == "run" and (not resume) and has_any_store:
                 raise RunnerGuardError("EXISTING_LOG_PROTECTED: pass --resume or use a new --out-dir")
+            # WP-J: Reject --resume on empty history for run/mock-run (zero new instance/budget/sends)
+            if resume and mode in ("run", "mock-run") and not has_any_store:
+                raise RunnerGuardError(
+                    "RESUME_SOURCE_NOT_FOUND: no existing experiment artifacts found for --resume"
+                )
 
             live_client: Any = None
             live_cfg: Any = None
@@ -2528,6 +2575,8 @@ def run_pipeline(
                     "max_api_calls_cap": max_api_calls,
                 }
         finally:
+            if budget_lock_acquired:
+                _release_lock(budget_lock_path)
             _release_lock(lock_path)
     finally:
         if temp_ctx is not None:
@@ -2535,7 +2584,7 @@ def run_pipeline(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.6 256-API runner")
+    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.7 256-API runner")
     parser.add_argument("--mode", choices=["dry-run", "mock-run", "run", "analyze"], default="dry-run")
     parser.add_argument("--out-dir", type=str, default="", help="Output directory (mandatory for run/analyze)")
     parser.add_argument("--resume", action="store_true", help="Resume from existing log")

@@ -197,3 +197,19 @@
 - `V3.5-M-01`: `execute_slot()` で予算予約・`ATTEMPTED`・SDK 送信のすべてより前に `build_stage_request_materials()` で期待 `payload`/`prompt` を独立再構築照合し、不一致なら 0 予約・0 送信で即 `INTEGRITY_ERROR`（`PRE_SEND_RECONSTRUCTED_*_MISMATCH`）。
 - `V3.5-M-02`: Stage 間の厳格な終端完了境界（`INCOMPLETE_PRIOR_STAGE` / `INVALID_STAGE_TERMINAL_ORDER`）を `validate_experiment_store()` へ実装し、後続 Stage 存在下の先行 Stage 中間欠落を即 `INTEGRITY_ERROR`（再送 0 件）で停止。
 - `V3.5-m-01`: `validate_human_audit_public_no_leaks()` に文脈別匿名 ID 検査（正式 ID フィールド以外の `ANON_[0-9A-F]{12}` / `PAIR_[0-9A-F]{16}` 遮断）を追加し、`merge_human_audit_public_and_private()` で `export_pair_id`・匿名 ID 集合一致・重複 0 を厳格検証。`phase2_v3_6_sha256.json` を封印。
+
+---
+
+# V3.6 → V3.7 最終監査指摘全件対応表（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.6`）
+
+## BLOCKER（V3.6-B-01・唯一 BLOCKER）
+
+| ID | 指摘概要 | V3.7 解消内容 |
+|---|---|---|
+| `V3.6-B-01` | 異なる出力ディレクトリから同一 `--budget-checkpoint-path` を共有並行起動すると `run.lock` が別パスになり排他が効かない | 予算チェックポイント実パスに対応する専用排他ロック（`<budget_checkpoint_path>.lock`）を固定順序（`run.lock` → 予算ロック）で `O_CREAT | O_EXCL` 取得。競合時は `CONCURRENT_BUDGET_CHECKPOINT_LOCKED` で即停止（予約 0・ATTEMPTED 0・送信 0・他主体ロック無断削除禁止） |
+
+## MAJOR（V3.6-M-01〜M-02）＆ MINOR（V3.6-m-01）
+
+- `V3.6-M-01`: `registered_run_ids` の形式（`^RUN_[0-9A-F]{12}$`）・無重複検証、全予算／台帳／結果行の `run_id` 登録済み強制（`UNREGISTERED_RUN_ID`）、およびスロット単位 4 者 `run_id` 一致（`BUDGET_ATTEMPT_RUN_ID_MISMATCH` / `SLOT_RUN_ID_MISMATCH`）を実装。
+- `V3.6-M-02`: `mode in ("run", "mock-run")` かつ `resume=True` で既存成果物が 0 件の場合は新規系列を作成せず `RESUME_SOURCE_NOT_FOUND` で即停止。
+- `V3.6-m-01`: 匿名 ID / ペア ID 例外を公開レコード直下の完全一致（`^ANON_[0-9A-F]{12}$` / `^PAIR_[0-9A-F]{16}$`）のみへ限定し、入れ子・余計な文字を `HUMAN_AUDIT_BLIND_LEAK_DETECTED` で拒否。`merge_human_audit_public_and_private()` でも両側の `anonymous_id` 型・形式を検証。`phase2_v3_7_sha256.json` を封印。
