@@ -1,0 +1,210 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_0",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-PILOT-HALT-V3.9-AND-V4.0-DESIGN-REVIEW",
+  "version_lineage": ["V3", "V3.1", "V3.2", "V3.3", "V3.4", "V3.5", "V3.6", "V3.7", "V3.8", "V3.9", "V4.0"],
+  "release_tag": "V4_0_LENGTH_CONTROL_AND_FACT_SCOPE_ALIGNMENT",
+  "status": "FINAL_LOCK_CANDIDATE_V4_0",
+  "experiment_id": "JCREATIVE_02_PHASE2_UMIGAME_V4_0",
+  "architecture_id": "SHARED_WORKS_DUAL_SOLVER_BLIND_EVAL_256",
+  "budget_mode": "A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER",
+  "d_definition": "D-B_STRICT",
+  "v3_9_closure_addendum": {
+    "record_id": "JCREATIVE_02_PHASE2A_V3_9_PREREGISTERED_WORK_LOCK_HALT",
+    "alias": "Phase 2a / Pilot-Halt",
+    "experiment_instance_id": "INST_E9E312DDCA825E2F",
+    "api_calls_executed": 64,
+    "remaining_192_api_executed": false,
+    "reuse_v3_9_32_works_allowed": false,
+    "within_prototype_len_diff_gt_35_prototypes": {
+      "P2_U02": 62,
+      "P2_U03": 52
+    }
+  },
+  "re_halt_clause": "V4.0において再度Work Lockが不成立となった場合、観測結果に合わせた追加の閾値緩和による同系列の再開は行わず、刺激生成方式そのものの再設計として記録する。",
+  "design": {
+    "prototypes_count": 8,
+    "categories": {
+      "misrecognition": 2,
+      "role_reversal": 2,
+      "time_lag": 2,
+      "physical_constraint": 2
+    },
+    "conditions": [
+      "C00_I_HIGH_D_OFF",
+      "C01_I_HIGH_D_ON",
+      "C10_I_LOW_D_OFF",
+      "C11_I_LOW_D_ON"
+    ],
+    "total_works": 32,
+    "formal_slot_registry_size": 256,
+    "n_valid_7_policy": "exclude_hold_prototype_4_works_from_stage2_to_4_upper_bound_232_slots_or_231_if_stage1_failed_and_stage3a_skipped",
+    "char_count_rule": "unicode_codepoints_after_strip_and_lf_normalize",
+    "puzzle_length_prompt_center_target": 200,
+    "puzzle_length_prompt_recommended_range": [190, 210],
+    "puzzle_length_machine_gate_range": [160, 240],
+    "within_prototype_puzzle_len_diff_target_max": 20,
+    "within_prototype_puzzle_len_diff_hard_max": 35,
+    "warn_abs_mean_length_delta": 5.0,
+    "max_abs_mean_length_delta_I": 10.0,
+    "max_abs_mean_length_delta_D": 10.0,
+    "length_interaction_is_diagnostic_only": true,
+    "shared_truth_byte_exact": true,
+    "shared_truth_d_on_vs_off_abs_diff_max": 6,
+    "shared_truth_d_on_odayaka_max_count": 2,
+    "known_mechanism_tagged_prototypes": ["P2_U07", "P2_U08"]
+  },
+  "stage3a_fact_scope_policy": {
+    "new_factual_details_count_allowed_max": 0,
+    "new_causal_facts_count_allowed_max": 0,
+    "require_new_factual_details_evidence": true,
+    "evidence_span_must_exist_in_puzzle": true,
+    "evidence_allowed_categories": [
+      "TIME_OR_FREQUENCY",
+      "LOCATION_OR_SCALE",
+      "ACTOR_OR_RELATION",
+      "ACTION_OR_REACTION",
+      "OBJECT_OR_EQUIPMENT",
+      "PSYCHOLOGICAL_STATE",
+      "DOMAIN_OR_OCCUPATION",
+      "OTHER_FACT"
+    ],
+    "high_info_elements_not_double_counted_as_new_factual_details": true,
+    "stage3a_blind_no_condition_labels": true
+  },
+  "runtime_config": {
+    "temperature": 0.3,
+    "max_output_tokens": 4096,
+    "thinking_budget": 2048,
+    "sdk_auto_retry_enabled": false,
+    "interleave_seed": 20261230,
+    "max_api_calls_hard_cap": 256,
+    "pre_send_attempt_ledger_required": true,
+    "retry_invalid_or_unknown_on_resume": false,
+    "expected_bundle_sha256_required_on_run_and_prod_analyze": true,
+    "out_dir_required_on_run_and_analyze": true,
+    "in_memory_verified_snapshot_only": true,
+    "lock_before_store_check": true,
+    "unified_sdk_precheck_and_call": true,
+    "reuse_prechecked_sdk_client_and_config": true,
+    "explicit_mode_dispatch_no_implicit_live_send": true,
+    "pre_send_request_attribution_and_terminal_digests": true,
+    "independent_expected_payload_and_prompt_reconstruction_required": true,
+    "pre_send_expected_request_verification_before_budget_and_sdk": true,
+    "experiment_instance_id_required_across_all_records": true,
+    "independent_budget_reservation_checkpoint_required": true,
+    "budget_checkpoint_exclusive_lock_fixed_order": "run.lock -> <budget_checkpoint_path>.lock",
+    "budget_checkpoint_fd_regular_single_hardlink_enforced": true,
+    "budget_checkpoint_single_fd_os_exclusive_lock": {
+      "enabled": true,
+      "posix_backend": "fcntl.flock(LOCK_EX | LOCK_NB)",
+      "windows_backend": "msvcrt.locking(LK_NBLCK, 1) at offset 0",
+      "unsupported_fs_policy": "FAIL_CLOSED_BUDGET_CHECKPOINT_LOCK_UNSUPPORTED",
+      "single_fd_guarantee": "lock_target == initial_validation_fd == append_fd"
+    },
+    "external_budget_checkpoint_non_destructive_all_modes": true,
+    "registered_run_ids_and_4way_slot_run_id_match_required": true,
+    "resume_on_empty_history_rejected": true,
+    "formal_stage_order": ["stage1", "stage3a", "stage2a", "stage2b", "stage3b", "stage4a", "stage4b"],
+    "inter_stage_order_strict_intra_stage_order_hash_audited": true,
+    "inter_stage_terminal_completion_barrier_enforced": true,
+    "all_stage1_transport_errors_halted_technical": true,
+    "set_exclusivity_and_256_conservation_enforced": true,
+    "formal_store_statuses": [
+      "IN_PROGRESS",
+      "PENDING_RECOVERY",
+      "HALTED_WORK_LOCK",
+      "HALTED_TECHNICAL",
+      "INTEGRITY_ERROR",
+      "COMPLETE",
+      "COMPLETE_WITH_MISSING"
+    ],
+    "cli_exit_codes": {
+      "COMPLETE_OR_COMPLETE_WITH_MISSING_OR_HALTED_WORK_LOCK": 0,
+      "INTEGRITY_ERROR_OR_HALTED_TECHNICAL_OR_PENDING_RECOVERY_OR_IN_PROGRESS": 1,
+      "RUNNER_GUARD_OR_PRECHECK_OR_API_CAP_ERROR": 2
+    },
+    "finish_reason_policy": {
+      "STOP": "ACCEPT",
+      "MAX_TOKENS": "ACCEPT_ONLY_IF_VALID_SCHEMA_AND_COUNT",
+      "SAFETY": "INVALID",
+      "RECITATION": "INVALID",
+      "OTHER": "INVALID",
+      "UNKNOWN": "INVALID"
+    }
+  },
+  "api_budget": {
+    "stage1_controlled_generation": {
+      "model": "gemini-3.5-flash",
+      "calls": 32
+    },
+    "stage3a_work_lock_manipulation_check": {
+      "model": "gemini-4-helium",
+      "calls": 32
+    },
+    "stage2a_solver_primary": {
+      "model": "gemini-3.5-flash",
+      "calls": 32
+    },
+    "stage2b_solver_frontier": {
+      "model": "gemini-4-helium",
+      "calls": 32
+    },
+    "stage3b_blind_k_classification": {
+      "model": "gemini-4-helium",
+      "calls": 64
+    },
+    "stage4a_u0_post_reveal": {
+      "model": "gemini-4-helium",
+      "calls": 32
+    },
+    "stage4b_u2_warmth": {
+      "model": "gemini-4-helium",
+      "calls": 32
+    },
+    "regenerations_allowed": 0,
+    "total_api_calls": 256
+  },
+  "work_lock_gate": {
+    "position": "AFTER_STAGE1_AND_STAGE3A_BEFORE_STAGE2",
+    "require_exact_32_cell_cartesian_grid": true,
+    "check_manipulation_on_initial_32_and_post_hold_valid_population": true,
+    "check_factor_length_balance_on_initial_and_valid_population": true,
+    "halt_immediately_on_non_proceed": true,
+    "decision_owner": "deterministic_python_work_lock_gate_v4",
+    "max_regenerations_per_cell": 0,
+    "post_hoc_prototype_substitution_allowed": false,
+    "max_hold_prototypes_before_stop": 1
+  },
+  "human_spot_audit": {
+    "works_sample_size_n8": 16,
+    "works_sample_size_n7": 14,
+    "extraction_seed": 20261230,
+    "presentation_order_and_public_ids_csprng_independent": true,
+    "pre_publication_recursive_blind_leak_scan": true,
+    "two_stage_structural_and_unbounded_leak_scan_enforced": true,
+    "export_pair_id_stamped_on_public_and_private": true,
+    "blinding_protocol_mode": "MODE_A_ACCESS_RESTRICTED_PUBLIC_PACKAGE_ONLY",
+    "private_key_excluded_from_default_analyze_report": true,
+    "export_only_via_explicit_flag": "--export-human-audit-dir",
+    "separate_private_key_file": "human_audit_key_private.json",
+    "technical_missing_placeholder": "[TECHNICAL_MISSING: <status>]",
+    "blind_to_condition_and_ai_scores": true
+  },
+  "statistics": {
+    "unit_of_inference": "prototype_n_valid",
+    "primary_endpoints": {
+      "factor_I": "instant_kill_rate_K0_plus_K1_primary",
+      "factor_D": "aha_satisfaction_1to5_stage4a"
+    },
+    "primary_D_delta_bounds": [-4.0, 4.0],
+    "p1_bounded_interpretation": "温かさ上昇・納得感への有意な影響を検出せず（同等性・非劣性は未証明）",
+    "p1_warmth_criterion_note": "P1の温かさ上昇条件は記述的平均差 mean_delta > 0.0 による判定であり、統計的有意上昇（p < 0.05）とは区別される。",
+    "multiplicity_correction": "Holm-Bonferroni (alpha=0.05, two-sided across 2 primary endpoints)",
+    "primary_test": "dynamic_exact_sign_flip_2_pow_n_valid_sign_symmetry_assumption",
+    "bootstrap": {
+      "method": "prototype_block_percentile",
+      "n_resamples": 100000,
+      "seed": 20261230
+    }
+  }
+}
