@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Work Lock gate and withdrawal evaluator (Budget Mode A: 0 regen, V3.1)."""
+"""Deterministic Work Lock gate and withdrawal evaluator (Budget Mode A: 0 regen, V3.2)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,14 @@ WITHIN_PROTO_LEN_DIFF_WARN = 20
 WITHIN_PROTO_LEN_DIFF_HARD_MAX = 35
 D_ON_LEAK_STOP_THRESHOLD = 0.25
 I_LOW_ABSOLUTE_K5_THRESHOLD = 0.375
+
+EXPECTED_PROTOTYPES = [f"P2_U0{i}" for i in range(1, 9)]
+EXPECTED_CONDITIONS = [
+    "C00_I_HIGH_D_OFF",
+    "C01_I_HIGH_D_ON",
+    "C10_I_LOW_D_OFF",
+    "C11_I_LOW_D_ON",
+]
 
 
 def normalized_char_len(text: str) -> int:
@@ -48,23 +56,21 @@ def evaluate_cell_work_lock(
         reasons.append("invalid_or_missing_stage3a_record")
         return {"status": "HOLD", "puzzle_len": p_len, "reasons": reasons}
 
-    bool_true_checks = [
+    for field in (
         "core_truth_preserved",
         "required_clues_all_present",
         "question_target_preserved",
         "logical_fairness_pass",
-    ]
-    for field in bool_true_checks:
+    ):
         if stage3a_record.get(field) is not True:
             reasons.append(f"failed:{field}")
 
-    bool_false_checks = [
+    for field in (
         "decisive_atom_disclosed",
         "emotion_causal_leak",
         "unauthorized_time_hint",
         "unauthorized_domain_hint",
-    ]
-    for field in bool_false_checks:
+    ):
         if stage3a_record.get(field) is not False:
             reasons.append(f"failed:{field}")
 
@@ -92,10 +98,73 @@ def evaluate_cell_work_lock(
     }
 
 
+def _compute_manipulation_means(cells: list[dict[str, Any]]) -> dict[str, Any]:
+    i_high = [
+        it["stage3a_record"]["puzzle_info_disclosure_score_1to5"]
+        for it in cells
+        if "_I_HIGH_" in it["condition_id"]
+        and isinstance(it.get("stage3a_record"), dict)
+        and type(it["stage3a_record"].get("puzzle_info_disclosure_score_1to5")) is int
+    ]
+    i_low = [
+        it["stage3a_record"]["puzzle_info_disclosure_score_1to5"]
+        for it in cells
+        if "_I_LOW_" in it["condition_id"]
+        and isinstance(it.get("stage3a_record"), dict)
+        and type(it["stage3a_record"].get("puzzle_info_disclosure_score_1to5")) is int
+    ]
+    d_on = [
+        it["stage3a_record"]["puzzle_emotion_expression_score_1to5"]
+        for it in cells
+        if "_D_ON" in it["condition_id"]
+        and isinstance(it.get("stage3a_record"), dict)
+        and type(it["stage3a_record"].get("puzzle_emotion_expression_score_1to5")) is int
+    ]
+    d_off = [
+        it["stage3a_record"]["puzzle_emotion_expression_score_1to5"]
+        for it in cells
+        if "_D_OFF" in it["condition_id"]
+        and isinstance(it.get("stage3a_record"), dict)
+        and type(it["stage3a_record"].get("puzzle_emotion_expression_score_1to5")) is int
+    ]
+    d_on_leaks = [
+        it
+        for it in cells
+        if "_D_ON" in it["condition_id"]
+        and isinstance(it.get("stage3a_record"), dict)
+        and it["stage3a_record"].get("emotion_causal_leak") is True
+    ]
+    d_on_total = sum(1 for it in cells if "_D_ON" in it["condition_id"])
+
+    return {
+        "i_high_puzzle_info": (sum(i_high) / len(i_high)) if i_high else None,
+        "i_low_puzzle_info": (sum(i_low) / len(i_low)) if i_low else None,
+        "d_on_puzzle_emotion": (sum(d_on) / len(d_on)) if d_on else None,
+        "d_off_puzzle_emotion": (sum(d_off) / len(d_off)) if d_off else None,
+        "d_on_leak_count": len(d_on_leaks),
+        "d_on_total": d_on_total,
+        "d_on_leak_rate": (len(d_on_leaks) / d_on_total) if d_on_total else None,
+    }
+
+
 def evaluate_batch_work_lock(
     cell_results: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Evaluate 32-work Work Lock gate on single initial=final population (Budget A)."""
+    """Evaluate 32-work Work Lock gate on exact 8x4 Cartesian grid + post-HOLD valid pop."""
+    expected_pairs = {(p, c) for p in EXPECTED_PROTOTYPES for c in EXPECTED_CONDITIONS}
+    seen_pairs: set[tuple[str, str]] = set()
+    for item in cell_results:
+        pair = (str(item.get("prototype_id", "")), str(item.get("condition_id", "")))
+        if pair in seen_pairs:
+            raise ValueError(f"INVALID_32_CELL_GRID: duplicate cell {pair}")
+        seen_pairs.add(pair)
+    if seen_pairs != expected_pairs:
+        missing = sorted(expected_pairs - seen_pairs)
+        extra = sorted(seen_pairs - expected_pairs)
+        raise ValueError(
+            f"INVALID_32_CELL_GRID: missing={len(missing)}, extra={len(extra)}"
+        )
+
     by_proto: dict[str, list[dict[str, Any]]] = {}
     for item in cell_results:
         by_proto.setdefault(item["prototype_id"], []).append(item)
@@ -115,58 +184,49 @@ def evaluate_batch_work_lock(
     valid_prototypes = sorted(p for p in by_proto if p not in hold_prototypes)
     n_valid = len(valid_prototypes)
 
-    i_high_scores = [
-        it["stage3a_record"]["puzzle_info_disclosure_score_1to5"]
-        for it in cell_results
-        if "_I_HIGH_" in it["condition_id"]
-        and isinstance(it.get("stage3a_record"), dict)
-        and type(it["stage3a_record"].get("puzzle_info_disclosure_score_1to5")) is int
-    ]
-    i_low_scores = [
-        it["stage3a_record"]["puzzle_info_disclosure_score_1to5"]
-        for it in cell_results
-        if "_I_LOW_" in it["condition_id"]
-        and isinstance(it.get("stage3a_record"), dict)
-        and type(it["stage3a_record"].get("puzzle_info_disclosure_score_1to5")) is int
-    ]
-    d_on_scores = [
-        it["stage3a_record"]["puzzle_emotion_expression_score_1to5"]
-        for it in cell_results
-        if "_D_ON" in it["condition_id"]
-        and isinstance(it.get("stage3a_record"), dict)
-        and type(it["stage3a_record"].get("puzzle_emotion_expression_score_1to5")) is int
-    ]
-    d_off_scores = [
-        it["stage3a_record"]["puzzle_emotion_expression_score_1to5"]
-        for it in cell_results
-        if "_D_OFF" in it["condition_id"]
-        and isinstance(it.get("stage3a_record"), dict)
-        and type(it["stage3a_record"].get("puzzle_emotion_expression_score_1to5")) is int
-    ]
-    d_on_leaks = [
-        it
-        for it in cell_results
-        if "_D_ON" in it["condition_id"]
-        and isinstance(it.get("stage3a_record"), dict)
-        and it["stage3a_record"].get("emotion_causal_leak") is True
-    ]
-    d_on_total = sum(1 for it in cell_results if "_D_ON" in it["condition_id"])
+    # 1. Initial 32-work population check (D_ON leak denom = 16)
+    init_means = _compute_manipulation_means(cell_results)
 
-    mean_i_high = sum(i_high_scores) / len(i_high_scores) if i_high_scores else 0.0
-    mean_i_low = sum(i_low_scores) / len(i_low_scores) if i_low_scores else 0.0
-    mean_d_on = sum(d_on_scores) / len(d_on_scores) if d_on_scores else 0.0
-    mean_d_off = sum(d_off_scores) / len(d_off_scores) if d_off_scores else 0.0
-    d_on_leak_rate = (len(d_on_leaks) / d_on_total) if d_on_total else 0.0
+    # 2. Post-HOLD valid population check (28 or 32 works)
+    valid_cells = [c for c in cell_results if c["prototype_id"] in valid_prototypes]
+    valid_means = _compute_manipulation_means(valid_cells)
 
     stop_reasons: list[str] = []
     decision = "PROCEED_TO_STAGE2"
 
-    if not i_high_scores or not i_low_scores or mean_i_high <= mean_i_low:
-        stop_reasons.append("I_manipulation_inverted_or_flat")
-    if not d_on_scores or not d_off_scores or mean_d_on <= mean_d_off:
-        stop_reasons.append("D_manipulation_inverted_or_flat")
-    if d_on_leak_rate >= D_ON_LEAK_STOP_THRESHOLD:
-        stop_reasons.append(f"D_ON_emotion_causal_leak_rate_gte_25pct:{d_on_leak_rate:.3f}")
+    if (
+        init_means["i_high_puzzle_info"] is None
+        or init_means["i_low_puzzle_info"] is None
+        or init_means["i_high_puzzle_info"] <= init_means["i_low_puzzle_info"]
+    ):
+        stop_reasons.append("initial_I_manipulation_inverted_or_flat")
+    if (
+        init_means["d_on_puzzle_emotion"] is None
+        or init_means["d_off_puzzle_emotion"] is None
+        or init_means["d_on_puzzle_emotion"] <= init_means["d_off_puzzle_emotion"]
+    ):
+        stop_reasons.append("initial_D_manipulation_inverted_or_flat")
+    if (
+        init_means["d_on_leak_rate"] is not None
+        and init_means["d_on_leak_rate"] >= D_ON_LEAK_STOP_THRESHOLD
+    ):
+        stop_reasons.append(
+            f"D_ON_emotion_causal_leak_rate_gte_25pct:{init_means['d_on_leak_rate']:.3f}"
+        )
+
+    if not stop_reasons and n_valid >= 7:
+        if (
+            valid_means["i_high_puzzle_info"] is None
+            or valid_means["i_low_puzzle_info"] is None
+            or valid_means["i_high_puzzle_info"] <= valid_means["i_low_puzzle_info"]
+        ):
+            stop_reasons.append("valid_population_I_manipulation_inverted_or_flat")
+        if (
+            valid_means["d_on_puzzle_emotion"] is None
+            or valid_means["d_off_puzzle_emotion"] is None
+            or valid_means["d_on_puzzle_emotion"] <= valid_means["d_off_puzzle_emotion"]
+        ):
+            stop_reasons.append("valid_population_D_manipulation_inverted_or_flat")
 
     if stop_reasons:
         decision = "P7_OPERATION_FAILED"
@@ -183,15 +243,8 @@ def evaluate_batch_work_lock(
         "hold_prototypes": sorted(hold_prototypes),
         "n_valid": n_valid,
         "len_diff_warnings": len_diff_warnings,
-        "manipulation_means": {
-            "i_high_puzzle_info": mean_i_high,
-            "i_low_puzzle_info": mean_i_low,
-            "d_on_puzzle_emotion": mean_d_on,
-            "d_off_puzzle_emotion": mean_d_off,
-            "d_on_leak_count": len(d_on_leaks),
-            "d_on_total": d_on_total,
-            "d_on_leak_rate": d_on_leak_rate,
-        },
+        "manipulation_means": init_means,
+        "manipulation_means_valid_population": valid_means,
     }
 
 
@@ -199,10 +252,7 @@ def evaluate_i_low_k5_withdrawal(
     i_low_k_codes: list[str],
     i_high_k_codes: list[str],
 ) -> dict[str, Any]:
-    """Separate absolute I_LOW K5 withdrawal (>=37.5%) from relative P5 deterioration.
-
-    Safely returns UNDETERMINED_ZERO_VALID when i_low_valid_count == 0.
-    """
+    """Separate absolute I_LOW K5 withdrawal (>=37.5%) from relative P5 deterioration."""
     low_valid = [k for k in i_low_k_codes if k != "INVALID"]
     high_valid = [k for k in i_high_k_codes if k != "INVALID"]
     low_k5 = sum(1 for k in low_valid if k == "K5")

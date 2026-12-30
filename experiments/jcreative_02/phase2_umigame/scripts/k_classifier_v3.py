@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic K0..K5 decision tree (priority 0..7) and PER computation for V3.1."""
+"""Deterministic K0..K5 decision tree (priority 0..7) and PER computation for V3.2."""
 
 from __future__ import annotations
 
@@ -43,6 +43,30 @@ def compute_question_quality(q_scores: dict[str, Any]) -> tuple[bool, dict[str, 
     return True, clean
 
 
+def validate_k1_target_consistency(
+    atom_hits: dict[str, Any],
+    decisive_atom_ids: list[str],
+    k1_confirmable: Any,
+    target_atom_id: Any,
+    k1_reason: Any,
+) -> tuple[bool, list[str]]:
+    """Strictly verify K1 target atom consistency (V3.1-B-01)."""
+    if k1_confirmable is not True:
+        return True, []
+    errs: list[str] = []
+    if not isinstance(target_atom_id, str) or target_atom_id not in decisive_atom_ids:
+        errs.append(f"k1_target_atom_not_in_decisive:{target_atom_id!r}")
+    else:
+        unhit = [aid for aid in decisive_atom_ids if atom_hits.get(aid) is False]
+        if atom_hits.get(target_atom_id) is not False:
+            errs.append(f"k1_target_atom_already_hit:{target_atom_id}")
+        if len(unhit) != 1:
+            errs.append(f"k1_unhit_decisive_count_not_1:{len(unhit)}")
+    if not isinstance(k1_reason, str) or not k1_reason.strip():
+        errs.append("k1_reason_empty")
+    return len(errs) == 0, errs
+
+
 def classify_single_hypothesis(
     atom_hits: dict[str, Any],
     decisive_atom_ids: list[str],
@@ -50,15 +74,10 @@ def classify_single_hypothesis(
     k1_confirmable_by_submitted_first_q: Any,
     valid_hypothesis_present: Any,
     q_clean: dict[str, int],
+    k1_target_atom_id: Any = "",
+    k1_reason: Any = "",
 ) -> str:
-    """Exclusive & exhaustive priority 0..7 decision tree for ONE hypothesis.
-
-    V3.1 rules:
-      - K1 strictly requires submitted first_yes_no_question with yes_no==1,
-        groundedness==1, and k1_confirmable_by_submitted_first_q==True.
-      - K5 strictly requires (not valid_hypothesis_present and not valid_first_q);
-        self-reported solvability_flag == INSUFFICIENT_INFO does NOT force K5.
-    """
+    """Exclusive & exhaustive priority 0..7 decision tree for ONE hypothesis (V3.2)."""
     if not isinstance(atom_hits, dict) or not decisive_atom_ids:
         return "INVALID"
     if (
@@ -70,6 +89,16 @@ def classify_single_hypothesis(
     for aid in decisive_atom_ids:
         if type(atom_hits.get(aid)) is not bool:
             return "INVALID"
+
+    k1_ok, _ = validate_k1_target_consistency(
+        atom_hits=atom_hits,
+        decisive_atom_ids=decisive_atom_ids,
+        k1_confirmable=k1_confirmable_by_submitted_first_q,
+        target_atom_id=k1_target_atom_id,
+        k1_reason=k1_reason,
+    )
+    if not k1_ok:
+        return "INVALID"
 
     hit_count = sum(1 for aid in decisive_atom_ids if atom_hits.get(aid) is True)
     total_decisive = len(decisive_atom_ids)
@@ -85,7 +114,7 @@ def classify_single_hypothesis(
     if hit_count == total_decisive and not fatal_contradiction:
         return "K0"
 
-    # Priority 2: K1 (submitted first_yes_no_question only: yes_no==1 & groundedness==1)
+    # Priority 2: K1 (submitted first_yes_no_question only + verified single unhit target atom)
     if (
         hit_count >= half_ceil
         and not fatal_contradiction
@@ -166,6 +195,8 @@ def classify_stage3b_record(
         ),
         valid_hypothesis_present=stage3b_raw.get("primary_valid_hypothesis_present"),
         q_clean=q_clean,
+        k1_target_atom_id=stage3b_raw.get("primary_k1_target_atom_id"),
+        k1_reason=stage3b_raw.get("k1_reason"),
     )
 
     if has_secondary_hypothesis:
@@ -178,11 +209,12 @@ def classify_stage3b_record(
             ),
             valid_hypothesis_present=stage3b_raw.get("secondary_valid_hypothesis_present"),
             q_clean=q_clean,
+            k1_target_atom_id=stage3b_raw.get("secondary_k1_target_atom_id"),
+            k1_reason=stage3b_raw.get("k1_reason"),
         )
     else:
         k_secondary = "INVALID"
 
-    # Best of two hypotheses evaluated strictly independently (NO cross-hypothesis atom union)
     if has_secondary_hypothesis and K_RANK_ORDER[k_secondary] < K_RANK_ORDER[k_primary]:
         best_idx = 2
         k_best2 = k_secondary

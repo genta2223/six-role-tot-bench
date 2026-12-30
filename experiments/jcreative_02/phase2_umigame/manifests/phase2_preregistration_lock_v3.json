@@ -1,7 +1,7 @@
 {
-  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_1",
-  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3",
-  "status": "FINAL_LOCK_CANDIDATE_V3_1",
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_2",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.1",
+  "status": "FINAL_LOCK_CANDIDATE_V3_2",
   "architecture_id": "SHARED_WORKS_DUAL_SOLVER_BLIND_EVAL_256",
   "budget_mode": "A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER",
   "d_definition": "D-B_STRICT",
@@ -40,7 +40,19 @@
     "pre_send_attempt_ledger_required": true,
     "retry_invalid_or_unknown_on_resume": false,
     "expected_bundle_sha256_required_on_run": true,
-    "out_dir_required_on_run_and_analyze": true
+    "out_dir_required_on_run_and_analyze": true,
+    "in_memory_verified_snapshot_only": true,
+    "lock_before_store_check": true,
+    "precheck_before_ledger_write": true,
+    "schedule_includes_all_7_stages": true,
+    "finish_reason_policy": {
+      "STOP": "ACCEPT",
+      "MAX_TOKENS": "ACCEPT_ONLY_IF_VALID_SCHEMA_AND_COUNT",
+      "SAFETY": "INVALID",
+      "RECITATION": "INVALID",
+      "OTHER": "INVALID",
+      "UNKNOWN": "INVALID"
+    }
   },
   "api_budget": {
     "stage1_controlled_generation": {
@@ -77,6 +89,7 @@
   "k_decision_rules": {
     "k1_requires_submitted_first_q": true,
     "k1_requires_yes_no_1_and_groundedness_1": true,
+    "k1_requires_exact_single_unhit_target_atom_and_nonempty_reason": true,
     "k5_forces_on_self_reported_insufficient_info": false,
     "separate_primary_and_secondary_valid_hypothesis": true,
     "forbid_cross_hypothesis_union_k0": true,
@@ -84,6 +97,8 @@
   },
   "work_lock_gate": {
     "position": "AFTER_STAGE1_AND_STAGE3A_BEFORE_STAGE2",
+    "require_exact_32_cell_cartesian_grid": true,
+    "check_manipulation_on_initial_32_and_post_hold_valid_population": true,
     "halt_immediately_on_non_proceed": true,
     "decision_owner": "deterministic_python_work_lock_gate_v3",
     "max_regenerations_per_cell": 0,
@@ -94,6 +109,8 @@
     "works_sample_size_n8": 16,
     "works_sample_size_n7": 14,
     "extraction_seed": 20261230,
+    "fixed_deterministic_anon_ids": true,
+    "separate_private_key_file": "human_audit_key_private.json",
     "stratification": "2_per_valid_prototype_balanced_conditions",
     "blind_to_condition_and_ai_scores": true
   },
@@ -106,7 +123,7 @@
     "key_secondary_endpoints": [
       "PER_K2_GOOD_plus_K3",
       "K5_insufficient_info_rate",
-      "self_reported_insufficient_info_rate",
+      "self_reported_insufficient_info_rate_over_valid_stage2",
       "question_quality_total_0to6",
       "emotional_warmth_1to5_stage4b",
       "expression_naturalness_1to5_stage4b"
@@ -123,7 +140,9 @@
       "exclude_known_mechanism_U07_U08_exploratory",
       "K_best2_sensitivity",
       "per_solver_model_stratification"
-    ]
+    ],
+    "separate_scientific_pattern_and_operational_recommendation": true,
+    "forbid_p1_on_adverse_aha_effect": true
   },
   "decision_patterns": [
     "P1",
@@ -134,6 +153,7 @@
     "P6",
     "P7",
     "P8",
+    "D_ADVERSE_AHA_EFFECT",
     "STOP_INSUFFICIENT_PROTOTYPES",
     "ANALYSIS_HALTED_INSUFFICIENT_VALID_DATA",
     "INCONCLUSIVE"

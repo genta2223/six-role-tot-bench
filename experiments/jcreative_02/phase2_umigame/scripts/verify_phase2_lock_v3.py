@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""V3.1 lock verifier and manifest builder for JCREATIVE_02 Phase 2.
+"""V3.2 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2.
 
 Modes:
   --build-manifest
-      Runs all V3.1 validations and writes manifests/phase2_v3_1_sha256.json.
+      Runs all V3.2 validations and writes manifests/phase2_v3_2_sha256.json.
   --verify-manifest --expected-bundle-sha256 <64-hex>
-      Strictly read-only verification (zero writes) against manifests/phase2_v3_1_sha256.json.
+      Strictly read-only verification (zero writes) against manifests/phase2_v3_2_sha256.json.
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ import sys
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
-MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v3_1_sha256.json"
-MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V3_1_MANIFEST"
+MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v3_2_sha256.json"
+MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V3_2_MANIFEST"
 
-V3_1_TARGET_REL_PATHS = [
+V3_2_TARGET_REL_PATHS = [
     "docs/PHASE1_OVERLAP_COMPARISON_V3.md",
     "docs/PHASE2_PREREGISTRATION_V3.md",
     "docs/V2_TO_V3_CHANGELOG.md",
@@ -48,6 +48,8 @@ V3_1_TARGET_REL_PATHS = [
     "specs/prototypes_8_v3.json",
     "tests/test_phase2_v3_regression.py",
 ]
+# Backward-compatible alias for existing tests
+V3_1_TARGET_REL_PATHS = V3_2_TARGET_REL_PATHS
 
 VALID_OVERLAP_STATUS = {
     "EXACT_DUPLICATE",
@@ -79,15 +81,15 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def check_v3_prototypes_and_atoms(errors: list[str], summary: dict) -> None:
-    proto_path = BASE_DIR / "specs" / "prototypes_8_v3.json"
-    atoms_path = BASE_DIR / "specs" / "core_atoms_v3.json"
-    if not proto_path.is_file() or not atoms_path.is_file():
+def check_v3_prototypes_and_atoms(errors: list[str], summary: dict, snapshot: dict[str, bytes]) -> None:
+    p_bytes = snapshot.get("specs/prototypes_8_v3.json")
+    a_bytes = snapshot.get("specs/core_atoms_v3.json")
+    if p_bytes is None or a_bytes is None:
         errors.append("Missing V3 prototypes or core_atoms JSON")
         return
 
-    pdata = json.loads(proto_path.read_text(encoding="utf-8"))
-    adata = json.loads(atoms_path.read_text(encoding="utf-8"))
+    pdata = json.loads(p_bytes.decode("utf-8"))
+    adata = json.loads(a_bytes.decode("utf-8"))
 
     if pdata.get("schema_version") != "JCREATIVE_02_PHASE2_PROTOTYPES_V3":
         errors.append("Invalid schema_version in prototypes_8_v3.json")
@@ -159,20 +161,20 @@ def check_v3_prototypes_and_atoms(errors: list[str], summary: dict) -> None:
     summary["v3_d_on_odayaka_count"] = odayaka_count
 
 
-def check_v3_lock_json(errors: list[str], summary: dict) -> None:
-    lock_path = BASE_DIR / "manifests" / "phase2_preregistration_lock_v3.json"
-    if not lock_path.is_file():
+def check_v3_lock_json(errors: list[str], summary: dict, snapshot: dict[str, bytes]) -> None:
+    raw = snapshot.get("manifests/phase2_preregistration_lock_v3.json")
+    if raw is None:
         errors.append("Missing manifests/phase2_preregistration_lock_v3.json")
         return
-    data = json.loads(lock_path.read_text(encoding="utf-8"))
-    if data.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_1":
+    data = json.loads(raw.decode("utf-8"))
+    if data.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_2":
         errors.append("Invalid schema_version in phase2_preregistration_lock_v3.json")
     if data.get("budget_mode") != "A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER":
         errors.append("budget_mode must be A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER")
     budget = data.get("api_budget", {})
     stage_sum = sum(v["calls"] for v in budget.values() if isinstance(v, dict) and "calls" in v)
     if stage_sum != 256 or budget.get("total_api_calls") != 256 or budget.get("regenerations_allowed") != 0:
-        errors.append(f"Invalid V3.1 API budget: sum={stage_sum}, budget={budget}")
+        errors.append(f"Invalid V3.2 API budget: sum={stage_sum}, budget={budget}")
     summary["api_budget_sum"] = stage_sum
 
 
@@ -194,19 +196,22 @@ def extract_slots_and_shell(text: str, fname: str, errors: list[str]) -> tuple[s
     return shell, slots
 
 
-def check_v3_prompts(errors: list[str], summary: dict) -> None:
-    pdir = BASE_DIR / "prompts" / "v3"
+def check_v3_prompts(errors: list[str], summary: dict, snapshot: dict[str, bytes]) -> None:
     shells: dict[str, str] = {}
     slot_map: dict[str, dict[str, str]] = {}
 
     for fname in GEN_PROMPTS:
-        fpath = pdir / fname
-        if not fpath.is_file():
+        raw = snapshot.get(f"prompts/v3/{fname}")
+        if raw is None:
             errors.append(f"Missing V3 gen prompt: {fname}")
             continue
-        text = fpath.read_text(encoding="utf-8")
+        text = raw.decode("utf-8")
         if "world_state.causal_links" not in text:
             errors.append(f"{fname}: must reference world_state.causal_links")
+        if text.count("{{PROTOTYPE_JSON}}") != 1:
+            errors.append(f"{fname}: expected exactly 1 {{{{PROTOTYPE_JSON}}}} placeholder")
+        if text.count("{{SHARED_TRUTH_TEXT}}") != 1:
+            errors.append(f"{fname}: expected exactly 1 {{{{SHARED_TRUTH_TEXT}}}} placeholder")
         shell, slots = extract_slots_and_shell(text, fname, errors)
         shells[fname] = shell
         slot_map[fname] = slots
@@ -233,12 +238,12 @@ def check_v3_prompts(errors: list[str], summary: dict) -> None:
     numeric_anchor_re = re.compile(r'":\s*\d+(?:\.\d+)?\s*[,}\n]')
     eval_checked = 0
     for fname in EVAL_PROMPTS:
-        fpath = pdir / fname
-        if not fpath.is_file():
+        raw = snapshot.get(f"prompts/v3/{fname}")
+        if raw is None:
             errors.append(f"Missing V3 eval prompt: {fname}")
             continue
         eval_checked += 1
-        text = fpath.read_text(encoding="utf-8")
+        text = raw.decode("utf-8")
         for blk in re.findall(r"```json\n(.*?)```", text, re.DOTALL):
             if numeric_anchor_re.search(blk):
                 errors.append(f"{fname}: concrete numeric anchor found in JSON block")
@@ -287,8 +292,7 @@ def check_v3_prompts(errors: list[str], summary: dict) -> None:
     summary["v3_eval_prompts_checked"] = eval_checked
 
 
-def check_v3_hygiene(errors: list[str], summary: dict) -> None:
-    """Self-contained hygiene check on V3.1 target files + forbidden .tex/.pdf scan."""
+def check_v3_hygiene(errors: list[str], summary: dict, snapshot: dict[str, bytes]) -> None:
     all_files = sorted(
         p
         for p in BASE_DIR.rglob("*")
@@ -298,16 +302,17 @@ def check_v3_hygiene(errors: list[str], summary: dict) -> None:
     if tex_pdf:
         errors.append(f"Forbidden .tex/.pdf files found: {[p.name for p in tex_pdf]}")
 
-    v3_py_files = [BASE_DIR / rel for rel in sorted(V3_1_TARGET_REL_PATHS) if rel.endswith(".py")]
+    v3_py_rels = [rel for rel in sorted(V3_2_TARGET_REL_PATHS) if rel.endswith(".py")]
     total_asserts = 0
-    for py_path in v3_py_files:
-        if not py_path.is_file():
+    for rel in v3_py_rels:
+        raw = snapshot.get(rel)
+        if raw is None:
             continue
-        tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+        tree = ast.parse(raw.decode("utf-8"), filename=rel)
         assert_nodes = [n for n in ast.walk(tree) if isinstance(n, ast.Assert)]
         total_asserts += len(assert_nodes)
         if assert_nodes:
-            errors.append(f"AST assert > 0 in {py_path.name}: {len(assert_nodes)}")
+            errors.append(f"AST assert > 0 in {rel}: {len(assert_nodes)}")
 
     crlf_files: list[str] = []
     secret_hits: list[str] = []
@@ -318,11 +323,10 @@ def check_v3_hygiene(errors: list[str], summary: dict) -> None:
         re.compile(r"[A-Za-z]:\\" + r"(?:Users|マイドライブ|Program Files)"),
         re.compile(r"/Users/" + r"[A-Za-z0-9._-]+/"),
     ]
-    for rel in sorted(V3_1_TARGET_REL_PATHS):
-        fpath = BASE_DIR / rel
-        if not fpath.is_file():
+    for rel in sorted(V3_2_TARGET_REL_PATHS):
+        raw = snapshot.get(rel)
+        if raw is None:
             continue
-        raw = fpath.read_bytes()
         if b"\r" in raw:
             crlf_files.append(rel)
         txt = raw.decode("utf-8")
@@ -335,51 +339,56 @@ def check_v3_hygiene(errors: list[str], summary: dict) -> None:
     if secret_hits:
         errors.append(f"Secret/abspath hits found: {secret_hits}")
 
-    summary["v3_py_files_checked"] = len(v3_py_files)
+    summary["v3_py_files_checked"] = len(v3_py_rels)
     summary["ast_assert_count"] = total_asserts
     summary["tex_pdf_count"] = len(tex_pdf)
     summary["crlf_file_count"] = len(crlf_files)
     summary["secret_or_abspath_hits"] = len(secret_hits)
 
 
-def compute_v3_1_manifest(errors: list[str]) -> dict:
-    if len(V3_1_TARGET_REL_PATHS) != len(set(V3_1_TARGET_REL_PATHS)):
-        errors.append("Duplicate paths in V3_1_TARGET_REL_PATHS")
+def _read_snapshot_and_manifest(errors: list[str]) -> tuple[dict[str, bytes], dict]:
+    if len(V3_2_TARGET_REL_PATHS) != len(set(V3_2_TARGET_REL_PATHS)):
+        errors.append("Duplicate paths in V3_2_TARGET_REL_PATHS")
+    snapshot: dict[str, bytes] = {}
     entries = []
     bundle_hasher = hashlib.sha256()
-    for rel in sorted(V3_1_TARGET_REL_PATHS):
+    for rel in sorted(V3_2_TARGET_REL_PATHS):
         fpath = BASE_DIR / rel
         if not fpath.is_file():
-            errors.append(f"Missing V3.1 manifest target: {rel}")
+            errors.append(f"Missing V3.2 manifest target: {rel}")
             continue
         raw = fpath.read_bytes()
+        snapshot[rel] = raw
         digest = sha256_bytes(raw)
         entries.append({"path": rel, "bytes": len(raw), "sha256": digest})
         bundle_hasher.update(f"{rel}:{digest}\n".encode("utf-8"))
-    return {
+    manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "file_count": len(entries),
         "bundle_sha256": bundle_hasher.hexdigest(),
         "files": entries,
     }
+    return snapshot, manifest
 
 
-def verify_readonly(expected_bundle_sha256: str) -> tuple[bool, dict, list[str]]:
-    """Programmatic read-only verification entry point for run_phase2_256.py."""
+def load_verified_snapshot(
+    expected_bundle_sha256: str,
+) -> tuple[bool, dict, dict[str, bytes], list[str]]:
+    """Read-only verification returning the verified in-memory byte snapshot (V3.1-B-08)."""
     errors: list[str] = []
     summary: dict = {"mode": "verify_manifest_readonly"}
 
-    check_v3_prototypes_and_atoms(errors, summary)
-    check_v3_lock_json(errors, summary)
-    check_v3_prompts(errors, summary)
-    check_v3_hygiene(errors, summary)
-    computed = compute_v3_1_manifest(errors)
+    snapshot, computed = _read_snapshot_and_manifest(errors)
+    check_v3_prototypes_and_atoms(errors, summary, snapshot)
+    check_v3_lock_json(errors, summary, snapshot)
+    check_v3_prompts(errors, summary, snapshot)
+    check_v3_hygiene(errors, summary, snapshot)
 
     exp = expected_bundle_sha256.strip().lower()
     if not re.fullmatch(r"[0-9a-f]{64}", exp):
         errors.append("--expected-bundle-sha256 must be a 64-char lowercase hex string")
     if not MANIFEST_PATH.is_file():
-        errors.append("Missing manifests/phase2_v3_1_sha256.json")
+        errors.append("Missing manifests/phase2_v3_2_sha256.json")
     else:
         stored = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         if stored.get("schema_version") != MANIFEST_SCHEMA_VERSION:
@@ -398,13 +407,18 @@ def verify_readonly(expected_bundle_sha256: str) -> tuple[bool, dict, list[str]]
     summary["manifest_file_count"] = computed["file_count"]
     summary["bundle_sha256"] = computed["bundle_sha256"]
     summary["readonly_verified"] = len(errors) == 0
-    return len(errors) == 0, summary, errors
+    return len(errors) == 0, summary, (snapshot if not errors else {}), errors
+
+
+def verify_readonly(expected_bundle_sha256: str) -> tuple[bool, dict, list[str]]:
+    ok, summary, _, errors = load_verified_snapshot(expected_bundle_sha256)
+    return ok, summary, errors
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.1 lock verifier")
+    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.2 lock verifier")
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--build-manifest", action="store_true", help="Validate and write V3.1 manifest")
+    group.add_argument("--build-manifest", action="store_true", help="Validate and write V3.2 manifest")
     group.add_argument("--verify-manifest", action="store_true", help="Strictly read-only verification")
     parser.add_argument("--expected-bundle-sha256", type=str, default="", help="Expected 64-hex SHA-256")
     args = parser.parse_args()
@@ -414,24 +428,24 @@ def main() -> int:
     else:
         errors = []
         summary = {"mode": "build_manifest"}
-        check_v3_prototypes_and_atoms(errors, summary)
-        check_v3_lock_json(errors, summary)
-        check_v3_prompts(errors, summary)
-        check_v3_hygiene(errors, summary)
-        computed = compute_v3_1_manifest(errors)
+        snapshot, computed = _read_snapshot_and_manifest(errors)
+        check_v3_prototypes_and_atoms(errors, summary, snapshot)
+        check_v3_lock_json(errors, summary, snapshot)
+        check_v3_prompts(errors, summary, snapshot)
+        check_v3_hygiene(errors, summary, snapshot)
         if not errors:
             MANIFEST_PATH.parent.mkdir(parents=True, exist_ok=True)
             MANIFEST_PATH.write_bytes(
                 (json.dumps(computed, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
             )
             if b"\r" in MANIFEST_PATH.read_bytes():
-                errors.append("Generated V3.1 manifest contains CR")
+                errors.append("Generated V3.2 manifest contains CR")
         summary["manifest_file_count"] = computed["file_count"]
         summary["bundle_sha256"] = computed["bundle_sha256"]
         ok = len(errors) == 0
 
     status = "PASS" if ok else "FAIL"
-    print(f"PHASE2_V3_1_LOCK_VERIFICATION: {status}")
+    print(f"PHASE2_V3_2_LOCK_VERIFICATION: {status}")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     if errors:
         print("ERRORS:")

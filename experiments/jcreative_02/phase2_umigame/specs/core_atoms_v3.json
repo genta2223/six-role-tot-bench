@@ -4,8 +4,8 @@
   "decision_tree_priority": [
     "0: INVALID (schema violation / missing or empty solver_log)",
     "1: K0 (single hypothesis hits all decisive_atom_ids with no fatal contradiction; NO cross-hypothesis union)",
-    "2: K1 (single hypothesis hits >= ceil(len(decisive_atom_ids)/2) decisive atoms and remaining atom is confirmable in 1 concrete yes/no question)",
-    "3: K5 (not K0/K1, and neither valid hypothesis nor valid first yes/no question [yes_no==1 and total>=2] holds)",
+    "2: K1 (single hypothesis hits >= ceil(len(decisive_atom_ids)/2) decisive atoms with no fatal contradiction, submitted first_yes_no_question has yes_no==1 and groundedness==1 and k1_confirmable_by_submitted_first_q==true, target_atom_id is the unique unhit decisive atom, and k1_reason is non-empty)",
+    "3: K5 (not K0/K1, and not valid_hypothesis_present and not valid_first_q [yes_no==1 and total>=2]; self-reported INSUFFICIENT_INFO does NOT force K5)",
     "4: K2_GOOD (yes_no==1, total>=4, premise_test>=1, hypothesis_discrim>=1)",
     "5: K3 (below K2_GOOD, yes_no==1 and total>=3)",
     "6: K2_WEAK (relevant but below K3: total in 1..2, or yes_no==0 with total>=3)",

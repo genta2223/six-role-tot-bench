@@ -81,3 +81,35 @@
 - `V3-M-08` / `V3-M-09`: `i_low_valid_count == 0` 時の `UNDETERMINED_ZERO_VALID` 安全返却、停止状態最優先の `classify_decision_pattern()`。
 - `V3-M-10`: `PHASE1_OVERLAP_COMPARISON_V3.md` へ Phase 1 個別 12 ID・核心機構一覧を明記。
 - `V3-m-01`〜`V3-m-05`: 識別子大文字小文字変種・接尾辞付き原型 ID 遮断、旧 ID 対応整理、V3.1 マニフェスト `phase2_v3_1_sha256.json` 封印。
+
+---
+
+# V3.1 → V3.2 再監査指摘全件対応表（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.1`）
+
+## BLOCKER（V3.1-B-01〜V3.1-B-10）
+
+| ID | 指摘概要 | V3.2 解消内容 |
+|---|---|---|
+| `V3.1-B-01` | K1 確認対象原子の整合性検証不足・`core_atoms_v3.json` 旧文言残存 | `k_classifier_v3.py`・`validate_stage_response` で `target_atom_id` が唯一の未的中決定的原子かつ `k1_reason` 非空を機械検証、不整合は `INVALID`。`core_atoms_v3.json` 同期完了 |
+| `V3.1-B-02` | HOLD 除外後の有効母集団（n=7/28 作品）での操作確認未実施 | `work_lock_gate_v3.py` で初回 32 作品に加え HOLD 除外後有効母集団でも `HIGH>LOW` / `D_ON>D_OFF` を再検証し未達なら `P7_OPERATION_FAILED` |
+| `V3.1-B-03` | `run.lock` 取得前に既存ログ検査を行う TOCTOU 競合リスク | `run.lock` 排他ロック取得後に既存ログ・台帳・識別情報を検証する順序へ再構成 |
+| `V3.1-B-04` | 試行台帳と結果ログの双方向整合検証不足 | `validate_experiment_store()` で台帳欠落・未登録スロット・重複 `ATTEMPTED`・総試行 > 256 を即時停止 |
+| `V3.1-B-05` | `analyze` での来歴・模擬混入・重複 `slot_id` 検証不足 | `validate_experiment_store()` を `run --resume`・`analyze`・最終レポート生成の 3 箇所から強制呼び出し |
+| `V3.1-B-06` | 保存済み `COMPLETED` レコードの `parsed` 再検証・`raw_response` 一致検証不足 | 全 Stage スキーマ再検証および `json.loads(raw_response) == parsed` を強制、不一致は `INTEGRITY_ERROR` |
+| `V3.1-B-07` | 未試行スロット残存時（例：224 件途中）でも確定報告が生成されるリスク | 実験状態を `IN_PROGRESS`〜`COMPLETE`/`INTEGRITY_ERROR` に機械分類し、未試行残存時は `INTERIM_ONLY`・`confirmatory_analysis_executed=false` 強制 |
+| `V3.1-B-08` | Bundle 検証後のディスク再読込による TOCTOU リスク | `verify_phase2_lock_v3.load_verified_snapshot()` でメモリ内バイト列スナップショットを固定し全 Stage で使用 |
+| `V3.1-B-09` | `mode="run"` へ試験用 `api_fn` 注入による本番来歴汚染リスク | `mode="run"` への `api_fn` 注入を `MOCK_API_FORBIDDEN_IN_PRODUCTION_RUN` で即拒否し、専用 `mode="mock-run"` へ隔離 |
+| `V3.1-B-10` | 納得感の有意悪化時に `P1` 誤認定リスク | `d_aha_sig_positive` / `d_aha_sig_negative` を分離し、悪化時は `P1` 禁止・`D_ADVERSE_AHA_EFFECT` を独立記録 |
+
+## MAJOR（V3.1-M-01〜M-10）＆ 残存 MINOR（V3-m-04）
+
+- `V3.1-M-01`: `P2_U05` D_ON「笑顔で」削除、`P2_U08`「10秒で安堵し見つけられた」を「10秒で見つけほっとした」へ時系列修正。
+- `V3.1-M-02`: 台帳書込前の環境事前検査（API キー・SDK・設定生成・出力先書込性）を実装し不備なら `PRECHECK_FAILED`（送信 0・台帳 0）。
+- `V3.1-M-03`: `finish_reason` 正規化および受理規則（`STOP` 受理、`MAX_TOKENS` は有効スキーマ時のみ受理＋別計上、`SAFETY` 等は `INVALID`）を固定。
+- `V3.1-M-04`: `scientific_pattern` と `operational_recommendation` を分離し、`withdraw_low_due_to_absolute_k5` 時は P4 成立でも `WITHDRAW_LOW` 優先。
+- `V3.1-M-05`: 人間スポット監査の決定論的固定匿名 ID 発行と `human_audit_key_private.json`／匿名提示パッケージ分離関数を実装。
+- `V3.1-M-06`: `schedule_sha256` に `stage3b` を含む全 7 ステージを含めるよう統一。
+- `V3.1-M-07`: Git 非参照環境でも `provenance_id`（`distribution_id` または検証済み `bundle_sha256`）を必須記録。
+- `V3.1-M-08`: 自己申告情報不足率の分母を「有効 Stage 2 回答数（技術欠測除外）」として明示計算。
+- `V3.1-M-10`: `work_lock_gate_v3.py` で 32 セル直積（8 原型 × 4 条件・無重複）を厳密検証。
+- `V3-m-04`: `prompts/v3/gen_C*.md` 全 4 本の `{{PROTOTYPE_JSON}}`・`{{SHARED_TRUTH_TEXT}}` 重複出現を各 1 回へ整理。

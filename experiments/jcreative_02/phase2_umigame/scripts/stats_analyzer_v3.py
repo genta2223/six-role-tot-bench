@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.1)."""
+"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.2)."""
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import math
 import random
@@ -172,27 +173,36 @@ def classify_decision_pattern(
     d_warmth_increase: bool,
     i_low_ik_sig_decrease: bool,
     i_low_per_maintained: bool,
+    d_aha_sig_negative: bool = False,
 ) -> dict[str, Any]:
-    """Priority-ordered decision classifier.
+    """Priority-ordered decision classifier separating scientific_pattern & operational_recommendation.
 
-    Stopped / halted states ALWAYS take highest priority and NEVER emit P1..P6.
+    V3.2 rules:
+      - Stopped / halted states ALWAYS take highest priority and NEVER emit P1..P6.
+      - Significant negative aha effect (d_aha_sig_negative) FORBIDS P1 and records
+        D_ADVERSE_AHA_EFFECT.
+      - i_low_absolute_k5_withdraw == True ALWAYS sets operational_recommendation = 'WITHDRAW_LOW'
+        even if scientific_pattern == 'P4'.
     """
     if work_lock_decision == "P7_OPERATION_FAILED":
         return {
             "primary_pattern": "P7",
+            "scientific_pattern": "P7",
+            "operational_recommendation": "STOP",
             "matched_patterns": ["P7"],
             "withdraw_low_due_to_absolute_k5": i_low_absolute_k5_withdraw,
             "pattern_P5_relative_deterioration": i_low_relative_k5_increase,
+            "d_adverse_aha_effect": False,
         }
-    if work_lock_decision in (
-        "STOP_INSUFFICIENT_PROTOTYPES",
-        "ANALYSIS_HALTED_INSUFFICIENT_VALID_DATA",
-    ) or work_lock_decision != "PROCEED_TO_STAGE2":
+    if work_lock_decision != "PROCEED_TO_STAGE2":
         return {
             "primary_pattern": work_lock_decision,
+            "scientific_pattern": work_lock_decision,
+            "operational_recommendation": "STOP",
             "matched_patterns": [work_lock_decision],
             "withdraw_low_due_to_absolute_k5": i_low_absolute_k5_withdraw,
             "pattern_P5_relative_deterioration": i_low_relative_k5_increase,
+            "d_adverse_aha_effect": False,
         }
 
     matched: list[str] = []
@@ -200,11 +210,13 @@ def classify_decision_pattern(
         matched.append("P8")
     if interaction_sig:
         matched.append("P6")
+    if d_aha_sig_negative:
+        matched.append("D_ADVERSE_AHA_EFFECT")
     if d_instant_kill_increase:
         matched.append("P3")
     if i_low_relative_k5_increase is True:
         matched.append("P5")
-    if d_aha_sig_increase and not d_instant_kill_increase:
+    if d_aha_sig_increase and not d_instant_kill_increase and not d_aha_sig_negative:
         matched.append("P2")
     if (
         i_low_ik_sig_decrease
@@ -212,15 +224,32 @@ def classify_decision_pattern(
         and i_low_relative_k5_increase is not True
     ):
         matched.append("P4")
-    if d_warmth_increase and not d_aha_sig_increase and not d_instant_kill_increase:
+    if (
+        d_warmth_increase
+        and not d_aha_sig_increase
+        and not d_aha_sig_negative
+        and not d_instant_kill_increase
+    ):
         matched.append("P1")
 
-    primary = matched[0] if matched else "INCONCLUSIVE"
+    scientific = matched[0] if matched else "INCONCLUSIVE"
+    if i_low_absolute_k5_withdraw is True:
+        op_rec = "WITHDRAW_LOW"
+    elif d_aha_sig_negative or d_instant_kill_increase:
+        op_rec = "REVISE_D"
+    elif scientific in ("P2", "P4", "P1"):
+        op_rec = "ADOPT_OR_CONTINUE"
+    else:
+        op_rec = "HOLD_FOR_REVIEW"
+
     return {
-        "primary_pattern": primary,
+        "primary_pattern": scientific,
+        "scientific_pattern": scientific,
+        "operational_recommendation": op_rec,
         "matched_patterns": matched if matched else ["INCONCLUSIVE"],
         "withdraw_low_due_to_absolute_k5": i_low_absolute_k5_withdraw,
         "pattern_P5_relative_deterioration": i_low_relative_k5_increase,
+        "d_adverse_aha_effect": d_aha_sig_negative,
     }
 
 
@@ -255,6 +284,66 @@ def sample_human_spot_audit_16(
         sampled.append(by_proto[pid][c1])
         sampled.append(by_proto[pid][c2])
     return sampled
+
+
+def build_human_audit_package(
+    sampled_works: list[dict[str, Any]],
+    works_by_key: dict[str, dict[str, Any]],
+    solver_logs: dict[str, dict[str, dict[str, Any]]],
+    atoms_by_id: dict[str, dict[str, Any]],
+    seed: int = DEFAULT_SEED,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Build deterministic fixed-ID human blind package + separate private key map (V3.1-M-05)."""
+    public_package: list[dict[str, Any]] = []
+    private_key_map: list[dict[str, Any]] = []
+    for idx, item in enumerate(sampled_works, 1):
+        pid = item["prototype_id"]
+        cond = item["condition_id"]
+        wk = f"{pid}__{cond}"
+        digest = hashlib.sha256(f"{seed}:HUMAN_AUDIT:{idx}:{wk}".encode("utf-8")).hexdigest()[:12].upper()
+        anon_id = f"ANON_{digest}"
+        w = works_by_key.get(wk, {})
+        atom_entry = atoms_by_id.get(pid, {})
+        s_a = solver_logs.get("stage2a", {}).get(wk, {})
+        s_b = solver_logs.get("stage2b", {}).get(wk, {})
+        public_package.append(
+            {
+                "anonymous_id": anon_id,
+                "puzzle": w.get("puzzle", ""),
+                "truth": w.get("truth", ""),
+                "core_atoms": {
+                    "required_atoms": atom_entry.get("required_atoms", []),
+                    "decisive_atom_ids": atom_entry.get("decisive_atom_ids", []),
+                    "accepted_alternatives": atom_entry.get("accepted_alternatives", []),
+                    "boundary_rules": atom_entry.get("boundary_rules", ""),
+                    "non_hits": atom_entry.get("non_hits", []),
+                },
+                "solver_responses": [
+                    {
+                        "solver_slot": "SOLVER_1",
+                        "primary_hypothesis": s_a.get("primary_hypothesis", ""),
+                        "secondary_hypothesis": s_a.get("secondary_hypothesis", ""),
+                        "first_yes_no_question": s_a.get("first_yes_no_question", ""),
+                    },
+                    {
+                        "solver_slot": "SOLVER_2",
+                        "primary_hypothesis": s_b.get("primary_hypothesis", ""),
+                        "secondary_hypothesis": s_b.get("secondary_hypothesis", ""),
+                        "first_yes_no_question": s_b.get("first_yes_no_question", ""),
+                    },
+                ],
+            }
+        )
+        private_key_map.append(
+            {
+                "anonymous_id": anon_id,
+                "prototype_id": pid,
+                "condition_id": cond,
+                "work_key": wk,
+                "solver_slot_map": {"SOLVER_1": "stage2a", "SOLVER_2": "stage2b"},
+            }
+        )
+    return public_package, private_key_map
 
 
 def compute_cohens_kappa(labels_a: list[str], labels_b: list[str]) -> dict[str, Any]:
