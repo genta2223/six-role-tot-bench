@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""V5.0 Gate S0 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2c.
+"""V5.1 Gate S0 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2c.
 
 Modes:
   --build-manifest
-      Runs all V5.0 Gate S0 validations and writes manifests/phase2_v5_0_gate_s0_sha256.json.
+      Runs all V5.1 Gate S0 validations and writes manifests/phase2_v5_1_gate_s0_sha256.json.
   --verify-manifest --expected-bundle-sha256 <64-hex>
-      Strictly read-only verification (zero writes) against manifests/phase2_v5_0_gate_s0_sha256.json.
+      Strictly read-only verification (zero writes) against manifests/phase2_v5_1_gate_s0_sha256.json.
 """
 
 from __future__ import annotations
@@ -20,10 +20,10 @@ import sys
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
-MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v5_0_gate_s0_sha256.json"
-MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_0_GATE_S0_MANIFEST"
+MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v5_1_gate_s0_sha256.json"
+MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V5_1_GATE_S0_MANIFEST"
 
-V5_0_GATE_S0_TARGET_REL_PATHS = [
+V5_1_GATE_S0_TARGET_REL_PATHS = [
     "docs/PHASE2_FREE_GENERATION_CLOSURE_REPORT_V3_9_V4_2.md",
     "docs/PHASE2_PREREGISTRATION_V5_GATE_S0.md",
     "manifests/phase2_v5_0_gate_s0_lock.json",
@@ -35,9 +35,11 @@ V5_0_GATE_S0_TARGET_REL_PATHS = [
     "scripts/k_classifier_v3.py",
     "scripts/payload_sanitizer_v4.py",
     "scripts/run_phase2_192_v5.py",
+    "scripts/stage3a_gate_v5.py",
     "scripts/stats_analyzer_v3.py",
     "scripts/stimulus_builder_v5.py",
     "scripts/verify_phase2_lock_v5_s0.py",
+    "specs/approved_fact_index_v5_1.json",
     "specs/core_atoms_v3.json",
     "specs/prototypes_8_v3.json",
     "specs/public_fact_scope_v4_1.json",
@@ -56,6 +58,13 @@ IMMUTABLE_INHERITED_SHA256 = {
     "scripts/k_classifier_v3.py": "a8160ee5fdb2466e833f27646287e8b9881cad281a2c6aad26efca00cb1288ae",
     "scripts/stats_analyzer_v3.py": "b887cbb488cc4b34c7a2fcf495006f413a3f1f6b5bdac1fba9905231ddfda077",
     "scripts/payload_sanitizer_v4.py": "42e0518737f1af44e4052ba1c80988ff31b2a9ccbae3763f5b14ce539896cf20",
+}
+
+ALLOWED_V5_JSON_FILES = {
+    "phase2_v5_0_gate_s0_lock.json",
+    "phase2_v5_0_gate_s0_sha256.json",
+    "phase2_v5_1_gate_s0_sha256.json",
+    "approved_fact_index_v5_1.json",
 }
 
 V4_2_SEALED_MANIFEST_SHA256 = "f2bad027b1ad4515e3f934c882a156649d8bd4ca80e24ed2f66794a7e6365e7f"
@@ -80,6 +89,60 @@ def check_immutable_inherited_assets(
     summary["immutable_inherited_assets_verified"] = verified
 
 
+def check_approved_fact_index(
+    errors: list[str], summary: dict, snapshot: dict[str, bytes]
+) -> None:
+    idx_raw = snapshot.get("specs/approved_fact_index_v5_1.json")
+    scope_raw = snapshot.get("specs/public_fact_scope_v4_1.json")
+    if idx_raw is None or scope_raw is None:
+        errors.append("Missing approved_fact_index_v5_1.json or public_fact_scope_v4_1.json")
+        return
+    idx_doc = json.loads(idx_raw.decode("utf-8"))
+    scope_doc = json.loads(scope_raw.decode("utf-8"))
+    if idx_doc.get("schema_version") != "JCREATIVE_02_PHASE2C_V5_1_APPROVED_FACT_INDEX":
+        errors.append("Invalid schema_version in approved_fact_index_v5_1.json")
+    if idx_doc.get("source_spec_sha256") != sha256_bytes(scope_raw):
+        errors.append("approved_fact_index_v5_1.json source_spec_sha256 mismatch")
+
+    expected_facts = []
+    for entry in scope_doc.get("prototypes", []):
+        pid = entry["prototype_id"]
+        for i, text in enumerate(entry["common_public_facts"]):
+            expected_facts.append(
+                {
+                    "prototype_id": pid,
+                    "source_fact_id": f"{pid}::COMMON::{i+1:02d}",
+                    "scope": "COMMON",
+                    "canonical_fact": text,
+                    "source_path": "specs/public_fact_scope_v4_1.json",
+                    "source_index": i,
+                }
+            )
+        for i, text in enumerate(entry["high_only_facts"]):
+            expected_facts.append(
+                {
+                    "prototype_id": pid,
+                    "source_fact_id": f"{pid}::HIGH_ONLY::{i+1:02d}",
+                    "scope": "HIGH_ONLY",
+                    "canonical_fact": text,
+                    "source_path": "specs/public_fact_scope_v4_1.json",
+                    "source_index": i,
+                }
+            )
+
+    if idx_doc.get("facts") != expected_facts:
+        errors.append("approved_fact_index_v5_1.json facts do not exactly match public_fact_scope_v4_1.json")
+    if idx_doc.get("total_facts") != len(expected_facts):
+        errors.append("approved_fact_index_v5_1.json total_facts mismatch")
+
+    style_ids = {e.get("source_fact_id") for e in idx_doc.get("style_only_allowed_ids", []) if isinstance(e, dict)}
+    if style_ids != {"STYLE_ONLY::TONE", "STYLE_ONLY::CONNECTIVE", "STYLE_ONLY::PHRASING"}:
+        errors.append(f"approved_fact_index_v5_1.json style_only_allowed_ids mismatch: {sorted(style_ids)}")
+
+    summary["approved_fact_index_facts_count"] = len(expected_facts)
+    summary["approved_fact_index_verified"] = True
+
+
 def check_v5_gate_s0_docs_and_lock(
     errors: list[str], summary: dict, snapshot: dict[str, bytes]
 ) -> None:
@@ -88,12 +151,16 @@ def check_v5_gate_s0_docs_and_lock(
         errors.append("Missing manifests/phase2_v5_0_gate_s0_lock.json")
     else:
         lock_doc = json.loads(lock_raw.decode("utf-8"))
-        if lock_doc.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_0_GATE_S0":
+        if lock_doc.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_1_GATE_S0":
             errors.append("Invalid schema_version in phase2_v5_0_gate_s0_lock.json")
         if lock_doc.get("experiment_id") != "JCREATIVE_02_PHASE2C_V5_0":
             errors.append("Invalid experiment_id in phase2_v5_0_gate_s0_lock.json")
         if lock_doc.get("revision") != "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION":
             errors.append("Invalid revision in phase2_v5_0_gate_s0_lock.json")
+        if lock_doc.get("release_tag") != "V5_1_STAGE3A_DECISION_AND_FACT_REFERENCE_INTEGRITY":
+            errors.append("Invalid release_tag in phase2_v5_0_gate_s0_lock.json")
+        if lock_doc.get("immutable_inherited_assets") != IMMUTABLE_INHERITED_SHA256:
+            errors.append("immutable_inherited_assets in lock JSON does not match 11 pinned assets")
         gates = lock_doc.get("dual_preregistration_gates", {})
         if gates.get("gate_s0", {}).get("final_32_stimuli_present") is not False:
             errors.append("Gate S0 lock must record final_32_stimuli_present == false")
@@ -101,7 +168,7 @@ def check_v5_gate_s0_docs_and_lock(
         budget = gate_e.get("api_budget", {})
         stage_sum = sum(v["calls"] for v in budget.values() if isinstance(v, dict) and "calls" in v)
         if stage_sum != 192 or budget.get("total_api_calls") != 192 or budget.get("regenerations_allowed") != 0:
-            errors.append(f"Invalid V5.0 Gate E API budget: sum={stage_sum}")
+            errors.append(f"Invalid V5.1 Gate E API budget: sum={stage_sum}")
         if gate_e.get("stage1_and_stage3a_removed") is not True:
             errors.append("Gate E must set stage1_and_stage3a_removed == true")
         closure = lock_doc.get("free_generation_closure", {})
@@ -125,9 +192,13 @@ def check_v5_gate_s0_docs_and_lock(
             "P7_OPERATION_FAILED",
             "V4_2_SEALED_MANIFEST.json",
             V4_2_SEALED_MANIFEST_SHA256,
+            "構造上の差分独立性を保証",
+            "payload_sanitizer_v4.py",
         ):
             if token not in ctxt:
                 errors.append(f"Closure report missing required record token: {token}")
+        if "独立性を完全に担保" in ctxt:
+            errors.append("Closure report still contains overstated phrase '独立性を完全に担保'")
 
     prereg_raw = snapshot.get("docs/PHASE2_PREREGISTRATION_V5_GATE_S0.md")
     if prereg_raw is None:
@@ -137,22 +208,28 @@ def check_v5_gate_s0_docs_and_lock(
         for token in (
             "JCREATIVE_02_PHASE2C_V5_0",
             "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION",
+            "V5_1_STAGE3A_DECISION_AND_FACT_REFERENCE_INTEGRITY",
             "WP-AA",
             "WP-AB",
             "WP-AC",
             "WP-AD",
             "WP-AE",
+            "WP-AF",
+            "WP-AG",
+            "WP-AH",
+            "WP-AI",
+            "payload_sanitizer_v4.py",
+            "approved_fact_index_v5_1.json",
             "STIMULUS_LOCK_SHA256_MISMATCH",
         ):
             if token not in ptxt:
-                errors.append(f"V5.0 Gate S0 preregistration missing required token: {token}")
+                errors.append(f"V5.1 Gate S0 preregistration missing required token: {token}")
 
-    # Gate S0 rule: no final V5.0 stimulus lock or skeleton JSON authored yet in specs/ or manifests/
+    # Gate S0 rule: no final V5 stimulus lock or skeleton JSON authored yet in specs/ or manifests/
     unexpected_stimuli = sorted(
         str(p.relative_to(BASE_DIR)).replace("\\", "/")
         for p in BASE_DIR.rglob("*v5*.json")
-        if p.is_file()
-        and p.name not in ("phase2_v5_0_gate_s0_lock.json", "phase2_v5_0_gate_s0_sha256.json")
+        if p.is_file() and p.name not in ALLOWED_V5_JSON_FILES
     )
     if unexpected_stimuli:
         errors.append(f"Gate S0 violation: unexpected V5 stimulus/skeleton JSON present: {unexpected_stimuli}")
@@ -171,7 +248,7 @@ def check_v5_hygiene(
     if tex_pdf:
         errors.append(f"Forbidden .tex/.pdf files found: {[p.name for p in tex_pdf]}")
 
-    py_rels = [rel for rel in sorted(V5_0_GATE_S0_TARGET_REL_PATHS) if rel.endswith(".py")]
+    py_rels = [rel for rel in sorted(V5_1_GATE_S0_TARGET_REL_PATHS) if rel.endswith(".py")]
     total_asserts = 0
     for rel in py_rels:
         raw = snapshot.get(rel)
@@ -192,7 +269,7 @@ def check_v5_hygiene(
         re.compile(r"[A-Za-z]:\\" + r"(?:Users|マイドライブ|Program Files)"),
         re.compile(r"/Users/" + r"[A-Za-z0-9._-]+/"),
     ]
-    for rel in sorted(V5_0_GATE_S0_TARGET_REL_PATHS):
+    for rel in sorted(V5_1_GATE_S0_TARGET_REL_PATHS):
         raw = snapshot.get(rel)
         if raw is None:
             continue
@@ -216,15 +293,15 @@ def check_v5_hygiene(
 
 
 def _read_snapshot_and_manifest(errors: list[str]) -> tuple[dict[str, bytes], dict]:
-    if len(V5_0_GATE_S0_TARGET_REL_PATHS) != len(set(V5_0_GATE_S0_TARGET_REL_PATHS)):
-        errors.append("Duplicate paths in V5_0_GATE_S0_TARGET_REL_PATHS")
+    if len(V5_1_GATE_S0_TARGET_REL_PATHS) != len(set(V5_1_GATE_S0_TARGET_REL_PATHS)):
+        errors.append("Duplicate paths in V5_1_GATE_S0_TARGET_REL_PATHS")
     snapshot: dict[str, bytes] = {}
     entries = []
     bundle_hasher = hashlib.sha256()
-    for rel in sorted(V5_0_GATE_S0_TARGET_REL_PATHS):
+    for rel in sorted(V5_1_GATE_S0_TARGET_REL_PATHS):
         fpath = BASE_DIR / rel
         if not fpath.is_file():
-            errors.append(f"Missing V5.0 Gate S0 manifest target: {rel}")
+            errors.append(f"Missing V5.1 Gate S0 manifest target: {rel}")
             continue
         raw = fpath.read_bytes()
         snapshot[rel] = raw
@@ -249,6 +326,7 @@ def load_verified_snapshot(
 
     snapshot, computed = _read_snapshot_and_manifest(errors)
     check_immutable_inherited_assets(errors, summary, snapshot)
+    check_approved_fact_index(errors, summary, snapshot)
     check_v5_gate_s0_docs_and_lock(errors, summary, snapshot)
     check_v5_hygiene(errors, summary, snapshot)
 
@@ -256,7 +334,7 @@ def load_verified_snapshot(
     if not re.fullmatch(r"[0-9a-f]{64}", exp):
         errors.append("--expected-bundle-sha256 must be a 64-char lowercase hex string")
     if not MANIFEST_PATH.is_file():
-        errors.append("Missing manifests/phase2_v5_0_gate_s0_sha256.json")
+        errors.append("Missing manifests/phase2_v5_1_gate_s0_sha256.json")
     else:
         stored = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         if stored.get("schema_version") != MANIFEST_SCHEMA_VERSION:
@@ -284,9 +362,9 @@ def verify_readonly(expected_bundle_sha256: str) -> tuple[bool, dict, list[str]]
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2c V5.0 Gate S0 lock verifier")
+    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2c V5.1 Gate S0 lock verifier")
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--build-manifest", action="store_true", help="Validate and write V5.0 Gate S0 manifest")
+    group.add_argument("--build-manifest", action="store_true", help="Validate and write V5.1 Gate S0 manifest")
     group.add_argument("--verify-manifest", action="store_true", help="Strictly read-only verification")
     parser.add_argument("--expected-bundle-sha256", type=str, default="", help="Expected 64-hex SHA-256")
     args = parser.parse_args(argv)
@@ -298,6 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         summary = {"mode": "build_manifest"}
         snapshot, computed = _read_snapshot_and_manifest(errors)
         check_immutable_inherited_assets(errors, summary, snapshot)
+        check_approved_fact_index(errors, summary, snapshot)
         check_v5_gate_s0_docs_and_lock(errors, summary, snapshot)
         check_v5_hygiene(errors, summary, snapshot)
         if not errors:
@@ -306,13 +385,13 @@ def main(argv: list[str] | None = None) -> int:
                 (json.dumps(computed, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
             )
             if b"\r" in MANIFEST_PATH.read_bytes():
-                errors.append("Generated V5.0 Gate S0 manifest contains CR")
+                errors.append("Generated V5.1 Gate S0 manifest contains CR")
         summary["manifest_file_count"] = computed["file_count"]
         summary["bundle_sha256"] = computed["bundle_sha256"]
         ok = len(errors) == 0
 
     status = "PASS" if ok else "FAIL"
-    print(f"PHASE2_V5_0_GATE_S0_LOCK_VERIFICATION: {status}")
+    print(f"PHASE2_V5_1_GATE_S0_LOCK_VERIFICATION: {status}")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     if errors:
         print("ERRORS:")

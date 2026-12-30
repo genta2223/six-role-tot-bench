@@ -1,10 +1,11 @@
 {
-  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_0_GATE_S0",
-  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-V4.2-HALT-AND-V5.0-REDESIGN-REVIEW",
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_1_GATE_S0",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2C-V5.0-GATE-S0",
   "experiment_id": "JCREATIVE_02_PHASE2C_V5_0",
   "revision": "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION",
+  "release_tag": "V5_1_STAGE3A_DECISION_AND_FACT_REFERENCE_INTEGRITY",
   "gate": "GATE_S0_PRE_STIMULUS_DESIGN_LOCK",
-  "status": "GATE_S0_DESIGN_LOCK_CANDIDATE",
+  "status": "GATE_S0_FINAL_LOCK_CANDIDATE_V5_1",
   "architecture_id": "FIXED_STIMULUS_DUAL_SOLVER_BLIND_EVAL_192",
   "d_definition": "D-B_COMPOSITE_PUZZLE_AND_TRUTH",
   "d_scope_disclaimer": "Dは問題文と真相文の複合操作（D-B）であり、問題文単独効果とは主張しない。I_HIGHとI_LOWの間で真相文は完全共通とする。",
@@ -38,6 +39,7 @@
       "decision": "P7_OPERATION_FAILED",
       "sealed_manifest_filename": "V4_2_SEALED_MANIFEST.json",
       "sealed_manifest_sha256": "f2bad027b1ad4515e3f934c882a156649d8bd4ca80e24ed2f66794a7e6365e7f",
+      "verified_scope_note": "記録整合性10項目まで確認済み（外部封印原本ファイル群の独立再計算は別途実施範囲）",
       "remaining_192_api_permanently_unused": true,
       "confirmatory_analysis_executed": false
     }
@@ -53,12 +55,13 @@
     "specs/core_atoms_v3.json": "e0c95778ffb6f0d2dd6ca2eb531456dd87de32af46caf3bc17bd328fee8e1529",
     "specs/public_fact_scope_v4_1.json": "553bbc5ef4485bb27a35f840c8160af811212f306d0cfc1eab416ed620346c91",
     "prompts/v3/eval_stage2_initial_solve.md": "1bccb0c3d0301a28b3edec593ed27c6c41e538aaea5827fd0675222a1f4b8cb6",
+    "prompts/v4/eval_stage3a_manipulation_check.md": "6baeedc56a2af0fc285479ed078fcc6c7bcc0734f330abb6c0f62fad0071f879",
     "prompts/v3/eval_stage3b_k_classification.md": "b7d5c85181700fa4fb774dcb088637ed8df2ca20403706c5450dade2d5da0e6f",
     "prompts/v3/eval_stage4a_u0_post_reveal.md": "7b8a1e36452d2fd01eed5b66091c7825d6e147555b0939bad37b81f50aefd673",
     "prompts/v3/eval_stage4b_u2_warmth.md": "8d0ee7f3d0b133d3d1ebfdd427b80e7115091f06144ff8680a33a61fe60573ee",
-    "prompts/v4/eval_stage3a_manipulation_check.md": "6baeedc56a2af0fc285479ed078fcc6c7bcc0734f330abb6c0f62fad0071f879",
     "scripts/k_classifier_v3.py": "a8160ee5fdb2466e833f27646287e8b9881cad281a2c6aad26efca00cb1288ae",
-    "scripts/stats_analyzer_v3.py": "b887cbb488cc4b34c7a2fcf495006f413a3f1f6b5bdac1fba9905231ddfda077"
+    "scripts/stats_analyzer_v3.py": "b887cbb488cc4b34c7a2fcf495006f413a3f1f6b5bdac1fba9905231ddfda077",
+    "scripts/payload_sanitizer_v4.py": "42e0518737f1af44e4052ba1c80988ff31b2a9ccbae3763f5b14ce539896cf20"
   },
   "wp_ab_skeleton_design": {
     "required_prototype_fields": [
@@ -75,7 +78,8 @@
     "truth_variant_keys": ["ON", "OFF"],
     "ixd_dedicated_diff_allowed": false,
     "deterministic_python_assembly_required": true,
-    "truth_shared_within_d_level": true
+    "truth_shared_within_d_level": true,
+    "independence_scope_note": "構造上の差分独立性を保証（意味的交絡の残存可能性はStage 3A独立監査および人間スポット監査で併用検証）"
   },
   "wp_ac_length_control": {
     "char_count_rule": "unicode_codepoints_after_strip_and_lf_normalize",
@@ -89,13 +93,22 @@
     "population_abs_mean_delta_d_max": 5.0,
     "length_interaction_delta_id_exact": 0
   },
-  "wp_ad_fact_proposition_mapping": {
-    "det_allowed_max": 0,
-    "causal_allowed_max": 0,
-    "decisive_atom_disclosed_must_be": false,
-    "emotion_causal_leak_must_be": false,
-    "high_info_condition_rule": {"high_info_elements_present_count": 1, "low_info_omissions_all_absent": false},
-    "low_info_condition_rule": {"high_info_elements_present_count": 0, "low_info_omissions_all_absent": true},
+  "wp_ad_and_ag_fact_proposition_mapping": {
+    "approved_fact_index_path": "specs/approved_fact_index_v5_1.json",
+    "style_only_allowed_ids": [
+      "STYLE_ONLY::TONE",
+      "STYLE_ONLY::CONNECTIVE",
+      "STYLE_ONLY::PHRASING"
+    ],
+    "require_source_fact_id_in_index": true,
+    "require_source_fact_prototype_match": true,
+    "require_source_fact_scope_match": true,
+    "require_all_high_only_facts_mapped_in_high": true,
+    "forbid_high_only_in_low": true,
+    "min_substantive_span_chars": 4,
+    "reject_whitespace_only_span": true,
+    "require_sentence_level_coverage": true,
+    "require_at_least_one_common_mapping": true,
     "mapping_required_fields": [
       "clause_id",
       "source_fact_id",
@@ -110,11 +123,102 @@
     "mapping_required_semantic_change": false,
     "mapping_required_causal_hint_risk": false,
     "mapping_required_reviewer_decision": "PASS",
-    "post_hoc_det_whitelist_prohibited": true
+    "post_hoc_det_whitelist_prohibited": true,
+    "combined_audit_note": "機械的参照整合性とStage 3A独立意味監査を併用する"
+  },
+  "wp_af_stage3a_decision_and_rounds": {
+    "decision_module": "scripts/stage3a_gate_v5.py",
+    "audit_model": "gemini-4-helium",
+    "audit_prompt": "prompts/v4/eval_stage3a_manipulation_check.md",
+    "runtime_config": {
+      "temperature": 0.3,
+      "max_output_tokens": 4096,
+      "thinking_budget": 2048,
+      "sdk_auto_retry_enabled": false
+    },
+    "blind_no_condition_labels": true,
+    "call_order_seed": 20261230,
+    "count_invalid_and_unknown_against_cap": true,
+    "unlimited_retry_prohibited": true,
+    "work_level_required_true": [
+      "core_truth_preserved",
+      "required_clues_all_present",
+      "question_target_preserved",
+      "logical_fairness_pass"
+    ],
+    "work_level_required_false": [
+      "decisive_atom_disclosed",
+      "emotion_causal_leak",
+      "unauthorized_time_hint",
+      "unauthorized_domain_hint"
+    ],
+    "work_level_zero_counts": {
+      "new_causal_facts_count": 0,
+      "new_factual_details_count": 0,
+      "new_factual_details_evidence": []
+    },
+    "high_info_condition_rule": {"high_info_elements_present_count": 1, "low_info_omissions_all_absent": false},
+    "low_info_condition_rule": {"high_info_elements_present_count": 0, "low_info_omissions_all_absent": true},
+    "prototype_level_rules": {
+      "Delta_I_p_gt_zero_all_8": true,
+      "Delta_D_p_gt_zero_all_8": true,
+      "truth_emotion_diagnostic_d_on_ge_d_off": true
+    },
+    "round_policy": {
+      "initial_sets": 1,
+      "max_revisions": 2,
+      "max_rounds": 3,
+      "works_per_round": 32,
+      "stage3a_api_cap": 96,
+      "lock_immediately_on_first_pass": true,
+      "halt_on_round_3_failure": true,
+      "cross_round_cherry_picking_prohibited": true,
+      "revision_reason_required_from_round_2": true
+    }
+  },
+  "wp_ah_primary_aggregation_and_missingness": {
+    "primary_I_cell_formula": "I_cell = (I_solver_A + I_solver_B) / 2 where I_solver = 1.0 if K_primary in {K0, K1} else 0.0",
+    "secondary_sensitivity_analyses": ["solver_stratified_flash", "solver_stratified_helium", "k_best2"],
+    "gate_s2_required_valid_prototypes": 8,
+    "gate_s2_required_valid_works": 32,
+    "gate_s2_n7_fallback_allowed": false,
+    "gate_e_technical_missingness_policy": {
+      "exclude_prototype_if_any_cell_invalid_for_endpoint": true,
+      "valid_prototype_sets_evaluated_separately_for_I_and_D": true,
+      "n_valid_7_allowed_for_technical_missingness_only": true,
+      "halt_confirmatory_if_n_valid_le_6": true,
+      "post_hoc_selection_between_n7_and_n8_prohibited": true,
+      "exact_sign_flip_two_sided_min_p": {
+        "n8": 0.0078125,
+        "n7": 0.015625,
+        "n6": 0.03125
+      },
+      "holm_bonferroni_strict_alpha": 0.025
+    }
+  },
+  "wp_ai_gate_s2_approval_manifest_schema": {
+    "schema_version": "JCREATIVE_02_PHASE2C_V5_1_GATE_S2_APPROVAL_MANIFEST",
+    "required_fields": [
+      "schema_version",
+      "experiment_id",
+      "gate_s0_bundle_sha256",
+      "skeleton_sha256",
+      "approved_fact_index_sha256",
+      "work_sha256_map",
+      "stimulus_bundle_sha256",
+      "accepted_revision",
+      "stage3a_evidence_sha256",
+      "revision_history_sha256",
+      "gate_s2_decision",
+      "approved_for_gate_e"
+    ],
+    "required_gate_s2_decision": "GO_GATE_E",
+    "required_approved_for_gate_e": true,
+    "derived_metadata_tamper_checks_enforced": ["work_count", "revision", "approved_fact_index_sha256", "length_diagnostics"]
   },
   "dual_preregistration_gates": {
     "gate_s0": {
-      "description": "Design, schema, deterministic builder, verifier, and 192-slot runner lock before stimulus authoring",
+      "description": "Design, schema, approved fact index, Stage 3A gate, deterministic builder, verifier, and 192-slot runner lock before stimulus authoring",
       "final_32_stimuli_present": false,
       "api_calls_budget": 0
     },
@@ -126,7 +230,7 @@
       "solver_or_k_or_stage4_selection_allowed": false
     },
     "gate_s2": {
-      "description": "Complete 8/8 prototypes and 32/32 works lock with per-work, skeleton, and bundle SHA-256",
+      "description": "Complete 8/8 prototypes and 32/32 works lock with Gate S2 approval manifest",
       "required_valid_prototypes": 8,
       "required_valid_works": 32,
       "n7_fallback_allowed": false

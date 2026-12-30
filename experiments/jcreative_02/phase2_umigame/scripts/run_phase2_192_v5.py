@@ -1760,6 +1760,9 @@ def run_pipeline(
     export_human_audit_dir: pathlib.Path | None = None,
     budget_checkpoint_path: pathlib.Path | None = None,
     pre_send_mutator: Any = None,
+    skeleton_path: pathlib.Path | None = None,
+    gate_s2_manifest_path: pathlib.Path | None = None,
+    expected_gate_s2_manifest_sha256: str = "",
 ) -> dict[str, Any]:
     if mode not in SUPPORTED_MODES:
         raise RunnerGuardError(f"UNSUPPORTED_EXECUTION_MODE: {mode!r}")
@@ -1828,11 +1831,35 @@ def run_pipeline(
         ok_stim, stim_doc, works_by_key, stim_errs = stimulus_builder_v5.load_and_verify_stimulus_lock_file(
             lock_path=stimulus_lock_path,
             expected_bundle_sha256=expected_stimulus_sha256.strip().lower(),
+            skeleton_path=skeleton_path,
             expected_prototypes_v3=protos,
         )
         if not ok_stim:
             raise RunnerGuardError(f"STIMULUS_LOCK_SHA256_MISMATCH: {'; '.join(stim_errs)}")
         stimulus_sha = stim_doc["bundle_sha256"]
+
+        # WP-AI: Optional or production Gate S2 formal approval manifest verification
+        if mode == "run" and gate_s2_manifest_path is None:
+            raise RunnerGuardError(
+                "GATE_S2_MANIFEST_REQUIRED: --gate-s2-manifest-path is mandatory for --mode run"
+            )
+        if gate_s2_manifest_path is not None:
+            if mode == "run" and not expected_gate_s2_manifest_sha256.strip():
+                raise RunnerGuardError(
+                    "EXPECTED_GATE_S2_MANIFEST_SHA256_REQUIRED: mandatory for --mode run"
+                )
+            fact_idx = stimulus_builder_v5.load_approved_fact_index()
+            ok_s2, _, s2_errs = stimulus_builder_v5.verify_gate_s2_approval_manifest(
+                manifest_path=gate_s2_manifest_path,
+                expected_manifest_sha256=expected_gate_s2_manifest_sha256.strip().lower(),
+                expected_gate_s0_bundle_sha256=bundle_sha if mode == "run" else "",
+                expected_stimulus_bundle_sha256=stimulus_sha,
+                expected_skeleton_sha256=stim_doc.get("skeleton_sha256", ""),
+                expected_approved_fact_index_sha256=fact_idx["sha256"],
+                expected_work_sha256_map=stim_doc.get("work_sha256_map"),
+            )
+            if not ok_s2:
+                raise RunnerGuardError(f"GATE_S2_APPROVAL_FAILED: {'; '.join(s2_errs)}")
 
         mode_dirs = {
             "dry-run": ("dry_run", "phase2_v5_dryrun_log.jsonl", True, "MOCK_DRY_RUN"),
@@ -2352,6 +2379,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=["dry-run", "mock-run", "run", "analyze"], default="dry-run")
     parser.add_argument("--stimulus-lock-path", type=str, required=True, help="Read-only locked 32-work JSON")
     parser.add_argument("--expected-stimulus-sha256", type=str, default="", help="Expected stimulus lock SHA-256")
+    parser.add_argument("--skeleton-path", type=str, default="", help="Optional V5 skeleton JSON for reconstruction check")
+    parser.add_argument("--gate-s2-manifest-path", type=str, default="", help="Gate S2 formal approval manifest JSON")
+    parser.add_argument("--expected-gate-s2-manifest-sha256", type=str, default="", help="Expected Gate S2 manifest SHA-256")
     parser.add_argument("--out-dir", type=str, default="", help="Output directory (mandatory for run/analyze)")
     parser.add_argument("--resume", action="store_true", help="Resume from existing log")
     parser.add_argument("--expected-bundle-sha256", type=str, default="", help="Mandatory for run & prod analyze")
@@ -2374,6 +2404,8 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = pathlib.Path(args.out_dir) if args.out_dir else None
     export_dir = pathlib.Path(args.export_human_audit_dir) if args.export_human_audit_dir else None
     budget_p = pathlib.Path(args.budget_checkpoint_path) if args.budget_checkpoint_path else None
+    skel_p = pathlib.Path(args.skeleton_path) if args.skeleton_path else None
+    s2_p = pathlib.Path(args.gate_s2_manifest_path) if args.gate_s2_manifest_path else None
     try:
         summary = run_pipeline(
             mode=args.mode,
@@ -2386,6 +2418,9 @@ def main(argv: list[str] | None = None) -> int:
             distribution_id=args.distribution_id,
             export_human_audit_dir=export_dir,
             budget_checkpoint_path=budget_p,
+            skeleton_path=skel_p,
+            gate_s2_manifest_path=s2_p,
+            expected_gate_s2_manifest_sha256=args.expected_gate_s2_manifest_sha256,
         )
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return compute_cli_exit_code(summary)

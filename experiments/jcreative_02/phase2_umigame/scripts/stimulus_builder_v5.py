@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Deterministic stimulus builder, validator, and read-only lock verifier for JCREATIVE_02 Phase 2c V5.0.
+"""Deterministic stimulus builder, validator, and read-only lock verifier for JCREATIVE_02 Phase 2c V5.1.
 
-Enforces WP-AB (fixed skeleton + minimal edit, zero I x D dedicated diff),
-WP-AC (160..240 chars, within-proto <= 10, matched I/D pairs <= 5, pop means <= 5.0, Delta_L_ID == 0),
-WP-AD (clause_to_approved_fact_mapping exact_span, semantic_change==False, causal_hint_risk==False, PASS),
-and Gate S2 stimulus lock SHA-256 verification.
+Enforces:
+  - WP-AB: fixed skeleton + minimal edit, zero I x D dedicated diff
+  - WP-AC: 160..240 chars, within-proto <= 10, matched I/D pairs <= 5, pop means <= 5.0, Delta_L_ID == 0
+  - WP-AD & WP-AG: approved_fact_index_v5_1.json reference integrity, exact_span non-triviality,
+    HIGH_ONLY completeness, sentence-level proposition coverage, STYLE_ONLY whitelist,
+    semantic_change == False, causal_hint_risk == False, reviewer_decision == PASS
+  - WP-AI: derived metadata integrity (work_count, revision, length_diagnostics) and Gate S2 approval manifest
 """
 
 from __future__ import annotations
@@ -19,11 +22,15 @@ from typing import Any
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
+APPROVED_FACT_INDEX_PATH = BASE_DIR / "specs" / "approved_fact_index_v5_1.json"
 
 EXPERIMENT_ID = "JCREATIVE_02_PHASE2C_V5_0"
 REVISION = "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION"
+RELEASE_TAG = "V5_1_STAGE3A_DECISION_AND_FACT_REFERENCE_INTEGRITY"
 SKELETON_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_0_SKELETON_SPEC"
 STIMULUS_LOCK_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_0_STIMULUS_LOCK"
+APPROVED_FACT_INDEX_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_1_APPROVED_FACT_INDEX"
+GATE_S2_MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_1_GATE_S2_APPROVAL_MANIFEST"
 
 EXPECTED_PROTOTYPES = [f"P2_U0{i}" for i in range(1, 9)]
 CONDITIONS = [
@@ -47,6 +54,7 @@ MATCHED_I_PAIR_MAX_DIFF = 5
 MATCHED_D_PAIR_MAX_DIFF = 5
 POPULATION_MEAN_DELTA_I_MAX = 5.0
 POPULATION_MEAN_DELTA_D_MAX = 5.0
+MIN_SUBSTANTIVE_SPAN_CHARS = 4
 
 ALLOWED_MAPPING_SCOPES = {"COMMON", "HIGH_ONLY", "STYLE_ONLY"}
 REQUIRED_MAPPING_FIELDS = (
@@ -69,11 +77,27 @@ ALLOWED_PROTOTYPE_KEYS = {
     "assembly_order",
     "clause_to_approved_fact_mapping",
 }
+GATE_S2_REQUIRED_FIELDS = (
+    "schema_version",
+    "experiment_id",
+    "gate_s0_bundle_sha256",
+    "skeleton_sha256",
+    "approved_fact_index_sha256",
+    "work_sha256_map",
+    "stimulus_bundle_sha256",
+    "accepted_revision",
+    "stage3a_evidence_sha256",
+    "revision_history_sha256",
+    "gate_s2_decision",
+    "approved_for_gate_e",
+)
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+PUNCT_AND_WS_RE = re.compile(r"[\s。、．，！？!?,.\-・（）()「」『』]+")
+SENTENCE_SPLIT_RE = re.compile(r"[。！？!?]+")
 
 
 class StimulusValidationError(ValueError):
-    """Raised when a V5.0 skeleton spec or stimulus lock violates WP-AB/AC/AD or SHA-256."""
+    """Raised when a V5.0/V5.1 skeleton spec or stimulus lock violates WP-AB/AC/AD/AG/AI or SHA-256."""
 
 
 def normalized_char_len(text: str) -> int:
@@ -88,6 +112,47 @@ def sha256_text(text: str) -> str:
 def sha256_canonical_json(obj: Any) -> str:
     raw = json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+def load_approved_fact_index(
+    index_path: pathlib.Path = APPROVED_FACT_INDEX_PATH,
+) -> dict[str, Any]:
+    """Load specs/approved_fact_index_v5_1.json and build fast lookup tables."""
+    if not index_path.is_file():
+        raise StimulusValidationError(f"APPROVED_FACT_INDEX_NOT_FOUND: {index_path}")
+    raw = index_path.read_bytes()
+    doc = json.loads(raw.decode("utf-8"))
+    if doc.get("schema_version") != APPROVED_FACT_INDEX_SCHEMA_VERSION:
+        raise StimulusValidationError(
+            f"APPROVED_FACT_INDEX_INVALID_SCHEMA: {doc.get('schema_version')!r}"
+        )
+    facts_by_id: dict[str, dict[str, Any]] = {}
+    high_only_ids_by_proto: dict[str, set[str]] = {pid: set() for pid in EXPECTED_PROTOTYPES}
+    common_ids_by_proto: dict[str, set[str]] = {pid: set() for pid in EXPECTED_PROTOTYPES}
+
+    for entry in doc.get("facts", []):
+        sfid = entry["source_fact_id"]
+        pid = entry["prototype_id"]
+        scope = entry["scope"]
+        facts_by_id[sfid] = entry
+        if scope == "HIGH_ONLY" and pid in high_only_ids_by_proto:
+            high_only_ids_by_proto[pid].add(sfid)
+        elif scope == "COMMON" and pid in common_ids_by_proto:
+            common_ids_by_proto[pid].add(sfid)
+
+    style_only_ids = {
+        e["source_fact_id"]
+        for e in doc.get("style_only_allowed_ids", [])
+        if isinstance(e, dict) and e.get("scope") == "STYLE_ONLY" and isinstance(e.get("source_fact_id"), str)
+    }
+    return {
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "doc": doc,
+        "facts_by_id": facts_by_id,
+        "high_only_ids_by_proto": high_only_ids_by_proto,
+        "common_ids_by_proto": common_ids_by_proto,
+        "style_only_ids": style_only_ids,
+    }
 
 
 def _default_assembly_order(num_base_segments: int) -> list[str]:
@@ -173,18 +238,46 @@ def compute_bundle_sha256(
     return hasher.hexdigest()
 
 
+def _extract_non_question_sentences(puzzle: str, fixed_question: str | None = None) -> list[str]:
+    norm = puzzle.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if fixed_question:
+        fq = fixed_question.strip()
+        if fq and norm.endswith(fq):
+            norm = norm[: -len(fq)].strip()
+    raw_sents = [s.strip() for s in SENTENCE_SPLIT_RE.split(norm) if s.strip()]
+    if not fixed_question and len(raw_sents) >= 2:
+        last = raw_sents[-1]
+        if last.endswith(("だろうか", "でしょうか", "のか", "なぜか")):
+            raw_sents = raw_sents[:-1]
+    return raw_sents
+
+
 def validate_clause_mapping_for_work(
     pid: str,
     cond: str,
     puzzle: str,
     mapping: Any,
     errors: list[str],
+    fact_index: dict[str, Any] | None = None,
+    fixed_question: str | None = None,
 ) -> None:
+    """Validate WP-AD & WP-AG proposition mapping integrity, reference validity, and sentence coverage."""
     if not isinstance(mapping, list) or len(mapping) == 0:
         errors.append(f"{pid}__{cond}: clause_to_approved_fact_mapping must be a non-empty list")
         return
+
+    idx_obj = fact_index if fact_index is not None else load_approved_fact_index()
+    facts_by_id: dict[str, dict[str, Any]] = idx_obj["facts_by_id"]
+    style_only_ids: set[str] = idx_obj["style_only_ids"]
+    req_high_ids: set[str] = idx_obj["high_only_ids_by_proto"].get(pid, set())
+
     seen_clause_ids: set[str] = set()
+    covered_high_ids: set[str] = set()
+    common_count = 0
+    valid_spans: list[str] = []
     is_low = "_I_LOW_" in cond
+    is_high = "_I_HIGH_" in cond
+
     for idx, entry in enumerate(mapping):
         prefix = f"{pid}__{cond}:mapping[{idx}]"
         if not isinstance(entry, dict):
@@ -202,24 +295,56 @@ def validate_clause_mapping_for_work(
             seen_clause_ids.add(cid)
 
         sfid = entry.get("source_fact_id")
-        if not isinstance(sfid, str) or not sfid.strip():
-            errors.append(f"{prefix}: source_fact_id must be non-empty str")
-
         scope = entry.get("scope")
         if scope not in ALLOWED_MAPPING_SCOPES:
             errors.append(f"{prefix}: invalid scope {scope!r}")
         elif is_low and scope == "HIGH_ONLY":
             errors.append(f"{prefix}: HIGH_ONLY scope forbidden in I_LOW condition")
 
+        if not isinstance(sfid, str) or not sfid.strip():
+            errors.append(f"{prefix}: source_fact_id must be non-empty str")
+        elif scope == "STYLE_ONLY":
+            if sfid not in style_only_ids:
+                errors.append(
+                    f"{prefix}: INVALID_STYLE_ONLY_FACT_ID: {sfid!r} not in {sorted(style_only_ids)}"
+                )
+        elif scope in ("COMMON", "HIGH_ONLY"):
+            fentry = facts_by_id.get(sfid)
+            if fentry is None:
+                errors.append(f"{prefix}: UNREGISTERED_SOURCE_FACT_ID: {sfid!r}")
+            else:
+                if fentry["prototype_id"] != pid:
+                    errors.append(
+                        f"{prefix}: CROSS_PROTOTYPE_SOURCE_FACT_ID: {sfid!r} belongs to {fentry['prototype_id']}"
+                    )
+                if fentry["scope"] != scope:
+                    errors.append(
+                        f"{prefix}: SOURCE_FACT_SCOPE_MISMATCH: {sfid!r} has scope {fentry['scope']} != {scope}"
+                    )
+                if scope == "HIGH_ONLY":
+                    covered_high_ids.add(sfid)
+                elif scope == "COMMON":
+                    common_count += 1
+
         mcond = entry.get("condition")
         if mcond != cond:
             errors.append(f"{prefix}: condition mismatch {mcond!r} != {cond!r}")
 
         span = entry.get("exact_span")
-        if not isinstance(span, str) or not span.strip():
+        if not isinstance(span, str) or span == "":
             errors.append(f"{prefix}: exact_span must be non-empty str")
-        elif span not in puzzle:
-            errors.append(f"{prefix}: EXACT_SPAN_NOT_IN_PUZZLE: {span!r}")
+        elif not span.strip():
+            errors.append(f"{prefix}: EXACT_SPAN_WHITESPACE_ONLY")
+        else:
+            substantive = PUNCT_AND_WS_RE.sub("", span)
+            if len(substantive) < MIN_SUBSTANTIVE_SPAN_CHARS:
+                errors.append(
+                    f"{prefix}: EXACT_SPAN_TOO_SHORT_OR_FORMAL: substantive_len={len(substantive)}<{MIN_SUBSTANTIVE_SPAN_CHARS}"
+                )
+            elif span not in puzzle:
+                errors.append(f"{prefix}: EXACT_SPAN_NOT_IN_PUZZLE: {span!r}")
+            else:
+                valid_spans.append(span)
 
         if type(entry.get("semantic_change")) is not bool or entry.get("semantic_change") is not False:
             errors.append(f"{prefix}: semantic_change must be False")
@@ -227,6 +352,25 @@ def validate_clause_mapping_for_work(
             errors.append(f"{prefix}: causal_hint_risk must be False")
         if entry.get("reviewer_decision") != "PASS":
             errors.append(f"{prefix}: reviewer_decision must be 'PASS'")
+
+    if common_count == 0:
+        errors.append(f"{pid}__{cond}: MISSING_COMMON_FACT_MAPPING: at least 1 COMMON mapping required")
+
+    if is_high:
+        missing_high = sorted(req_high_ids - covered_high_ids)
+        if missing_high:
+            errors.append(
+                f"{pid}__{cond}: MISSING_HIGH_ONLY_FACT_MAPPING: missing {missing_high}"
+            )
+
+    # WP-AG sentence-level proposition coverage check
+    non_q_sents = _extract_non_question_sentences(puzzle, fixed_question=fixed_question)
+    for sidx, sent in enumerate(non_q_sents):
+        covered = any((sp in sent) or (sent in sp) for sp in valid_spans)
+        if not covered:
+            errors.append(
+                f"{pid}__{cond}: UNCOVERED_PROPOSITION_SENTENCE[{sidx}]: {sent[:24]!r}"
+            )
 
 
 def compute_and_validate_length_diagnostics(
@@ -353,7 +497,6 @@ def verify_four_condition_differential_independence(
     if emotion_slots["ON"] == emotion_slots["OFF"]:
         errors.append(f"{pid}: DIFFERENTIAL_INDEPENDENCE_ERROR: emotion_slots ON and OFF are identical")
 
-    # Verify exact prefix/infix/suffix alignment for D swap (C00<->C01, C10<->C11) and I swap (C00<->C10, C01<->C11)
     for cond_a, cond_b, swap_slot, val_a, val_b in (
         ("C00_I_HIGH_D_OFF", "C01_I_HIGH_D_ON", "emotion", emotion_slots["OFF"], emotion_slots["ON"]),
         ("C10_I_LOW_D_OFF", "C11_I_LOW_D_ON", "emotion", emotion_slots["OFF"], emotion_slots["ON"]),
@@ -385,7 +528,6 @@ def verify_four_condition_differential_independence(
         if assembled_puzzles[cond_b] != prefix_a + val_b + suffix_a:
             errors.append(f"{pid}: IXD_OR_NON_SLOT_DIFF_DETECTED:{cond_a}_vs_{cond_b}:{swap_slot}")
 
-    # Direct algebraic length check: (L01 - L00) == (L11 - L10)
     if (normalized_char_len(p01) - normalized_char_len(p00)) != (
         normalized_char_len(p11) - normalized_char_len(p10)
     ):
@@ -395,8 +537,9 @@ def verify_four_condition_differential_independence(
 def build_locked_stimulus_bundle(
     skeleton_spec: dict[str, Any],
     expected_prototypes_v3: dict[str, dict[str, Any]] | None = None,
+    fact_index: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Deterministically build and strictly validate the 32-work V5.0 stimulus lock bundle."""
+    """Deterministically build and strictly validate the 32-work V5.1 stimulus lock bundle."""
     errors: list[str] = []
     if not isinstance(skeleton_spec, dict):
         raise StimulusValidationError("skeleton_spec must be a dict")
@@ -408,6 +551,8 @@ def build_locked_stimulus_bundle(
         errors.append(
             f"Invalid skeleton experiment_id: {skeleton_spec.get('experiment_id')!r} != {EXPERIMENT_ID!r}"
         )
+
+    idx_obj = fact_index if fact_index is not None else load_approved_fact_index()
 
     raw_protos = skeleton_spec.get("prototypes")
     if not isinstance(raw_protos, list):
@@ -519,10 +664,11 @@ def build_locked_stimulus_bundle(
             errors=errors,
         )
 
-        # Check no mapping entries have unknown conditions
         for idx, m in enumerate(all_mappings):
             if not isinstance(m, dict) or m.get("condition") not in CONDITION_FACTORS:
-                errors.append(f"{pid}: mapping[{idx}] has invalid condition {m.get('condition') if isinstance(m, dict) else m!r}")
+                errors.append(
+                    f"{pid}: mapping[{idx}] has invalid condition {m.get('condition') if isinstance(m, dict) else m!r}"
+                )
 
         for cond in CONDITIONS:
             _, d_key = CONDITION_FACTORS[cond]
@@ -532,7 +678,15 @@ def build_locked_stimulus_bundle(
             cond_mapping = [
                 m for m in all_mappings if isinstance(m, dict) and m.get("condition") == cond
             ]
-            validate_clause_mapping_for_work(pid, cond, puzzle, cond_mapping, errors)
+            validate_clause_mapping_for_work(
+                pid,
+                cond,
+                puzzle,
+                cond_mapping,
+                errors,
+                fact_index=idx_obj,
+                fixed_question=fixed_question,
+            )
             digests = compute_work_digests(pid, cond, puzzle, truth, cond_mapping)
             work_obj = {
                 "work_key": wk,
@@ -559,6 +713,7 @@ def build_locked_stimulus_bundle(
         "schema_version": STIMULUS_LOCK_SCHEMA_VERSION,
         "experiment_id": EXPERIMENT_ID,
         "revision": REVISION,
+        "approved_fact_index_sha256": idx_obj["sha256"],
         "work_count": len(works_list),
         "skeleton_sha256": skeleton_sha,
         "bundle_sha256": bundle_sha,
@@ -573,15 +728,18 @@ def verify_locked_stimulus_bundle(
     expected_bundle_sha256: str = "",
     skeleton_spec: dict[str, Any] | None = None,
     expected_prototypes_v3: dict[str, dict[str, Any]] | None = None,
+    fact_index: dict[str, Any] | None = None,
 ) -> tuple[bool, dict[str, dict[str, Any]], list[str]]:
-    """Strictly read-only verification of a locked 32-work V5.0 stimulus bundle.
+    """Strictly read-only verification of a locked 32-work V5.1 stimulus bundle.
 
-    Detects any 1-character tamper in puzzle/truth/mapping via STIMULUS_LOCK_SHA256_MISMATCH
-    and re-verifies all WP-AC/WP-AD/truth-sharing invariants.
+    Detects 1-char tamper, derived metadata tamper (work_count, revision, length_diagnostics),
+    fact reference violations, and optional skeleton reconstruction mismatch.
     """
     errors: list[str] = []
     if not isinstance(lock_doc, dict):
         return False, {}, ["STIMULUS_LOCK_INVALID: lock document must be dict"]
+
+    idx_obj = fact_index if fact_index is not None else load_approved_fact_index()
 
     if lock_doc.get("schema_version") != STIMULUS_LOCK_SCHEMA_VERSION:
         errors.append(
@@ -590,6 +748,19 @@ def verify_locked_stimulus_bundle(
     if lock_doc.get("experiment_id") != EXPERIMENT_ID:
         errors.append(
             f"STIMULUS_LOCK_INVALID: experiment_id={lock_doc.get('experiment_id')!r}"
+        )
+    # WP-AI: Derived metadata integrity checks
+    if lock_doc.get("revision") != REVISION:
+        errors.append(
+            f"STIMULUS_LOCK_METADATA_TAMPERED: revision={lock_doc.get('revision')!r} != {REVISION!r}"
+        )
+    if lock_doc.get("work_count") != 32:
+        errors.append(
+            f"STIMULUS_LOCK_METADATA_TAMPERED: work_count={lock_doc.get('work_count')!r} != 32"
+        )
+    if "approved_fact_index_sha256" in lock_doc and lock_doc.get("approved_fact_index_sha256") != idx_obj["sha256"]:
+        errors.append(
+            "STIMULUS_LOCK_METADATA_TAMPERED: approved_fact_index_sha256 mismatch"
         )
 
     skel_sha = lock_doc.get("skeleton_sha256", "")
@@ -653,7 +824,7 @@ def verify_locked_stimulus_bundle(
         if isinstance(stored_work_sha_map, dict) and stored_work_sha_map.get(wk) != digests["work_sha256"]:
             errors.append(f"STIMULUS_LOCK_SHA256_MISMATCH:{wk}:work_sha256_map")
 
-        validate_clause_mapping_for_work(pid, cond, puzzle, mapping, errors)
+        validate_clause_mapping_for_work(pid, cond, puzzle, mapping, errors, fact_index=idx_obj)
         works_by_key[wk] = w
         computed_work_sha_map[wk] = digests["work_sha256"]
 
@@ -674,7 +845,6 @@ def verify_locked_stimulus_bundle(
                 f"STIMULUS_LOCK_SHA256_MISMATCH: computed_bundle={computed_bundle} != expected={expected_bundle_sha256.strip().lower()}"
             )
 
-    # Verify truth sharing within D level (WP-AE) and immutable v3 truth match
     for pid in EXPECTED_PROTOTYPES:
         w00 = works_by_key.get(f"{pid}__C00_I_HIGH_D_OFF")
         w01 = works_by_key.get(f"{pid}__C01_I_HIGH_D_ON")
@@ -693,11 +863,18 @@ def verify_locked_stimulus_bundle(
             if w01 and w01["truth"] != v3p["shared_truth_d_on"]:
                 errors.append(f"{pid}: TRUTH_D_ON_MISMATCH_V3_IMMUTABLE")
 
-    compute_and_validate_length_diagnostics(works_by_key, errors)
+    recomputed_diag = compute_and_validate_length_diagnostics(works_by_key, errors)
+    # WP-AI: Reject metadata tamper on length_diagnostics even when puzzle text is untouched
+    if lock_doc.get("length_diagnostics") != recomputed_diag:
+        errors.append("STIMULUS_LOCK_METADATA_TAMPERED: length_diagnostics mismatch")
 
     if skeleton_spec is not None:
         try:
-            rebuilt = build_locked_stimulus_bundle(skeleton_spec, expected_prototypes_v3)
+            rebuilt = build_locked_stimulus_bundle(
+                skeleton_spec,
+                expected_prototypes_v3=expected_prototypes_v3,
+                fact_index=idx_obj,
+            )
             if rebuilt["skeleton_sha256"] != skel_sha:
                 errors.append("STIMULUS_LOCK_SHA256_MISMATCH: skeleton_sha256 mismatch")
             if rebuilt["bundle_sha256"] != stored_bundle_sha:
@@ -708,11 +885,76 @@ def verify_locked_stimulus_bundle(
     return len(errors) == 0, (works_by_key if not errors else {}), errors
 
 
+def verify_gate_s2_approval_manifest(
+    manifest_path: pathlib.Path,
+    expected_manifest_sha256: str = "",
+    expected_gate_s0_bundle_sha256: str = "",
+    expected_stimulus_bundle_sha256: str = "",
+    expected_skeleton_sha256: str = "",
+    expected_approved_fact_index_sha256: str = "",
+    expected_work_sha256_map: dict[str, str] | None = None,
+) -> tuple[bool, dict[str, Any], list[str]]:
+    """Strictly read-only verification of a Gate S2 formal approval manifest (WP-AI)."""
+    if not manifest_path.is_file():
+        return False, {}, [f"GATE_S2_MANIFEST_NOT_FOUND: {manifest_path}"]
+    raw = manifest_path.read_bytes()
+    actual_sha = hashlib.sha256(raw).hexdigest()
+    errors: list[str] = []
+    if expected_manifest_sha256:
+        exp = expected_manifest_sha256.strip().lower()
+        if not SHA256_HEX_RE.fullmatch(exp) or actual_sha != exp:
+            errors.append(f"GATE_S2_MANIFEST_SHA256_MISMATCH: actual={actual_sha} != expected={exp}")
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except Exception as exc:
+        return False, {}, [f"GATE_S2_MANIFEST_PARSE_ERROR: {exc}"]
+    if not isinstance(doc, dict):
+        return False, {}, ["GATE_S2_MANIFEST_INVALID: root must be dict"]
+
+    for req in GATE_S2_REQUIRED_FIELDS:
+        if req not in doc:
+            errors.append(f"GATE_S2_MANIFEST_MISSING_FIELD:{req}")
+    if doc.get("schema_version") != GATE_S2_MANIFEST_SCHEMA_VERSION:
+        errors.append(f"GATE_S2_MANIFEST_INVALID_SCHEMA:{doc.get('schema_version')!r}")
+    if doc.get("experiment_id") != EXPERIMENT_ID:
+        errors.append(f"GATE_S2_MANIFEST_EXPERIMENT_ID_MISMATCH:{doc.get('experiment_id')!r}")
+    if doc.get("gate_s2_decision") != "GO_GATE_E":
+        errors.append(f"GATE_S2_NOT_APPROVED:decision={doc.get('gate_s2_decision')!r}")
+    if doc.get("approved_for_gate_e") is not True:
+        errors.append("GATE_S2_NOT_APPROVED:approved_for_gate_e_not_true")
+
+    for sha_field in (
+        "gate_s0_bundle_sha256",
+        "skeleton_sha256",
+        "approved_fact_index_sha256",
+        "stimulus_bundle_sha256",
+        "stage3a_evidence_sha256",
+        "revision_history_sha256",
+    ):
+        val = doc.get(sha_field, "")
+        if not isinstance(val, str) or not SHA256_HEX_RE.fullmatch(val):
+            errors.append(f"GATE_S2_MANIFEST_INVALID_SHA256:{sha_field}")
+
+    if expected_gate_s0_bundle_sha256 and doc.get("gate_s0_bundle_sha256") != expected_gate_s0_bundle_sha256.strip().lower():
+        errors.append("GATE_S2_MANIFEST_GATE_S0_SHA_MISMATCH")
+    if expected_stimulus_bundle_sha256 and doc.get("stimulus_bundle_sha256") != expected_stimulus_bundle_sha256.strip().lower():
+        errors.append("GATE_S2_MANIFEST_STIMULUS_SHA_MISMATCH")
+    if expected_skeleton_sha256 and doc.get("skeleton_sha256") != expected_skeleton_sha256.strip().lower():
+        errors.append("GATE_S2_MANIFEST_SKELETON_SHA_MISMATCH")
+    if expected_approved_fact_index_sha256 and doc.get("approved_fact_index_sha256") != expected_approved_fact_index_sha256.strip().lower():
+        errors.append("GATE_S2_MANIFEST_FACT_INDEX_SHA_MISMATCH")
+    if expected_work_sha256_map is not None and doc.get("work_sha256_map") != expected_work_sha256_map:
+        errors.append("GATE_S2_MANIFEST_WORK_SHA256_MAP_MISMATCH")
+
+    return len(errors) == 0, doc, errors
+
+
 def load_and_verify_stimulus_lock_file(
     lock_path: pathlib.Path,
     expected_bundle_sha256: str = "",
     skeleton_path: pathlib.Path | None = None,
     expected_prototypes_v3: dict[str, dict[str, Any]] | None = None,
+    fact_index: dict[str, Any] | None = None,
 ) -> tuple[bool, dict[str, Any], dict[str, dict[str, Any]], list[str]]:
     if not lock_path.is_file():
         return False, {}, {}, [f"STIMULUS_LOCK_NOT_FOUND: {lock_path}"]
@@ -735,16 +977,17 @@ def load_and_verify_stimulus_lock_file(
         expected_bundle_sha256=expected_bundle_sha256,
         skeleton_spec=skel_doc,
         expected_prototypes_v3=expected_prototypes_v3,
+        fact_index=fact_index,
     )
     return ok, lock_doc, works_by_key, errs
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="JCREATIVE_02 Phase 2c V5.0 deterministic stimulus builder & lock verifier"
+        description="JCREATIVE_02 Phase 2c V5.1 deterministic stimulus builder & lock verifier"
     )
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--build-from-skeleton", type=str, help="Path to V5.0 skeleton JSON")
+    group.add_argument("--build-from-skeleton", type=str, help="Path to V5.0/V5.1 skeleton JSON")
     group.add_argument("--verify-lock", type=str, help="Path to locked 32-work stimulus JSON")
     parser.add_argument("--out-lock", type=str, default="", help="Output path for locked stimulus JSON")
     parser.add_argument("--skeleton", type=str, default="", help="Optional skeleton JSON for cross-check")
