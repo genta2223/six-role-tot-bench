@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-contained regression test suite R-01..R-196 for JCREATIVE_02 Phase 2 V3.5 (AST assert == 0)."""
+"""Self-contained regression test suite R-01..R-216 for JCREATIVE_02 Phase 2 V3.6 (AST assert == 0)."""
 
 from __future__ import annotations
 
@@ -1258,13 +1258,18 @@ class TestPhase2V31Regression(unittest.TestCase):
             run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
             log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
             ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            budget_p = run_phase2_256.default_budget_checkpoint_path(log_p)
             rows = [r for r in run_phase2_256._read_jsonl(log_p) if r["stage"] != "stage4b"]
             lrows = [r for r in run_phase2_256._read_jsonl(ledger_p) if r["stage"] != "stage4b"]
+            brows = [r for r in run_phase2_256._read_jsonl(budget_p) if r["stage"] != "stage4b"]
             log_p.write_bytes(
                 ("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8")
             )
             ledger_p.write_bytes(
                 ("\n".join(json.dumps(r, ensure_ascii=False) for r in lrows) + "\n").encode("utf-8")
+            )
+            budget_p.write_bytes(
+                ("\n".join(json.dumps(r, ensure_ascii=False) for r in brows) + "\n").encode("utf-8")
             )
             rep = run_phase2_256.run_pipeline(
                 mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50
@@ -1517,7 +1522,7 @@ class TestPhase2V31Regression(unittest.TestCase):
 
     def test_R116_v3_3_manifest_schema_and_readonly_pass(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_5_MANIFEST")
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_6_MANIFEST")
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -2579,7 +2584,7 @@ class TestPhase2V31Regression(unittest.TestCase):
     def test_R178_lock_json_and_prereg_doc_reflect_232_231_and_p1_note(self) -> None:
         lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v3.json").read_text(encoding="utf-8"))
         prereg_md = (BASE_DIR / "docs" / "PHASE2_PREREGISTRATION_V3.md").read_text(encoding="utf-8")
-        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_5")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_6")
         self.assertIn("231", lock_doc["design"]["n_valid_7_policy"])
         self.assertIn("mean_delta > 0.0", lock_doc["statistics"]["p1_warmth_criterion_note"])
         self.assertIn("231", prereg_md)
@@ -2587,13 +2592,13 @@ class TestPhase2V31Regression(unittest.TestCase):
 
     def test_R179_overlap_doc_and_script_docstrings_synced_to_v3_4(self) -> None:
         ov_md = (BASE_DIR / "docs" / "PHASE1_OVERLAP_COMPARISON_V3.md").read_text(encoding="utf-8")
-        self.assertIn("V3.5", ov_md)
+        self.assertIn("V3.6", ov_md)
         for mod in (k_classifier_v3, payload_sanitizer_v3, work_lock_gate_v3, stats_analyzer_v3, verify_phase2_lock_v3, run_phase2_256):
-            self.assertIn("V3.5", mod.__doc__ or "")
+            self.assertIn("V3.6", mod.__doc__ or "")
 
     def test_R180_v3_4_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_5_MANIFEST")
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_6_MANIFEST")
         self.assertEqual(stored["file_count"], 22)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
@@ -2811,7 +2816,309 @@ class TestPhase2V31Regression(unittest.TestCase):
 
     def test_R196_v3_5_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_5_MANIFEST")
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_6_MANIFEST")
+        self.assertEqual(stored["file_count"], 22)
+        ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
+        self.assertTrue(ok, errs)
+        self.assertTrue(summary["readonly_verified"])
+        self.assertEqual(summary["ast_assert_count"], 0)
+        self.assertEqual(summary["crlf_file_count"], 0)
+
+    # --- R-197 .. R-216: V3.6 WP-D..WP-G Full Regression Suite ---
+
+    def test_R197_experiment_instance_id_stamped_uniformly_across_all_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            rep = run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            inst_p = run_phase2_256.default_instance_path(log_p)
+            budget_p = run_phase2_256.default_budget_checkpoint_path(log_p)
+            inst_doc = json.loads(inst_p.read_text(encoding="utf-8"))
+            eid = inst_doc["experiment_instance_id"]
+            self.assertRegex(eid, r"^INST_[0-9A-F]{16}$")
+            self.assertEqual(rep["experiment_instance_id"], eid)
+            self.assertTrue(all(r["experiment_instance_id"] == eid for r in run_phase2_256._read_jsonl(log_p)))
+            self.assertTrue(all(r["experiment_instance_id"] == eid for r in run_phase2_256._read_jsonl(ledger_p)))
+            self.assertTrue(all(r["experiment_instance_id"] == eid for r in run_phase2_256._read_jsonl(budget_p)))
+
+    def test_R198_cross_series_record_mixing_rejected_with_experiment_instance_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as td1, tempfile.TemporaryDirectory() as td2:
+            d1, d2 = pathlib.Path(td1), pathlib.Path(td2)
+            r1 = run_phase2_256.run_pipeline(mode="dry-run", out_dir=d1, resume=False, bootstrap_n=50)
+            r2 = run_phase2_256.run_pipeline(mode="dry-run", out_dir=d2, resume=False, bootstrap_n=50)
+            self.assertNotEqual(r1["experiment_instance_id"], r2["experiment_instance_id"])
+            log1 = d1 / "dry_run" / "phase2_dryrun_log.jsonl"
+            rows1 = run_phase2_256._read_jsonl(log1)
+            rows2 = run_phase2_256._read_jsonl(d2 / "dry_run" / "phase2_dryrun_log.jsonl")
+            rows1[-1] = rows2[-1]
+            log1.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows1) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=d1, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("EXPERIMENT_INSTANCE_MISMATCH" in e for e in rep["integrity_errors"]))
+
+    def test_R199_three_session_resume_inherits_instance_id_and_logs_three_run_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            with self.assertRaises(run_phase2_256.ApiCapExceededError):
+                run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, max_api_calls=50, bootstrap_n=50)
+            with self.assertRaises(run_phase2_256.ApiCapExceededError):
+                run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=True, max_api_calls=150, bootstrap_n=50)
+            rep = run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=True, max_api_calls=256, bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "COMPLETE")
+            inst_doc = json.loads((out_dir / "dry_run" / "experiment_instance.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(inst_doc["registered_run_ids"]), 3)
+            self.assertEqual(len(set(inst_doc["registered_run_ids"])), 3)
+
+    def test_R200_missing_experiment_instance_json_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            (out_dir / "dry_run" / "experiment_instance.json").unlink()
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("EXPERIMENT_INSTANCE_MISSING_OR_INVALID" in e for e in rep["integrity_errors"]))
+
+    def test_R201_tampered_instance_id_in_budget_checkpoint_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            budget_p = run_phase2_256.default_budget_checkpoint_path(out_dir / "dry_run" / "phase2_dryrun_log.jsonl")
+            brows = run_phase2_256._read_jsonl(budget_p)
+            brows[0]["experiment_instance_id"] = "INST_0000000000000000"
+            budget_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in brows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("EXPERIMENT_INSTANCE_MISMATCH" in e for e in rep["integrity_errors"]))
+
+    def test_R202_x42_mid_stage4a_gap_with_stage4b_present_is_incomplete_prior_stage(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            budget_p = run_phase2_256.default_budget_checkpoint_path(log_p)
+            drop_sid = "stage4a::P2_U01__C00_I_HIGH_D_OFF"
+            rows = [r for r in run_phase2_256._read_jsonl(log_p) if r["slot_id"] != drop_sid]
+            lrows = [r for r in run_phase2_256._read_jsonl(ledger_p) if r["slot_id"] != drop_sid]
+            brows = [r for r in run_phase2_256._read_jsonl(budget_p) if r["slot_id"] != drop_sid]
+            for i, br in enumerate(brows, 1):
+                br["reservation_seq"] = i
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            ledger_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in lrows) + "\n").encode("utf-8"))
+            budget_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in brows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("INCOMPLETE_PRIOR_STAGE" in e for e in rep["integrity_errors"]))
+            with self.assertRaises(run_phase2_256.RunnerGuardError) as ctx:
+                run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=True, bootstrap_n=50)
+            self.assertIn("RESUME_INTEGRITY_ERROR", str(ctx.exception))
+
+    def test_R203_inter_stage_terminal_boundary_inversion_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            lrows = run_phase2_256._read_jsonl(ledger_p)
+            # Move last stage4a terminal row AFTER first stage4b ATTEMPTED row
+            s4a_term_idx = max(i for i, r in enumerate(lrows) if r["stage"] == "stage4a" and r["status"] != "ATTEMPTED")
+            s4b_first_att = min(i for i, r in enumerate(lrows) if r["stage"] == "stage4b" and r["status"] == "ATTEMPTED")
+            term_row = lrows.pop(s4a_term_idx)
+            lrows.insert(s4b_first_att, term_row)
+            ledger_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in lrows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("INVALID_STAGE_TERMINAL_ORDER" in e for e in rep["integrity_errors"]))
+
+    def test_R204_x43_final_slot_rollback_caught_by_independent_budget_checkpoint(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            lrows = run_phase2_256._read_jsonl(ledger_p)
+            last_sid = rows[-1]["slot_id"]
+            rows = [r for r in rows if r["slot_id"] != last_sid]
+            lrows = [r for r in lrows if r["slot_id"] != last_sid]
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            ledger_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in lrows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertFalse(rep["confirmatory_analysis_executed"])
+            self.assertTrue(any("BUDGET_CHECKPOINT_LEDGER_MISMATCH" in e for e in rep["integrity_errors"]))
+            with self.assertRaises(run_phase2_256.RunnerGuardError):
+                run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=True, bootstrap_n=50)
+
+    def test_R205_normal_255_interrupt_and_final_slot_resume_completes_256(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            with self.assertRaises(run_phase2_256.ApiCapExceededError):
+                run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, max_api_calls=255, bootstrap_n=50)
+            rep_mid = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep_mid["store_status"], "IN_PROGRESS")
+            self.assertEqual(rep_mid["total_attempted_slots"], 255)
+            rep_fin = run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=True, max_api_calls=256, bootstrap_n=50)
+            self.assertEqual(rep_fin["store_status"], "COMPLETE")
+            self.assertEqual(rep_fin["total_attempted_slots"], 256)
+            self.assertEqual(rep_fin["api_calls_made_this_run"], 1)
+            self.assertEqual(rep_fin["duplicate_slot_calls"], 0)
+
+    def test_R206_external_budget_checkpoint_path_works_across_run_resume_analyze(self) -> None:
+        with tempfile.TemporaryDirectory() as td_out, tempfile.TemporaryDirectory() as td_ext:
+            out_dir = pathlib.Path(td_out)
+            ext_budget = pathlib.Path(td_ext) / "external_budget_guard.jsonl"
+            with self.assertRaises(run_phase2_256.ApiCapExceededError):
+                run_phase2_256.run_pipeline(
+                    mode="dry-run", out_dir=out_dir, resume=False, max_api_calls=128, bootstrap_n=50, budget_checkpoint_path=ext_budget
+                )
+            self.assertTrue(ext_budget.is_file())
+            self.assertEqual(len(run_phase2_256._read_jsonl(ext_budget)), 128)
+            rep = run_phase2_256.run_pipeline(
+                mode="dry-run", out_dir=out_dir, resume=True, max_api_calls=256, bootstrap_n=50, budget_checkpoint_path=ext_budget
+            )
+            self.assertEqual(rep["store_status"], "COMPLETE")
+            rep_a = run_phase2_256.run_pipeline(
+                mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50, budget_checkpoint_path=ext_budget
+            )
+            self.assertEqual(rep_a["store_status"], "COMPLETE")
+
+    def test_R207_missing_or_non_monotonic_budget_checkpoint_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            budget_p = run_phase2_256.default_budget_checkpoint_path(out_dir / "dry_run" / "phase2_dryrun_log.jsonl")
+            brows = run_phase2_256._read_jsonl(budget_p)
+            brows[5]["reservation_seq"] = 999
+            budget_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in brows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("non_monotonic_seq" in e for e in rep["integrity_errors"]))
+
+    def test_R208_pre_send_work_swap_at_slot_193_halts_at_192_with_zero_anomalous_sends(self) -> None:
+        calls = [0]
+
+        def counting_api(stage, model, payload, meta):
+            calls[0] += 1
+            return run_phase2_256.mock_api_call(stage, model, payload, meta)
+
+        def swap_first_stage4a(slot_id, stage, payload, prompt_text):
+            if stage == "stage4a":
+                bad_payload = dict(payload)
+                bad_payload["puzzle"] = "差し替えられた別作品の問題文"
+                return bad_payload, prompt_text
+            return payload, prompt_text
+
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            rep = run_phase2_256.run_pipeline(
+                mode="mock-run",
+                out_dir=out_dir,
+                resume=False,
+                api_fn=counting_api,
+                bootstrap_n=50,
+                pre_send_mutator=swap_first_stage4a,
+            )
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertFalse(rep["confirmatory_analysis_executed"])
+            self.assertTrue(any("PRE_SEND_RECONSTRUCTED_PAYLOAD_MISMATCH" in e for e in rep["integrity_errors"]))
+            self.assertEqual(calls[0], 192)
+            self.assertEqual(rep["total_attempted_slots"], 192)
+            budget_p = run_phase2_256.default_budget_checkpoint_path(out_dir / "mock_run" / "phase2_mockrun_log.jsonl")
+            self.assertEqual(len(run_phase2_256._read_jsonl(budget_p)), 192)
+            self.assertEqual(run_phase2_256.compute_cli_exit_code(rep), 1)
+
+    def test_R209_pre_send_prompt_mutation_halts_with_zero_budget_reservation(self) -> None:
+        def mutate_prompt_only(slot_id, stage, payload, prompt_text):
+            if stage == "stage1":
+                return payload, prompt_text + " "
+            return payload, prompt_text
+
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            rep = run_phase2_256.run_pipeline(
+                mode="mock-run",
+                out_dir=out_dir,
+                resume=False,
+                api_fn=run_phase2_256.mock_api_call,
+                bootstrap_n=50,
+                pre_send_mutator=mutate_prompt_only,
+            )
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("PRE_SEND_RECONSTRUCTED_PROMPT_MISMATCH" in e for e in rep["integrity_errors"]))
+            self.assertEqual(rep["total_attempted_slots"], 0)
+            budget_p = run_phase2_256.default_budget_checkpoint_path(out_dir / "mock_run" / "phase2_mockrun_log.jsonl")
+            self.assertFalse(budget_p.exists())
+
+    def test_R210_mode_run_forbids_pre_send_mutator(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(run_phase2_256.RunnerGuardError) as ctx:
+                run_phase2_256.run_pipeline(
+                    mode="run",
+                    out_dir=pathlib.Path(td),
+                    expected_bundle_sha256="a" * 64,
+                    pre_send_mutator=lambda s, st, p, pr: (p, pr),
+                )
+            self.assertIn("PRE_SEND_MUTATOR_FORBIDDEN_IN_PRODUCTION_RUN", str(ctx.exception))
+
+    def test_R211_prod_non_resume_protects_existing_instance_or_budget_checkpoint(self) -> None:
+        m_sha = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))["bundle_sha256"]
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            inst_p = out_dir / "production" / "experiment_instance.json"
+            inst_p.parent.mkdir(parents=True, exist_ok=True)
+            inst_p.write_text('{"experiment_instance_id":"INST_0000000000000001"}\n', encoding="utf-8")
+            with self.assertRaises(run_phase2_256.RunnerGuardError) as ctx:
+                run_phase2_256.run_pipeline(mode="run", out_dir=out_dir, resume=False, expected_bundle_sha256=m_sha)
+            self.assertIn("EXISTING_LOG_PROTECTED", str(ctx.exception))
+
+    def test_R212_context_aware_anon_id_leak_scan_allows_id_fields_blocks_free_text_and_keys(self) -> None:
+        valid_pkg = [{"anonymous_id": "ANON_ABCDEF123456", "export_pair_id": "PAIR_0123456789ABCDEF", "puzzle": "安全な謎文"}]
+        stats_analyzer_v3.validate_human_audit_public_no_leaks(valid_pkg)
+        for bad in (
+            [{"anonymous_id": "ANON_ABCDEF123456", "puzzle": "内部ID ANON_ABCDEF123456 が混入"}],
+            [{"anonymous_id": "ANON_ABCDEF123456", "solver_responses": [{"primary_hypothesis": "anon_abcdef123456の推測"}]}],
+            [{"ANON_ABCDEF123456": "key_leak"}],
+            [{"anonymous_id": "ANON_ABCDEF123456", "truth": "PAIR_0123456789ABCDEF の混入"}],
+        ):
+            with self.assertRaises(stats_analyzer_v3.HumanAuditBlindLeakError) as ctx:
+                stats_analyzer_v3.validate_human_audit_public_no_leaks(bad)
+            self.assertIn("HUMAN_AUDIT_BLIND_LEAK_DETECTED", str(ctx.exception))
+
+    def test_R213_merge_human_audit_public_and_private_succeeds_on_matching_pair(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            exp_dir = pathlib.Path(td) / "exp"
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=pathlib.Path(td), resume=False, bootstrap_n=50, export_human_audit_dir=exp_dir)
+            pub = json.loads((exp_dir / "human_audit_public.json").read_text(encoding="utf-8"))
+            priv = json.loads((exp_dir / "human_audit_key_private.json").read_text(encoding="utf-8"))
+            merged = stats_analyzer_v3.merge_human_audit_public_and_private(pub, priv)
+            self.assertEqual(len(merged), 16)
+            self.assertTrue(all("private_meta" in m for m in merged))
+
+    def test_R214_merge_human_audit_rejects_different_export_pair_id_or_anon_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            d1 = pathlib.Path(td) / "exp1"
+            d2 = pathlib.Path(td) / "exp2"
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=pathlib.Path(td), resume=False, bootstrap_n=50, export_human_audit_dir=d1)
+            run_phase2_256.run_pipeline(mode="analyze", out_dir=pathlib.Path(td), analyze_source="dry-run", bootstrap_n=50, export_human_audit_dir=d2)
+            pub1 = json.loads((d1 / "human_audit_public.json").read_text(encoding="utf-8"))
+            priv2 = json.loads((d2 / "human_audit_key_private.json").read_text(encoding="utf-8"))
+            with self.assertRaises(ValueError) as ctx:
+                stats_analyzer_v3.merge_human_audit_public_and_private(pub1, priv2)
+            self.assertIn("EXPORT_PAIR_ID_MISMATCH", str(ctx.exception))
+
+    def test_R215_v3_6_docs_and_lock_json_sync_instance_id_budget_and_mode_a_boundary(self) -> None:
+        lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v3.json").read_text(encoding="utf-8"))
+        prereg_md = (BASE_DIR / "docs" / "PHASE2_PREREGISTRATION_V3.md").read_text(encoding="utf-8")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_6")
+        self.assertTrue(lock_doc["runtime_config"]["experiment_instance_id_required_across_all_records"])
+        self.assertTrue(lock_doc["runtime_config"]["independent_budget_reservation_checkpoint_required"])
+        self.assertIn("--budget-checkpoint-path", prereg_md)
+        self.assertIn("experiment_instance_id", prereg_md)
+
+    def test_R216_v3_6_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
+        stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_6_MANIFEST")
         self.assertEqual(stored["file_count"], 22)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)

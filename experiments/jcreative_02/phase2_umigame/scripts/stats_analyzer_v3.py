@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.5)."""
+"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.6)."""
 
 from __future__ import annotations
 
@@ -49,22 +49,41 @@ HUMAN_AUDIT_LEAK_RE = re.compile(
     re.IGNORECASE,
 )
 
+ANON_ID_LEAK_RE = re.compile(r"(?<![A-Za-z0-9])ANON_[0-9A-F]{12}(?![A-Za-z0-9])", re.IGNORECASE)
+EXPORT_PAIR_ID_LEAK_RE = re.compile(r"(?<![A-Za-z0-9])PAIR_[0-9A-F]{16}(?![A-Za-z0-9])", re.IGNORECASE)
+ALLOWED_ID_FIELDS = {"anonymous_id", "export_pair_id"}
+
 
 class HumanAuditBlindLeakError(ValueError):
     """Raised when forbidden metadata or blind identifiers leak into human_audit_public."""
 
 
-def _check_leak_string(text: str, location: str) -> None:
+def _check_leak_string(text: str, location: str, allow_id_tokens: bool = False) -> None:
     norm = unicodedata.normalize("NFKC", text)
     m = HUMAN_AUDIT_LEAK_RE.search(norm)
     if m:
         raise HumanAuditBlindLeakError(
             f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked token '{m.group(0)}' at {location}"
         )
+    if not allow_id_tokens:
+        m_anon = ANON_ID_LEAK_RE.search(norm)
+        if m_anon:
+            raise HumanAuditBlindLeakError(
+                f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked internal anon_id '{m_anon.group(0)}' at {location}"
+            )
+        m_pair = EXPORT_PAIR_ID_LEAK_RE.search(norm)
+        if m_pair:
+            raise HumanAuditBlindLeakError(
+                f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked export_pair_id '{m_pair.group(0)}' at {location}"
+            )
 
 
-def validate_human_audit_public_no_leaks(obj: Any, path: str = "root") -> None:
-    """Recursively scan ALL dict keys and ALL string values (incl. JP-adjacent & NFKC) (V3.4-M-03)."""
+def validate_human_audit_public_no_leaks(
+    obj: Any,
+    path: str = "root",
+    field_name: str = "",
+) -> None:
+    """Recursively scan ALL dict keys and ALL string values with context-aware ID check (WP-G)."""
     if isinstance(obj, dict):
         for k, v in obj.items():
             ks = str(k)
@@ -73,13 +92,42 @@ def validate_human_audit_public_no_leaks(obj: Any, path: str = "root") -> None:
                 raise HumanAuditBlindLeakError(
                     f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: forbidden key '{ks}' at {path}"
                 )
-            _check_leak_string(ks, f"{path}.<key:{ks}>")
-            validate_human_audit_public_no_leaks(v, f"{path}.{ks}")
+            _check_leak_string(ks, f"{path}.<key:{ks}>", allow_id_tokens=False)
+            validate_human_audit_public_no_leaks(v, f"{path}.{ks}", field_name=ks_norm)
     elif isinstance(obj, list):
         for i, item in enumerate(obj):
-            validate_human_audit_public_no_leaks(item, f"{path}[{i}]")
+            validate_human_audit_public_no_leaks(item, f"{path}[{i}]", field_name="")
     elif isinstance(obj, str):
-        _check_leak_string(obj, path)
+        _check_leak_string(obj, path, allow_id_tokens=(field_name in ALLOWED_ID_FIELDS))
+
+
+def merge_human_audit_public_and_private(
+    public_pkg: list[dict[str, Any]],
+    private_key: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Strictly validate export_pair_id & anonymous_id set equality before merging (V3.5-m-01)."""
+    if not isinstance(public_pkg, list) or not isinstance(private_key, list):
+        raise ValueError("INVALID_AUDIT_PACKAGE_TYPE: expected lists")
+    if len(public_pkg) == 0 or len(public_pkg) != len(private_key):
+        raise ValueError(
+            f"AUDIT_PACKAGE_LEN_MISMATCH: public={len(public_pkg)}, private={len(private_key)}"
+        )
+    pub_pairs = {x.get("export_pair_id") for x in public_pkg}
+    priv_pairs = {x.get("export_pair_id") for x in private_key}
+    if len(pub_pairs) != 1 or len(priv_pairs) != 1 or None in pub_pairs or "" in pub_pairs:
+        raise ValueError(f"INVALID_EXPORT_PAIR_ID: public={pub_pairs}, private={priv_pairs}")
+    if pub_pairs != priv_pairs:
+        raise ValueError(f"EXPORT_PAIR_ID_MISMATCH: public={pub_pairs} != private={priv_pairs}")
+
+    pub_ids = [x.get("anonymous_id") for x in public_pkg]
+    priv_ids = [x.get("anonymous_id") for x in private_key]
+    if len(pub_ids) != len(set(pub_ids)) or len(priv_ids) != len(set(priv_ids)):
+        raise ValueError("DUPLICATE_ANONYMOUS_ID_IN_AUDIT_MERGE")
+    if set(pub_ids) != set(priv_ids):
+        raise ValueError("ANONYMOUS_ID_SET_MISMATCH_IN_AUDIT_MERGE")
+
+    priv_by_id = {x["anonymous_id"]: x for x in private_key}
+    return [{**item, "private_meta": priv_by_id[item["anonymous_id"]]} for item in public_pkg]
 
 
 def compute_prototype_deltas(

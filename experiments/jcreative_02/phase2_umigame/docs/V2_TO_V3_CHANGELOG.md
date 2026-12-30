@@ -180,3 +180,20 @@
 - `V3.4-M-02`: `unknown_counts_by_stage` / `successful_model_responses_by_stage` を毎レポートへ追加。Stage 1 全 32 試行が `UNKNOWN`（正常応答 0 件）なら `HALTED_TECHNICAL`（`ALL_STAGE1_TRANSPORT_ERRORS` / CLI 非ゼロ終了）へ分離分類（再送 0 回維持）。
 - `V3.4-M-03`: `validate_human_audit_public_no_leaks()` に NFKC 正規化＋ASCII 英数字境界 `(?<![A-Za-z0-9])...(?![A-Za-z0-9])` を導入し、日本語隣接識別子（「これはstage2aの回答です」等）および全辞書キー（`{"stage2a": "a"}` 等）を一貫検出して公開停止。
 - `V3.4-M-04`: 固定真相文の外部照合可能性と方式 A（アクセス遮断前提）を正本・ロック JSON・`blinding_protocol_note` へ明記し、公開パッケージと非公開対応表に共通の独立ランダム `export_pair_id` を刻印。`phase2_v3_5_sha256.json` を封印。
+
+---
+
+# V3.5 → V3.6 最終監査指摘全件対応表（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.5`）
+
+## BLOCKER（V3.5-B-01〜V3.5-B-02）
+
+| ID | 指摘概要 | V3.6 解消内容 |
+|---|---|---|
+| `V3.5-B-01` | 同一 `bundle_sha256` で実行した別実験系列の記録混入を阻止する固有系列 ID が未導入 | 初回起動時に固有 `experiment_instance_id`（`INST_<16hex>`）を生成し、`experiment_instance.json`・独立予算予約・全 `ATTEMPTED`／終端台帳・全結果ログ・解析レポートへ刻印。1 件でも不一致なら `EXPERIMENT_INSTANCE_MISMATCH`（`INTEGRITY_ERROR`） |
+| `V3.5-B-02` | 最終枠（例：256 枠目）の主台帳・結果同時削除による巻き戻し再送を単独で検知不可 | 独立した追記型予算予約チェックポイント（`budget_guard/...` / `--budget-checkpoint-path`）へ送信・`ATTEMPTED` 前に連番 `flush+fsync` 追記し、主台帳と双方向照合。欠落・巻き戻しは `BUDGET_CHECKPOINT_LEDGER_MISMATCH` で即停止（再送 0 件） |
+
+## MAJOR（V3.5-M-01〜M-02）＆ MINOR（V3.5-m-01）
+
+- `V3.5-M-01`: `execute_slot()` で予算予約・`ATTEMPTED`・SDK 送信のすべてより前に `build_stage_request_materials()` で期待 `payload`/`prompt` を独立再構築照合し、不一致なら 0 予約・0 送信で即 `INTEGRITY_ERROR`（`PRE_SEND_RECONSTRUCTED_*_MISMATCH`）。
+- `V3.5-M-02`: Stage 間の厳格な終端完了境界（`INCOMPLETE_PRIOR_STAGE` / `INVALID_STAGE_TERMINAL_ORDER`）を `validate_experiment_store()` へ実装し、後続 Stage 存在下の先行 Stage 中間欠落を即 `INTEGRITY_ERROR`（再送 0 件）で停止。
+- `V3.5-m-01`: `validate_human_audit_public_no_leaks()` に文脈別匿名 ID 検査（正式 ID フィールド以外の `ANON_[0-9A-F]{12}` / `PAIR_[0-9A-F]{16}` 遮断）を追加し、`merge_human_audit_public_and_private()` で `export_pair_id`・匿名 ID 集合一致・重複 0 を厳格検証。`phase2_v3_6_sha256.json` を封印。

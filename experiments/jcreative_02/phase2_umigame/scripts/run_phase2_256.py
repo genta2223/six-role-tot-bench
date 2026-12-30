@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Production 256-API runner for JCREATIVE_02 Phase 2 V3.5 (Budget Mode A: 0 regen).
+"""Production 256-API runner for JCREATIVE_02 Phase 2 V3.6 (Budget Mode A: 0 regen).
 
-Strict V3.5 guarantees (WP-A..WP-C):
-  - Independent deterministic reconstruction of expected payload_sha256 & prompt_sha256 from
-    verified snapshot + saved parent records + ATTEMPTED request_anonymous_id (analyze & resume).
-  - Strict inter-stage ordering (stage1->stage3a->stage2a->stage2b->stage3b->stage4a->stage4b)
-    enforced as INTEGRITY_ERROR (INVALID_STAGE_ORDER); intra-stage order audited via hash.
-  - All-Stage1 transport failure (UNKNOWN == 32, completed == 0) classified as HALTED_TECHNICAL
-    (ALL_STAGE1_TRANSPORT_ERRORS, CLI exit 1), strictly separated from scientific HALTED_WORK_LOCK.
-  - Per-stage UNKNOWN & successful response counts reported in every summary.
+Strict V3.6 guarantees (WP-D..WP-G):
+  - Unique per-series experiment_instance_id (INST_<16hex>) in experiment_instance.json,
+    budget checkpoint, ATTEMPTED/terminal ledger, result log, and analysis report.
+  - Independent append-only budget reservation checkpoint written (flush+fsync) BEFORE ATTEMPTED
+    and bidirectionally verified against main ledger (BUDGET_CHECKPOINT_LEDGER_MISMATCH).
+  - Strict inter-stage terminal completion barrier (INCOMPLETE_PRIOR_STAGE & INVALID_STAGE_TERMINAL_ORDER).
+  - Pre-send independent payload/prompt reconstruction & verification inside execute_slot()
+    BEFORE budget reservation, ATTEMPTED, and SDK send (PRE_SEND_RECONSTRUCTED_*_MISMATCH).
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import os
 import pathlib
 import random
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -40,11 +41,12 @@ import stats_analyzer_v3  # noqa: E402
 import verify_phase2_lock_v3  # noqa: E402
 import work_lock_gate_v3  # noqa: E402
 
-EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V3_5"
+EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V3_6"
 MAX_API_CALLS = 256
 INTERLEAVE_SEED = 20261230
 SUPPORTED_MODES = {"dry-run", "mock-run", "run", "analyze"}
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+INSTANCE_ID_RE = re.compile(r"^INST_[0-9A-F]{16}$")
 FORMAL_STAGE_ORDER = (
     "stage1",
     "stage3a",
@@ -95,6 +97,26 @@ class RunnerGuardError(RuntimeError):
 
 class TechnicalHaltError(RuntimeError):
     """Raised on pre-send local SDK/config failure to halt as HALTED_TECHNICAL (0 ATTEMPTED)."""
+
+
+class PreSendIntegrityError(RuntimeError):
+    """Raised before budget reservation / ATTEMPTED / SDK send on request reconstruction mismatch."""
+
+
+def default_instance_path(log_path: pathlib.Path) -> pathlib.Path:
+    return log_path.parent / "experiment_instance.json"
+
+
+def default_budget_checkpoint_path(log_path: pathlib.Path) -> pathlib.Path:
+    return log_path.parent.parent / "budget_guard" / f"{log_path.parent.name}_budget_reservation_ledger.jsonl"
+
+
+def _write_json_flush(path: pathlib.Path, obj: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as f:
+        f.write((json.dumps(obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+        f.flush()
+        os.fsync(f.fileno())
 
 
 def _sha256_json(obj: Any) -> str:
@@ -537,27 +559,88 @@ def validate_experiment_store(
     atoms: dict[str, dict[str, Any]],
     max_api_calls: int = MAX_API_CALLS,
     prompts: dict[str, str] | None = None,
+    instance_path: pathlib.Path | None = None,
+    budget_checkpoint_path: pathlib.Path | None = None,
 ) -> dict[str, Any]:
-    """Unified V3.5 store validator: 256-slot registry, reconstructed digests, stage order, sets."""
+    """Unified V3.6 store validator: instance_id, budget checkpoint, stage barrier, reconstruction."""
     errors: list[str] = []
     registry = build_formal_slot_registry(protos)
     reg_set = set(registry.keys())
     if prompts is None:
         _, _, prompts = load_specs_and_prompts(None)
+    inst_p = instance_path if instance_path is not None else default_instance_path(log_path)
+    budget_p = (
+        budget_checkpoint_path
+        if budget_checkpoint_path is not None
+        else default_budget_checkpoint_path(log_path)
+    )
 
     has_log = log_path.is_file()
     has_ledger = ledger_path.is_file()
+    has_inst = inst_p.is_file()
+    has_budget = budget_p.is_file()
+
     if has_log and not has_ledger:
         errors.append("LEDGER_MISSING_OR_MISMATCH: result log exists without attempt_ledger.jsonl")
     log_rows = _read_jsonl(log_path) if has_log else []
     ledger_rows = _read_jsonl(ledger_path) if has_ledger else []
+    budget_rows = _read_jsonl(budget_p) if has_budget else []
     lstats = _ledger_stats(ledger_rows)
     errors.extend(lstats["fsm_errors"])
+
+    # WP-D: experiment_instance.json validation
+    expected_instance_id = ""
+    if has_log or has_ledger or has_budget or has_inst:
+        if not has_inst:
+            errors.append("EXPERIMENT_INSTANCE_MISSING_OR_INVALID: experiment_instance.json missing")
+        else:
+            try:
+                inst_doc = json.loads(inst_p.read_text(encoding="utf-8"))
+                eid = inst_doc.get("experiment_instance_id", "")
+                if not isinstance(eid, str) or not INSTANCE_ID_RE.fullmatch(eid):
+                    errors.append(f"EXPERIMENT_INSTANCE_MISSING_OR_INVALID:{eid!r}")
+                else:
+                    expected_instance_id = eid
+                if inst_doc.get("experiment_id") != EXPERIMENT_ID:
+                    errors.append("EXPERIMENT_INSTANCE_MISSING_OR_INVALID:experiment_id_mismatch")
+                if inst_doc.get("execution_mode") != expected_mode:
+                    errors.append("EXPERIMENT_INSTANCE_MISSING_OR_INVALID:execution_mode_mismatch")
+                if expected_bundle_sha and inst_doc.get("bundle_sha256") != expected_bundle_sha:
+                    errors.append("EXPERIMENT_INSTANCE_MISSING_OR_INVALID:bundle_sha256_mismatch")
+            except Exception as exc:
+                errors.append(f"EXPERIMENT_INSTANCE_MISSING_OR_INVALID:parse_error:{exc}")
+
+    # WP-E2: Independent budget reservation checkpoint validation
+    budget_slots: set[str] = set()
+    if (has_log or has_ledger) and not has_budget:
+        errors.append("BUDGET_CHECKPOINT_LEDGER_MISMATCH: budget reservation checkpoint missing")
+    for bidx, brow in enumerate(budget_rows):
+        bsid = brow.get("slot_id")
+        if bsid not in registry:
+            errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:unregistered_slot:{bsid}")
+            continue
+        if brow.get("reservation_seq") != bidx + 1:
+            errors.append(
+                f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:non_monotonic_seq:{brow.get('reservation_seq')}!={bidx + 1}"
+            )
+        if bsid in budget_slots:
+            errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:duplicate_reservation:{bsid}")
+        budget_slots.add(bsid)
+        if brow.get("stage") != registry[bsid]["stage"]:
+            errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:stage_mismatch:{bsid}")
+        if brow.get("experiment_id") != EXPERIMENT_ID:
+            errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:experiment_id_mismatch:{bsid}")
+        if expected_instance_id and brow.get("experiment_instance_id") != expected_instance_id:
+            errors.append(f"EXPERIMENT_INSTANCE_MISMATCH:budget_row_{bidx}:{bsid}")
+        if expected_bundle_sha and brow.get("bundle_sha256") != expected_bundle_sha:
+            errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:bundle_sha256_mismatch:{bsid}")
+    if len(budget_rows) > max_api_calls:
+        errors.append(f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:cap_exceeded:{len(budget_rows)}>{max_api_calls}")
 
     expect_mock = expected_mode != "run"
     ledger_anon_by_stage: dict[str, set[str]] = collections.defaultdict(set)
 
-    # Full metadata, registry, request attribution & digest validation on EVERY ledger row (WP-2)
+    # Full metadata, registry, request attribution & digest validation on EVERY ledger row (WP-2 & WP-D)
     for idx, lrow in enumerate(ledger_rows):
         sid = lrow.get("slot_id")
         if sid not in registry:
@@ -569,6 +652,8 @@ def validate_experiment_store(
                 errors.append(f"ledger_row_{idx}:registry_mismatch:{sid}:{attr}:{lrow.get(attr)!r}!={reg[attr]!r}")
         if lrow.get("experiment_id") != EXPERIMENT_ID:
             errors.append(f"ledger_row_{idx}:experiment_id_mismatch:{sid}")
+        if expected_instance_id and lrow.get("experiment_instance_id") != expected_instance_id:
+            errors.append(f"EXPERIMENT_INSTANCE_MISMATCH:ledger_row_{idx}:{sid}")
         if lrow.get("execution_mode") != expected_mode:
             errors.append(f"ledger_row_{idx}:execution_mode_mismatch:{sid}")
         if lrow.get("is_mock") is not expect_mock:
@@ -655,6 +740,8 @@ def validate_experiment_store(
 
         if row.get("experiment_id") != EXPERIMENT_ID:
             errors.append(f"experiment_id_mismatch:{sid}")
+        if expected_instance_id and row.get("experiment_instance_id") != expected_instance_id:
+            errors.append(f"EXPERIMENT_INSTANCE_MISMATCH:log_row:{sid}")
         if row.get("execution_mode") != expected_mode:
             errors.append(f"execution_mode_mismatch:{sid}:{row.get('execution_mode')}!={expected_mode}")
         if row.get("is_mock") is not expect_mock:
@@ -743,7 +830,7 @@ def validate_experiment_store(
         if sid not in by_slot:
             errors.append(f"LEDGER_TERMINAL_MISSING_IN_LOG:{sid}")
 
-    # Set invariants: A <= R, T <= A, L == T
+    # Set invariants: A <= R, T <= A, L == T, and bidirectional budget checkpoint match (WP-E2)
     a_set = set(lstats["attempt_counts"].keys())
     t_set = set(lstats["terminal_status"].keys())
     l_set = set(by_slot.keys())
@@ -753,6 +840,12 @@ def validate_experiment_store(
         errors.append("SET_INVARIANT_VIOLATION:T_not_subset_A")
     if l_set != t_set:
         errors.append("SET_INVARIANT_VIOLATION:L_not_equal_T")
+    if (has_budget or has_ledger) and budget_slots != a_set:
+        missing_in_ledger = sorted(budget_slots - a_set)
+        missing_in_budget = sorted(a_set - budget_slots)
+        errors.append(
+            f"BUDGET_CHECKPOINT_LEDGER_MISMATCH:reserved_not_in_ledger={missing_in_ledger[:5]},ledger_not_reserved={missing_in_budget[:5]}"
+        )
 
     # Parent-child reachability & execution order checks across ALL attempted slots (WP-3)
     att_idx = lstats["attempted_idx"]
@@ -802,16 +895,32 @@ def validate_experiment_store(
             if didx < max_gate_idx:
                 errors.append(f"INVALID_STAGE_GATE_ORDER:{ds}_before_work_lock_complete")
 
-    # Strict inter-stage ordering across ATTEMPTED sequence (V3.4-M-01)
+    # Strict inter-stage ordering & terminal completion boundary across ATTEMPTED sequence (V3.4-M-01, V3.5-M-02)
     max_stage_rank = -1
+    stage_first_att: dict[str, int] = {}
+    stage_last_term: dict[str, int] = {}
     for sid in lstats["attempted_order"]:
         if sid not in registry:
             continue
-        r = STAGE_RANK[registry[sid]["stage"]]
+        st = registry[sid]["stage"]
+        r = STAGE_RANK[st]
         if r < max_stage_rank:
             errors.append(f"INVALID_STAGE_ORDER:{sid}:rank={r}<prev_max={max_stage_rank}")
         else:
             max_stage_rank = r
+        if sid in att_idx and (st not in stage_first_att or att_idx[sid] < stage_first_att[st]):
+            stage_first_att[st] = att_idx[sid]
+    for sid in t_set:
+        if sid not in registry or sid not in term_idx:
+            continue
+        st = registry[sid]["stage"]
+        if st not in stage_last_term or term_idx[sid] > stage_last_term[st]:
+            stage_last_term[st] = term_idx[sid]
+    for i, s_prev in enumerate(FORMAL_STAGE_ORDER):
+        for s_next in FORMAL_STAGE_ORDER[i + 1 :]:
+            if s_prev in stage_last_term and s_next in stage_first_att:
+                if stage_last_term[s_prev] >= stage_first_att[s_next]:
+                    errors.append(f"INVALID_STAGE_TERMINAL_ORDER:{s_prev}_after_{s_next}")
 
     # WP-A: Independent deterministic reconstruction of expected payload & prompt digests (V3.4-B-01)
     completed_works: dict[str, dict[str, Any]] = {}
@@ -907,11 +1016,28 @@ def validate_experiment_store(
         s for s in (stage1_slots + stage3a_effective) if s not in lstats["attempt_counts"]
     ]
     if unattempted_1_3a:
+        # WP-E1: If stage3a has any ATTEMPTED slot while stage1 is incomplete -> INCOMPLETE_PRIOR_STAGE
+        missing_s1 = [s for s in stage1_slots if s not in t_set]
+        if missing_s1 and "stage3a" in stage_first_att:
+            return {
+                "ok": False,
+                "store_status": "INTEGRITY_ERROR",
+                "experiment_instance_id": expected_instance_id,
+                "errors": [f"INCOMPLETE_PRIOR_STAGE:stage1_missing_before_stage3a:{missing_s1[:5]}"],
+                "by_slot": by_slot,
+                "ledger_stats": lstats,
+                "planned_slots": 0,
+                "attempted_planned_slots": 0,
+                "missing_unattempted_slots": [],
+                "skipped_slot_ids": [],
+                "skip_reasons": {},
+            }
         # Even while IN_PROGRESS, reject any downstream attempt before Work Lock is complete
         if downstream_att_indices:
             return {
                 "ok": False,
                 "store_status": "INTEGRITY_ERROR",
+                "experiment_instance_id": expected_instance_id,
                 "errors": ["DOWNSTREAM_ATTEMPTED_BEFORE_WORK_LOCK_COMPLETE"],
                 "by_slot": by_slot,
                 "ledger_stats": lstats,
@@ -924,6 +1050,7 @@ def validate_experiment_store(
         return {
             "ok": True,
             "store_status": "IN_PROGRESS",
+            "experiment_instance_id": expected_instance_id,
             "errors": [],
             "by_slot": by_slot,
             "ledger_stats": lstats,
@@ -977,6 +1104,7 @@ def validate_experiment_store(
         return {
             "ok": True,
             "store_status": "HALTED_TECHNICAL",
+            "experiment_instance_id": expected_instance_id,
             "technical_halt_reason": "ALL_STAGE1_TRANSPORT_ERRORS",
             "errors": [],
             "by_slot": by_slot,
@@ -1046,6 +1174,7 @@ def validate_experiment_store(
         return {
             "ok": True,
             "store_status": "HALTED_WORK_LOCK",
+            "experiment_instance_id": expected_instance_id,
             "errors": [],
             "by_slot": by_slot,
             "ledger_stats": lstats,
@@ -1072,6 +1201,15 @@ def validate_experiment_store(
                 skip_reasons[s] = "work_lock_prototype_hold"
 
     valid_wks = [f"{pid}__{cond}" for pid in wl["valid_prototypes"] for cond in CONDITIONS]
+    required_by_stage: dict[str, list[str]] = {
+        "stage1": list(stage1_slots),
+        "stage3a": list(stage3a_effective),
+        "stage2a": [f"stage2a::{wk}" for wk in valid_wks],
+        "stage2b": [f"stage2b::{wk}" for wk in valid_wks],
+        "stage3b": [],
+        "stage4a": [f"stage4a::{wk}" for wk in valid_wks],
+        "stage4b": [f"stage4b::{wk}" for wk in valid_wks],
+    }
     effective_planned: list[str] = list(stage1_slots) + list(stage3a_effective)
     for wk in valid_wks:
         effective_planned.extend([f"stage2a::{wk}", f"stage2b::{wk}", f"stage4a::{wk}", f"stage4b::{wk}"])
@@ -1083,6 +1221,7 @@ def validate_experiment_store(
                 skip_reasons[s3b_id] = f"parent_{solver}_failed"
             else:
                 effective_planned.append(s3b_id)
+                required_by_stage["stage3b"].append(s3b_id)
 
     s_set = set(skipped_slot_ids)
     set_errs = []
@@ -1092,6 +1231,17 @@ def validate_experiment_store(
         set_errs.append(f"SET_EXCLUSIVITY_VIOLATION_A_AND_S:{sorted(a_set & s_set)[:5]}")
     if l_set & s_set:
         set_errs.append(f"SET_EXCLUSIVITY_VIOLATION_L_AND_S:{sorted(l_set & s_set)[:5]}")
+
+    # WP-E1: Strict prior-stage completeness barrier across all 7 formal stages
+    for idx_next, s_next in enumerate(FORMAL_STAGE_ORDER):
+        if s_next not in stage_first_att:
+            continue
+        for s_prev in FORMAL_STAGE_ORDER[:idx_next]:
+            missing_prev = [s for s in required_by_stage[s_prev] if s not in t_set]
+            if missing_prev:
+                set_errs.append(
+                    f"INCOMPLETE_PRIOR_STAGE:{s_prev}_missing_before_{s_next}:{missing_prev[:5]}"
+                )
 
     missing_unattempted = [s for s in effective_planned if s not in lstats["attempt_counts"]]
     if missing_unattempted:
@@ -1108,6 +1258,7 @@ def validate_experiment_store(
         return {
             "ok": False,
             "store_status": "INTEGRITY_ERROR",
+            "experiment_instance_id": expected_instance_id,
             "errors": set_errs,
             "by_slot": by_slot,
             "ledger_stats": lstats,
@@ -1121,6 +1272,7 @@ def validate_experiment_store(
     return {
         "ok": True,
         "store_status": store_status,
+        "experiment_instance_id": expected_instance_id,
         "errors": [],
         "by_slot": by_slot,
         "ledger_stats": lstats,
@@ -1359,6 +1511,7 @@ def analyze_logs(
     bootstrap_n: int = stats_analyzer_v3.DEFAULT_BOOTSTRAP_N,
     snapshot: dict[str, bytes] | None = None,
     export_human_audit_dir: pathlib.Path | None = None,
+    budget_checkpoint_path: pathlib.Path | None = None,
 ) -> dict[str, Any]:
     """Strictly read-only analysis (writes human audit files ONLY if export_human_audit_dir set)."""
     if expected_mode == "run" and snapshot is None:
@@ -1387,6 +1540,7 @@ def analyze_logs(
         protos=protos,
         atoms=atoms,
         prompts=prompts,
+        budget_checkpoint_path=budget_checkpoint_path,
     )
     lstats = store["ledger_stats"]
     by_slot = store["by_slot"]
@@ -1408,6 +1562,7 @@ def analyze_logs(
 
     base_meta = {
         "store_status": store["store_status"],
+        "experiment_instance_id": store.get("experiment_instance_id", ""),
         "total_attempted_slots": lstats["total_attempts"],
         "total_unique_slots_completed": completed_count,
         "total_unique_slots_recorded": recorded_count,
@@ -1795,11 +1950,15 @@ def run_pipeline(
     analyze_source: str = "production",
     distribution_id: str = "",
     export_human_audit_dir: pathlib.Path | None = None,
+    budget_checkpoint_path: pathlib.Path | None = None,
+    pre_send_mutator: Any = None,
 ) -> dict[str, Any]:
     if mode not in SUPPORTED_MODES:
         raise RunnerGuardError(f"UNSUPPORTED_EXECUTION_MODE: {mode!r}")
     if mode == "run" and api_fn is not None:
         raise RunnerGuardError("MOCK_API_FORBIDDEN_IN_PRODUCTION_RUN: use mode='mock-run' for injected api_fn")
+    if mode == "run" and pre_send_mutator is not None:
+        raise RunnerGuardError("PRE_SEND_MUTATOR_FORBIDDEN_IN_PRODUCTION_RUN")
     if mode == "mock-run" and api_fn is None:
         raise RunnerGuardError("MOCK_API_FN_REQUIRED: mode='mock-run' requires an explicit api_fn")
     if mode in ("run", "analyze") and out_dir is None:
@@ -1807,7 +1966,7 @@ def run_pipeline(
 
     temp_ctx = None
     if out_dir is None:
-        temp_ctx = tempfile.TemporaryDirectory(prefix="phase2_v3_4_dryrun_")
+        temp_ctx = tempfile.TemporaryDirectory(prefix="phase2_v3_6_dryrun_")
         out_dir = pathlib.Path(temp_ctx.name)
 
     try:
@@ -1829,6 +1988,7 @@ def run_pipeline(
                 expected_bundle_sha=expected_bundle_sha256.strip().lower(),
                 bootstrap_n=bootstrap_n,
                 export_human_audit_dir=export_human_audit_dir,
+                budget_checkpoint_path=budget_checkpoint_path,
             )
 
         bundle_sha = expected_bundle_sha256.strip().lower()
@@ -1854,11 +2014,21 @@ def run_pipeline(
         stage_dir = out_dir / sub
         log_path = stage_dir / fname
         ledger_path = stage_dir / "attempt_ledger.jsonl"
+        instance_path = default_instance_path(log_path)
+        budget_path = (
+            budget_checkpoint_path
+            if budget_checkpoint_path is not None
+            else default_budget_checkpoint_path(log_path)
+        )
         lock_path = stage_dir / "run.lock"
 
         _acquire_lock(lock_path)
         try:
-            if mode == "run" and (not resume) and (log_path.is_file() or ledger_path.is_file()):
+            if (
+                mode == "run"
+                and (not resume)
+                and (log_path.is_file() or ledger_path.is_file() or instance_path.is_file() or budget_path.is_file())
+            ):
                 raise RunnerGuardError("EXISTING_LOG_PROTECTED: pass --resume or use a new --out-dir")
 
             live_client: Any = None
@@ -1877,17 +2047,17 @@ def run_pipeline(
             run_id = f"RUN_{uuid.uuid4().hex[:12].upper()}"
 
             if mode in ("dry-run", "mock-run") and not resume:
-                if log_path.is_file():
-                    log_path.unlink()
-                if ledger_path.is_file():
-                    ledger_path.unlink()
+                for p in (log_path, ledger_path, instance_path, budget_path):
+                    if p.is_file():
+                        p.unlink()
 
             completed_by_slot: dict[str, dict[str, Any]] = {}
             attempted_slots: set[str] = set()
             latest_ledger_status: dict[str, str] = {}
             total_attempts = 0
+            experiment_instance_id = ""
 
-            if resume and (log_path.is_file() or ledger_path.is_file()):
+            if resume and (log_path.is_file() or ledger_path.is_file() or instance_path.is_file() or budget_path.is_file()):
                 store = validate_experiment_store(
                     log_path=log_path,
                     ledger_path=ledger_path,
@@ -1899,6 +2069,8 @@ def run_pipeline(
                     atoms=atoms,
                     max_api_calls=max_api_calls,
                     prompts=prompts,
+                    instance_path=instance_path,
+                    budget_checkpoint_path=budget_path,
                 )
                 if not store["ok"]:
                     raise RunnerGuardError(f"RESUME_INTEGRITY_ERROR: {'; '.join(store['errors'])}")
@@ -1911,6 +2083,24 @@ def run_pipeline(
                 latest_ledger_status = dict(lstats["latest_status"])
                 attempted_slots = set(latest_ledger_status.keys())
                 total_attempts = lstats["total_attempts"]
+                inst_doc = json.loads(instance_path.read_text(encoding="utf-8"))
+                experiment_instance_id = inst_doc["experiment_instance_id"]
+                reg_runs = list(inst_doc.get("registered_run_ids", []))
+                reg_runs.append(run_id)
+                inst_doc["registered_run_ids"] = reg_runs
+                _write_json_flush(instance_path, inst_doc)
+            else:
+                experiment_instance_id = f"INST_{secrets.token_hex(8).upper()}"
+                _write_json_flush(
+                    instance_path,
+                    {
+                        "experiment_id": EXPERIMENT_ID,
+                        "experiment_instance_id": experiment_instance_id,
+                        "bundle_sha256": bundle_sha,
+                        "execution_mode": mode,
+                        "registered_run_ids": [run_id],
+                    },
+                )
 
             api_calls_made_this_run = 0
 
@@ -1939,7 +2129,7 @@ def run_pipeline(
                         f"Hard API cap reached ({max_api_calls}); refusing slot {slot_id}"
                     )
 
-                # Explicit mode guard & pre-send local SDK check BEFORE writing ATTEMPTED (WP-1)
+                # Explicit mode guard & pre-send local SDK check BEFORE writing budget/ATTEMPTED (WP-1)
                 if mode == "mock-run":
                     if api_fn is None:
                         raise RunnerGuardError("MOCK_API_FN_REQUIRED: mode='mock-run' requires api_fn")
@@ -1960,12 +2150,44 @@ def run_pipeline(
                     raise RunnerGuardError(f"UNSUPPORTED_EXECUTION_MODE: {mode!r}")
 
                 reg = registry[slot_id]
+                if pre_send_mutator is not None and mode == "mock-run":
+                    payload, prompt_text = pre_send_mutator(slot_id, stage, payload, prompt_text)
+
                 req_anon_id = None if stage == "stage1" else payload.get("anonymous_id")
+
+                # WP-F: Pre-send independent expected payload & prompt verification BEFORE budget/ATTEMPTED/SDK
+                saved_works: dict[str, dict[str, Any]] = {}
+                saved_solvers: dict[str, dict[str, Any]] = {}
+                for csid, crec in completed_by_slot.items():
+                    if crec.get("slot_status") == "COMPLETED" and isinstance(crec.get("parsed"), dict):
+                        creg = registry[csid]
+                        if creg["stage"] == "stage1":
+                            saved_works[creg["work_key"]] = crec["parsed"]
+                        elif creg["stage"] in ("stage2a", "stage2b"):
+                            saved_solvers[csid] = crec["parsed"]
+                try:
+                    exp_payload, exp_prompt = build_stage_request_materials(
+                        reg=reg,
+                        protos=protos,
+                        atoms=atoms,
+                        prompts=prompts,
+                        works_by_key=saved_works,
+                        solver_logs_by_slot=saved_solvers,
+                        req_anon_id=req_anon_id,
+                    )
+                except Exception as exc:
+                    raise PreSendIntegrityError(f"PRE_SEND_RECONSTRUCTED_REQUEST_FAILED:{slot_id}:{exc}") from exc
+
                 payload_sha = _sha256_json(payload)
                 prompt_sha = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
+                if payload != exp_payload or payload_sha != _sha256_json(exp_payload):
+                    raise PreSendIntegrityError(f"PRE_SEND_RECONSTRUCTED_PAYLOAD_MISMATCH:{slot_id}")
+                if prompt_text != exp_prompt or prompt_sha != hashlib.sha256(exp_prompt.encode("utf-8")).hexdigest():
+                    raise PreSendIntegrityError(f"PRE_SEND_RECONSTRUCTED_PROMPT_MISMATCH:{slot_id}")
 
                 meta_stamp = {
                     "experiment_id": EXPERIMENT_ID,
+                    "experiment_instance_id": experiment_instance_id,
                     "execution_mode": mode,
                     "is_mock": is_mock,
                     "response_origin": resp_origin,
@@ -1990,6 +2212,19 @@ def run_pipeline(
                     "prompt_sha256": prompt_sha,
                 }
 
+                # WP-E2: Append independent budget reservation BEFORE ATTEMPTED & BEFORE SDK send
+                _append_jsonl_flush(
+                    budget_path,
+                    {
+                        "experiment_id": EXPERIMENT_ID,
+                        "experiment_instance_id": experiment_instance_id,
+                        "reservation_seq": total_attempts + 1,
+                        "slot_id": slot_id,
+                        "stage": reg["stage"],
+                        "bundle_sha256": bundle_sha,
+                        "run_id": run_id,
+                    },
+                )
                 _append_jsonl_flush(
                     ledger_path,
                     {**meta_stamp, **req_stamp, "status": "ATTEMPTED"},
@@ -2161,6 +2396,7 @@ def run_pipeline(
                         bootstrap_n=bootstrap_n,
                         snapshot=snapshot,
                         export_human_audit_dir=export_human_audit_dir,
+                        budget_checkpoint_path=budget_path,
                     )
                     report["mode"] = mode
                     report["api_calls_made_this_run"] = api_calls_made_this_run
@@ -2263,14 +2499,27 @@ def run_pipeline(
                     bootstrap_n=bootstrap_n,
                     snapshot=snapshot,
                     export_human_audit_dir=export_human_audit_dir,
+                    budget_checkpoint_path=budget_path,
                 )
                 report["mode"] = mode
                 report["api_calls_made_this_run"] = api_calls_made_this_run
                 report["max_api_calls_cap"] = max_api_calls
                 return report
+            except PreSendIntegrityError as exc:
+                return {
+                    "mode": mode,
+                    "experiment_instance_id": experiment_instance_id,
+                    "store_status": "INTEGRITY_ERROR",
+                    "confirmatory_analysis_executed": False,
+                    "integrity_errors": [str(exc)],
+                    "api_calls_made_this_run": api_calls_made_this_run,
+                    "total_attempted_slots": total_attempts,
+                    "max_api_calls_cap": max_api_calls,
+                }
             except TechnicalHaltError as exc:
                 return {
                     "mode": mode,
+                    "experiment_instance_id": experiment_instance_id,
                     "store_status": "HALTED_TECHNICAL",
                     "confirmatory_analysis_executed": False,
                     "technical_halt_reason": str(exc),
@@ -2286,7 +2535,7 @@ def run_pipeline(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.5 256-API runner")
+    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.6 256-API runner")
     parser.add_argument("--mode", choices=["dry-run", "mock-run", "run", "analyze"], default="dry-run")
     parser.add_argument("--out-dir", type=str, default="", help="Output directory (mandatory for run/analyze)")
     parser.add_argument("--resume", action="store_true", help="Resume from existing log")
@@ -2299,10 +2548,17 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="Optional explicit directory to export separated human_audit_public.json and human_audit_key_private.json",
     )
+    parser.add_argument(
+        "--budget-checkpoint-path",
+        type=str,
+        default="",
+        help="Optional independent path for append-only budget reservation checkpoint ledger",
+    )
     args = parser.parse_args(argv)
 
     out_dir = pathlib.Path(args.out_dir) if args.out_dir else None
     export_dir = pathlib.Path(args.export_human_audit_dir) if args.export_human_audit_dir else None
+    budget_p = pathlib.Path(args.budget_checkpoint_path) if args.budget_checkpoint_path else None
     try:
         summary = run_pipeline(
             mode=args.mode,
@@ -2312,6 +2568,7 @@ def main(argv: list[str] | None = None) -> int:
             analyze_source=args.analyze_source,
             distribution_id=args.distribution_id,
             export_human_audit_dir=export_dir,
+            budget_checkpoint_path=budget_p,
         )
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return compute_cli_exit_code(summary)
