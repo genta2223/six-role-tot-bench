@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Deterministic Stage 3A decision rules and Gate S1 round controller for JCREATIVE_02 Phase 2c V5.1.
+"""Deterministic Stage 3A decision rules and Gate S1 round controller for JCREATIVE_02 Phase 2c V5.2.
 
-Implements WP-AF (V5.0-S0-B-01):
-  - Exact work-level Stage 3A schema & pass/fail/INVALID evaluation across all 32 works.
-  - Prototype-level manipulation checks: Delta_I_p > 0 and Delta_D_p > 0 for all 8 prototypes,
-    plus D-B truth_emotion_expression_score_1to5 diagnostic (D_ON >= D_OFF).
-  - Gate S1 round management: initial 1 set + up to 2 revisions (max 3 rounds, max 96 API calls),
-    immediate lock on first passing round, hard halt on round 3 failure, structural rejection
-    of round 4 / 97th call and cross-round cherry-picking.
+Implements WP-AF, WP-AK, and WP-AL (V5.1-S0-B-01, V5.1-S0-B-02, V5.1-S0-m-01):
+  - Strict 10-field wrapper provenance enforcement (zero default fallbacks; strict int round_id,
+    non-empty revision, unified experiment_id/experiment_instance_id/stimulus_bundle_sha256,
+    exact per-work work_sha256 binding, and unique anonymous IDs per round).
+  - Strict terminal slot_status whitelist: ONLY slot_status == "COMPLETED" may be evaluated for PASS;
+    missing/None/FAILED/SKIPPED/ERROR/UNKNOWN/INVALID/unknown strings are all classified as INVALID.
+  - Mandatory expected_anonymous_id and response anonymous_id matching (ASCII ANON_[0-9A-F]{12}).
+  - Strict schema validation of emotion_leak_note & fairness_issue_note (must exist, strict str,
+    non-empty when emotion_causal_leak is True / logical_fairness_pass is False).
+  - Prototype-level manipulation checks: Delta_I_p > 0 and Delta_D_p > 0 for all 8 prototypes;
+    Delta_D_truth_p is recorded as a diagnostic only (negative value does not independently fail).
 """
 
 from __future__ import annotations
 
 import pathlib
+import re
 import sys
 from typing import Any
 
@@ -22,6 +27,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 import payload_sanitizer_v4  # noqa: E402
 
+STAGE3A_DEV_EXPERIMENT_ID = "JCREATIVE_02_PHASE2C_V5_STAGE3A_DEV"
 STAGE3A_AUDIT_MODEL = "gemini-4-helium"
 STAGE3A_RUNTIME_CONFIG = {
     "temperature": 0.3,
@@ -42,6 +48,22 @@ WORKS_PER_ROUND = 32
 MAX_REVISIONS = 2
 MAX_ROUNDS = 3
 STAGE3A_API_CAP = 96
+
+SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+INSTANCE_ID_RE = re.compile(r"^INST_[0-9A-F]{16}$")
+
+REQUIRED_WRAPPER_FIELDS = (
+    "experiment_id",
+    "experiment_instance_id",
+    "round_id",
+    "revision",
+    "work_key",
+    "stimulus_bundle_sha256",
+    "work_sha256",
+    "expected_anonymous_id",
+    "slot_status",
+    "stage3a_record",
+)
 
 REQUIRED_TRUE_BOOL_FIELDS = (
     "core_truth_preserved",
@@ -65,30 +87,48 @@ SCORE_1TO5_FIELDS = (
     "puzzle_emotion_expression_score_1to5",
     "truth_emotion_expression_score_1to5",
 )
+AUX_NOTE_FIELDS = (
+    "emotion_leak_note",
+    "fairness_issue_note",
+)
 
 
 class GateS1GuardError(ValueError):
-    """Raised on Gate S1 round cap, 97th API cap, post-pass extra round, or cherry-picking."""
+    """Raised on Gate S1 round cap, 97th API cap, provenance violation, or cherry-picking."""
 
 
 def _is_strict_int_in_range(val: Any, lo: int, hi: int) -> bool:
     return type(val) is int and lo <= val <= hi
 
 
+def _is_valid_anon_id(val: Any) -> bool:
+    try:
+        payload_sanitizer_v4.validate_anonymous_id(val)
+        return True
+    except payload_sanitizer_v4.PayloadSanitizationError:
+        return False
+
+
 def validate_stage3a_record_schema(
     record: Any,
-    expected_anonymous_id: str | None = None,
+    expected_anonymous_id: Any,
     puzzle_text: str | None = None,
     max_high_info_count: int = 1,
 ) -> tuple[bool, list[str]]:
-    """Strict Stage 3A response schema validator. Any violation classifies the record as INVALID."""
-    if not isinstance(record, dict):
-        return False, ["INVALID:record_not_dict"]
+    """Strict Stage 3A response schema validator (WP-AL). Any violation classifies as INVALID."""
     errs: list[str] = []
+    if not _is_valid_anon_id(expected_anonymous_id):
+        errs.append(f"INVALID:missing_or_invalid_expected_anonymous_id:{expected_anonymous_id!r}")
 
-    if expected_anonymous_id is not None:
-        if record.get("anonymous_id") != expected_anonymous_id:
-            errs.append("INVALID:anonymous_id_mismatch")
+    if not isinstance(record, dict):
+        errs.append("INVALID:record_not_dict")
+        return False, errs
+
+    resp_aid = record.get("anonymous_id")
+    if not _is_valid_anon_id(resp_aid):
+        errs.append(f"INVALID:missing_or_invalid_response_anonymous_id:{resp_aid!r}")
+    elif _is_valid_anon_id(expected_anonymous_id) and resp_aid != expected_anonymous_id:
+        errs.append(f"INVALID:anonymous_id_mismatch:{resp_aid}!={expected_anonymous_id}")
 
     for bf in ALL_STAGE3A_BOOL_FIELDS:
         if bf not in record or type(record.get(bf)) is not bool:
@@ -104,6 +144,20 @@ def validate_stage3a_record_schema(
     for cf in ("new_causal_facts_count", "new_factual_details_count"):
         if not _is_strict_int_in_range(record.get(cf), 0, 20):
             errs.append(f"INVALID:out_of_range_0to20:{cf}")
+
+    # WP-AL / V5.1-S0-m-01: Auxiliary note fields must exist and be strict str
+    for nf in AUX_NOTE_FIELDS:
+        if nf not in record or type(record.get(nf)) is not str:
+            errs.append(f"INVALID:invalid_note_field:{nf}")
+
+    if record.get("emotion_causal_leak") is True:
+        enote = record.get("emotion_leak_note")
+        if type(enote) is str and not enote.strip():
+            errs.append("INVALID:empty_emotion_leak_note_when_leak_true")
+    if record.get("logical_fairness_pass") is False:
+        fnote = record.get("fairness_issue_note")
+        if type(fnote) is str and not fnote.strip():
+            errs.append("INVALID:empty_fairness_issue_note_when_fairness_false")
 
     ev = record.get("new_factual_details_evidence")
     det_cnt = record.get("new_factual_details_count")
@@ -134,11 +188,22 @@ def validate_stage3a_record_schema(
 def evaluate_work_stage3a(
     condition_id: str,
     record: Any,
-    expected_anonymous_id: str | None = None,
+    expected_anonymous_id: Any,
+    slot_status: Any = "COMPLETED",
     puzzle_text: str | None = None,
     expected_high_info_count: int = 1,
 ) -> dict[str, Any]:
-    """Evaluate a single work's Stage 3A audit record -> status in {'PASS', 'FAIL', 'INVALID'}."""
+    """Evaluate a single work's Stage 3A audit record -> status in {'PASS', 'FAIL', 'INVALID'}.
+
+    WP-AL: ONLY slot_status == "COMPLETED" can proceed to schema & pass evaluation.
+    """
+    if slot_status != "COMPLETED":
+        return {
+            "status": "INVALID",
+            "passed": False,
+            "reasons": [f"INVALID:non_completed_slot_status:{slot_status!r}"],
+        }
+
     is_high = "_I_HIGH_" in condition_id
     is_low = "_I_LOW_" in condition_id
     if not (is_high or is_low):
@@ -204,14 +269,18 @@ def evaluate_round_stage3a(
     works_records: list[dict[str, Any]],
     api_calls_used_before: int = 0,
     puzzles_by_key: dict[str, str] | None = None,
+    expected_experiment_id: str | None = None,
+    expected_instance_id: str | None = None,
+    expected_stimulus_bundle_sha256: str | None = None,
+    expected_work_sha256_map: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Evaluate a full 32-work Stage 3A audit round with zero cross-round cherry-picking."""
+    """Evaluate a full 32-work Stage 3A audit round with strict WP-AK & WP-AL provenance binding."""
     if type(round_id) is not int or round_id < 1 or round_id > MAX_ROUNDS:
         raise GateS1GuardError(
-            f"STAGE3A_ROUND_CAP_EXCEEDED: round_id={round_id!r} not in 1..{MAX_ROUNDS}"
+            f"STAGE3A_ROUND_CAP_EXCEEDED: round_id={round_id!r} must be strict int in 1..{MAX_ROUNDS}"
         )
-    if not isinstance(revision, str) or not revision.strip():
-        raise GateS1GuardError("STAGE3A_INVALID_REVISION: revision must be non-empty str")
+    if type(revision) is not str or not revision.strip():
+        raise GateS1GuardError("STAGE3A_INVALID_REVISION: revision must be non-empty non-whitespace str")
     if not isinstance(works_records, list):
         raise GateS1GuardError("STAGE3A_INVALID_INPUT: works_records must be a list")
 
@@ -223,21 +292,111 @@ def evaluate_round_stage3a(
 
     expected_keys = [f"{pid}__{cond}" for pid in EXPECTED_PROTOTYPES for cond in CONDITIONS]
     by_key: dict[str, dict[str, Any]] = {}
-    for item in works_records:
+    seen_exp_ids: set[str] = set()
+    seen_inst_ids: set[str] = set()
+    seen_bundle_shas: set[str] = set()
+    seen_expected_anons: set[str] = set()
+    seen_response_anons: set[str] = set()
+
+    for idx, item in enumerate(works_records):
         if not isinstance(item, dict):
-            raise GateS1GuardError("STAGE3A_INVALID_INPUT: each work record wrapper must be dict")
-        # Enforce zero cross-round cherry-picking
-        item_rid = item.get("round_id", round_id)
-        item_rev = item.get("revision", revision)
+            raise GateS1GuardError(f"STAGE3A_INVALID_INPUT: works_records[{idx}] must be dict")
+
+        # WP-AK: All 10 wrapper fields are strictly required (zero default fallbacks!)
+        for req in REQUIRED_WRAPPER_FIELDS:
+            if req not in item:
+                raise GateS1GuardError(
+                    f"PROVENANCE_FIELD_MISSING: works_records[{idx}] missing required field '{req}'"
+                )
+
+        item_exp = item["experiment_id"]
+        item_inst = item["experiment_instance_id"]
+        item_rid = item["round_id"]
+        item_rev = item["revision"]
+        wk = item["work_key"]
+        item_bsha = item["stimulus_bundle_sha256"]
+        item_wsha = item["work_sha256"]
+        item_exp_anon = item["expected_anonymous_id"]
+
+        if type(item_exp) is not str or not item_exp.strip():
+            raise GateS1GuardError(f"PROVENANCE_INVALID_EXPERIMENT_ID: works_records[{idx}]:{item_exp!r}")
+        if expected_experiment_id is not None and item_exp != expected_experiment_id:
+            raise GateS1GuardError(
+                f"PROVENANCE_EXPERIMENT_ID_MISMATCH: {wk}: {item_exp!r} != {expected_experiment_id!r}"
+            )
+        seen_exp_ids.add(item_exp)
+
+        if type(item_inst) is not str or not INSTANCE_ID_RE.fullmatch(item_inst):
+            raise GateS1GuardError(f"PROVENANCE_INVALID_INSTANCE_ID: works_records[{idx}]:{item_inst!r}")
+        if expected_instance_id is not None and item_inst != expected_instance_id:
+            raise GateS1GuardError(
+                f"PROVENANCE_INSTANCE_ID_MISMATCH: {wk}: {item_inst!r} != {expected_instance_id!r}"
+            )
+        seen_inst_ids.add(item_inst)
+
+        if type(item_rid) is not int or item_rid < 1 or item_rid > MAX_ROUNDS:
+            raise GateS1GuardError(
+                f"PROVENANCE_INVALID_ROUND_ID: {wk}: round_id={item_rid!r} must be strict int 1..{MAX_ROUNDS}"
+            )
+        if type(item_rev) is not str or not item_rev.strip():
+            raise GateS1GuardError(f"PROVENANCE_INVALID_REVISION: {wk}: revision={item_rev!r}")
         if item_rid != round_id or item_rev != revision:
             raise GateS1GuardError(
-                f"CROSS_ROUND_CHERRY_PICKING_FORBIDDEN: work {item.get('work_key')!r} has "
+                f"CROSS_ROUND_CHERRY_PICKING_FORBIDDEN: work {wk!r} has "
                 f"(round_id={item_rid!r}, revision={item_rev!r}) != ({round_id!r}, {revision!r})"
             )
-        wk = item.get("work_key", "")
-        if wk in by_key:
-            raise GateS1GuardError(f"STAGE3A_DUPLICATE_WORK_KEY_IN_ROUND: {wk}")
+
+        if type(item_bsha) is not str or not SHA256_HEX_RE.fullmatch(item_bsha):
+            raise GateS1GuardError(f"PROVENANCE_INVALID_STIMULUS_BUNDLE_SHA256: {wk}:{item_bsha!r}")
+        if expected_stimulus_bundle_sha256 is not None and item_bsha != expected_stimulus_bundle_sha256:
+            raise GateS1GuardError(
+                f"PROVENANCE_STIMULUS_BUNDLE_SHA256_MISMATCH: {wk}: {item_bsha} != {expected_stimulus_bundle_sha256}"
+            )
+        seen_bundle_shas.add(item_bsha)
+
+        if type(item_wsha) is not str or not SHA256_HEX_RE.fullmatch(item_wsha):
+            raise GateS1GuardError(f"PROVENANCE_INVALID_WORK_SHA256: {wk}:{item_wsha!r}")
+        if expected_work_sha256_map is not None:
+            exp_wsha = expected_work_sha256_map.get(wk)
+            if exp_wsha is None or item_wsha != exp_wsha:
+                raise GateS1GuardError(
+                    f"WORK_SHA256_MISMATCH: {wk}: {item_wsha} != {exp_wsha}"
+                )
+
+        if "slot_id" in item:
+            exp_sid = f"stage3a::r{round_id}::{wk}"
+            if item["slot_id"] != exp_sid:
+                raise GateS1GuardError(
+                    f"PROVENANCE_SLOT_ID_MISMATCH: {wk}: {item['slot_id']!r} != {exp_sid!r}"
+                )
+
+        if type(wk) is not str or wk in by_key:
+            raise GateS1GuardError(f"STAGE3A_DUPLICATE_OR_INVALID_WORK_KEY_IN_ROUND: {wk!r}")
         by_key[wk] = item
+
+        if _is_valid_anon_id(item_exp_anon):
+            if item_exp_anon in seen_expected_anons:
+                raise GateS1GuardError(
+                    f"DUPLICATE_ANONYMOUS_ID_IN_ROUND: expected_anonymous_id={item_exp_anon} on {wk}"
+                )
+            seen_expected_anons.add(item_exp_anon)
+
+        rec = item.get("stage3a_record")
+        if isinstance(rec, dict):
+            raid = rec.get("anonymous_id")
+            if _is_valid_anon_id(raid):
+                if raid in seen_response_anons:
+                    raise GateS1GuardError(
+                        f"DUPLICATE_ANONYMOUS_ID_IN_ROUND: response anonymous_id={raid} on {wk}"
+                    )
+                seen_response_anons.add(raid)
+
+    if len(seen_exp_ids) != 1:
+        raise GateS1GuardError(f"PROVENANCE_MIXED_EXPERIMENT_IDS: {sorted(seen_exp_ids)}")
+    if len(seen_inst_ids) != 1:
+        raise GateS1GuardError(f"PROVENANCE_MIXED_INSTANCE_IDS: {sorted(seen_inst_ids)}")
+    if len(seen_bundle_shas) != 1:
+        raise GateS1GuardError(f"PROVENANCE_MIXED_STIMULUS_BUNDLES: {sorted(seen_bundle_shas)}")
 
     if sorted(by_key.keys()) != sorted(expected_keys):
         raise GateS1GuardError(
@@ -252,22 +411,15 @@ def evaluate_round_stage3a(
     for wk in expected_keys:
         item = by_key[wk]
         _, cond = wk.split("__")
-        slot_status = item.get("slot_status", "COMPLETED")
-        if slot_status in ("UNKNOWN", "INVALID"):
-            wres = {
-                "status": "INVALID",
-                "passed": False,
-                "reasons": [f"INVALID:api_slot_status_{slot_status}"],
-            }
-        else:
-            ptext = puzzles_by_key.get(wk) if puzzles_by_key is not None else item.get("puzzle")
-            wres = evaluate_work_stage3a(
-                condition_id=cond,
-                record=item.get("stage3a_record"),
-                expected_anonymous_id=item.get("expected_anonymous_id"),
-                puzzle_text=ptext,
-                expected_high_info_count=1,
-            )
+        ptext = puzzles_by_key.get(wk) if puzzles_by_key is not None else item.get("puzzle")
+        wres = evaluate_work_stage3a(
+            condition_id=cond,
+            record=item["stage3a_record"],
+            expected_anonymous_id=item["expected_anonymous_id"],
+            slot_status=item["slot_status"],
+            puzzle_text=ptext,
+            expected_high_info_count=1,
+        )
         work_results[wk] = wres
         if wres["status"] == "PASS":
             pass_count += 1
@@ -321,6 +473,7 @@ def evaluate_round_stage3a(
             proto_failures.append(f"{pid}:PROTOTYPE_DELTA_I_NONPOSITIVE:{delta_i:.4f}")
         if not dd_pass:
             proto_failures.append(f"{pid}:PROTOTYPE_DELTA_D_NONPOSITIVE:{delta_d:.4f}")
+        # Delta_D_truth_p is diagnostic only (negative value recorded, does NOT independently fail round)
         proto_diagnostics[pid] = {
             "evaluable": True,
             "Delta_I_p": delta_i,
@@ -333,6 +486,9 @@ def evaluate_round_stage3a(
 
     round_passed = (pass_count == WORKS_PER_ROUND) and (len(proto_failures) == 0)
     return {
+        "experiment_id": next(iter(seen_exp_ids)),
+        "experiment_instance_id": next(iter(seen_inst_ids)),
+        "stimulus_bundle_sha256": next(iter(seen_bundle_shas)),
         "round_id": round_id,
         "revision": revision,
         "round_passed": round_passed,
@@ -362,6 +518,8 @@ def evaluate_gate_s1_rounds(
     round_reports: list[dict[str, Any]] = []
     accepted_round_id: int | None = None
     accepted_revision: str | None = None
+    series_exp_id: str | None = None
+    series_inst_id: str | None = None
 
     for idx, sub in enumerate(round_submissions):
         expected_rid = idx + 1
@@ -371,14 +529,18 @@ def evaluate_gate_s1_rounds(
                 f"cannot execute additional round {sub.get('round_id')}"
             )
         rid = sub.get("round_id")
-        if rid != expected_rid:
+        if type(rid) is not int or rid != expected_rid:
             raise GateS1GuardError(
-                f"STAGE3A_NON_SEQUENTIAL_ROUND_ID: expected {expected_rid}, got {rid!r}"
+                f"STAGE3A_NON_SEQUENTIAL_ROUND_ID: expected strict int {expected_rid}, got {rid!r}"
             )
-        rev = sub.get("revision", f"rev_{rid}")
+        rev = sub.get("revision")
+        if type(rev) is not str or not rev.strip():
+            raise GateS1GuardError(
+                f"STAGE3A_INVALID_REVISION: round {rid} requires non-empty non-whitespace revision"
+            )
         if rid > 1:
             reason = sub.get("revision_reason", "")
-            if not isinstance(reason, str) or not reason.strip():
+            if type(reason) is not str or not reason.strip():
                 raise GateS1GuardError(
                     f"STAGE3A_MISSING_REVISION_REASON: round {rid} requires non-empty revision_reason"
                 )
@@ -388,7 +550,14 @@ def evaluate_gate_s1_rounds(
             works_records=sub.get("works_records", []),
             api_calls_used_before=cumulative_calls,
             puzzles_by_key=sub.get("puzzles_by_key"),
+            expected_experiment_id=sub.get("expected_experiment_id", series_exp_id),
+            expected_instance_id=sub.get("expected_instance_id", series_inst_id),
+            expected_stimulus_bundle_sha256=sub.get("expected_stimulus_bundle_sha256"),
+            expected_work_sha256_map=sub.get("expected_work_sha256_map"),
         )
+        if series_exp_id is None:
+            series_exp_id = rep["experiment_id"]
+            series_inst_id = rep["experiment_instance_id"]
         cumulative_calls = rep["cumulative_api_calls"]
         round_reports.append(rep)
         if rep["round_passed"]:
@@ -403,6 +572,8 @@ def evaluate_gate_s1_rounds(
         decision = "GATE_S1_REVISION_REQUIRED"
 
     return {
+        "experiment_id": series_exp_id or "",
+        "experiment_instance_id": series_inst_id or "",
         "decision": decision,
         "accepted_round_id": accepted_round_id,
         "accepted_revision": accepted_revision,

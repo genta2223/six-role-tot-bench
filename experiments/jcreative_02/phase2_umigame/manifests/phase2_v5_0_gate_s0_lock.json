@@ -1,11 +1,12 @@
 {
-  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_1_GATE_S0",
-  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2C-V5.0-GATE-S0",
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_2_GATE_S0",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2C-V5.1-GATE-S0-REAUDIT",
   "experiment_id": "JCREATIVE_02_PHASE2C_V5_0",
+  "stage3a_dev_experiment_id": "JCREATIVE_02_PHASE2C_V5_STAGE3A_DEV",
   "revision": "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION",
-  "release_tag": "V5_1_STAGE3A_DECISION_AND_FACT_REFERENCE_INTEGRITY",
+  "release_tag": "V5_2_STAGE3A_PROVENANCE_AND_EXECUTION_INTEGRITY",
   "gate": "GATE_S0_PRE_STIMULUS_DESIGN_LOCK",
-  "status": "GATE_S0_FINAL_LOCK_CANDIDATE_V5_1",
+  "status": "GATE_S0_FINAL_LOCK_CANDIDATE_V5_2",
   "architecture_id": "FIXED_STIMULUS_DUAL_SOLVER_BLIND_EVAL_192",
   "d_definition": "D-B_COMPOSITE_PUZZLE_AND_TRUTH",
   "d_scope_disclaimer": "Dは問題文と真相文の複合操作（D-B）であり、問題文単独効果とは主張しない。I_HIGHとI_LOWの間で真相文は完全共通とする。",
@@ -115,10 +116,17 @@
       "scope",
       "condition",
       "exact_span",
+      "sentence_id",
+      "span_start",
+      "span_end",
+      "slot_type",
       "semantic_change",
       "causal_hint_risk",
       "reviewer_decision"
     ],
+    "mapping_allowed_slot_types": ["BASE", "I_SLOT", "D_SLOT", "QUESTION"],
+    "enforce_single_sentence_span_containment": true,
+    "enforce_high_only_i_slot_alignment": true,
     "mapping_allowed_scopes": ["COMMON", "HIGH_ONLY", "STYLE_ONLY"],
     "mapping_required_semantic_change": false,
     "mapping_required_causal_hint_risk": false,
@@ -162,7 +170,27 @@
     "prototype_level_rules": {
       "Delta_I_p_gt_zero_all_8": true,
       "Delta_D_p_gt_zero_all_8": true,
-      "truth_emotion_diagnostic_d_on_ge_d_off": true
+      "truth_emotion_diagnostic_d_on_ge_d_off": true,
+      "truth_emotion_negative_is_diagnostic_only_not_standalone_fail": true
+    },
+    "wp_ak_al_am_provenance_and_runner": {
+      "dev_runner": "scripts/run_stage3a_96_v5.py",
+      "required_wrapper_fields_10": [
+        "experiment_id",
+        "experiment_instance_id",
+        "round_id",
+        "revision",
+        "work_key",
+        "stimulus_bundle_sha256",
+        "work_sha256",
+        "expected_anonymous_id",
+        "slot_status",
+        "stage3a_record"
+      ],
+      "slot_status_pass_whitelist": ["COMPLETED"],
+      "auxiliary_note_fields_strict_str": ["emotion_leak_note", "fairness_issue_note"],
+      "single_fd_os_exclusive_lock": true,
+      "persistent_terminal_series_lock": true
     },
     "round_policy": {
       "initial_sets": 1,
@@ -206,12 +234,16 @@
       "approved_fact_index_sha256",
       "work_sha256_map",
       "stimulus_bundle_sha256",
+      "accepted_round_id",
       "accepted_revision",
       "stage3a_evidence_sha256",
       "revision_history_sha256",
       "gate_s2_decision",
       "approved_for_gate_e"
     ],
+    "require_real_evidence_files_sha256_and_8of8_reeval": true,
+    "require_skeleton_path_reconstruction_in_prod_run": true,
+    "reject_synthetic_fixture_flag_in_approval": true,
     "required_gate_s2_decision": "GO_GATE_E",
     "required_approved_for_gate_e": true,
     "derived_metadata_tamper_checks_enforced": ["work_count", "revision", "approved_fact_index_sha256", "length_diagnostics"]

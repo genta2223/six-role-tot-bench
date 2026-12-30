@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Self-contained 41-test regression suite for JCREATIVE_02 Phase 2c V5.1 Gate S0.
+"""Self-contained 65-test regression suite for JCREATIVE_02 Phase 2c V5.2 Gate S0.
 
 Uses synthetic skeleton fixtures ONLY (zero final 32 stimulus works created at Gate S0).
 Zero AST assert statements; zero ResourceWarning under -Walways::ResourceWarning.
-Covers V5_01..V5_17 (17 core tests) + R-18..R-41 (24 V5.1 WP-AF..WP-AJ audit tests) = 41 tests.
+Covers:
+  - V5_01..V5_17 (17 core V5.0 tests)
+  - R-18..R-41 (24 V5.1 WP-AF..WP-AJ tests)
+  - R-42..R-65 (24 V5.2 WP-AK..WP-AO tests)
+Total: 65 tests.
 """
 
 from __future__ import annotations
@@ -27,9 +31,13 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import run_phase2_192_v5  # noqa: E402
+import run_stage3a_96_v5  # noqa: E402
 import stage3a_gate_v5  # noqa: E402
 import stimulus_builder_v5  # noqa: E402
 import verify_phase2_lock_v5_s0  # noqa: E402
+
+TEST_INSTANCE_ID = "INST_1122334455667788"
+TEST_BUNDLE_SHA = "a" * 64
 
 
 def _load_v3_protos() -> dict[str, dict[str, Any]]:
@@ -37,12 +45,46 @@ def _load_v3_protos() -> dict[str, dict[str, Any]]:
     return {p["prototype_id"]: p for p in data["prototypes"]}
 
 
+def _make_localized_mapping_entry(
+    puzzle: str,
+    clause_id: str,
+    source_fact_id: str,
+    scope: str,
+    cond: str,
+    exact_span: str,
+    slot_type: str,
+) -> dict[str, Any]:
+    """Compute exact sentence_id, span_start, span_end for a synthetic fixture mapping entry."""
+    pos = puzzle.index(exact_span)
+    end = pos + len(exact_span)
+    sents = stimulus_builder_v5.split_sentences_with_offsets(puzzle)
+    sent_id = -1
+    for s in sents:
+        if s["start"] <= pos and end <= s["end"]:
+            sent_id = s["sentence_id"]
+            break
+    return {
+        "clause_id": clause_id,
+        "source_fact_id": source_fact_id,
+        "scope": scope,
+        "condition": cond,
+        "exact_span": exact_span,
+        "sentence_id": sent_id,
+        "span_start": pos,
+        "span_end": end,
+        "slot_type": slot_type,
+        "semantic_change": False,
+        "causal_hint_risk": False,
+        "reviewer_decision": "PASS",
+    }
+
+
 def _make_synthetic_skeleton(
     v3_protos: dict[str, dict[str, Any]],
     i_high_extra: int = 2,
     d_on_extra: int = 2,
 ) -> dict[str, Any]:
-    """Build a valid synthetic 8-prototype skeleton fixture meeting all WP-AB/AC/AD/AG rules."""
+    """Build a valid synthetic 8-prototype skeleton fixture meeting all WP-AB/AC/AD/AG/AN rules."""
     protos_out: list[dict[str, Any]] = []
     for idx, pid in enumerate(stimulus_builder_v5.EXPECTED_PROTOTYPES):
         v3p = v3_protos[pid]
@@ -58,92 +100,66 @@ def _make_synthetic_skeleton(
         emo_off = "出来事は淡々とした事実として淡白に記録された。"
         emo_on = "出来事は穏やかな余韻を伴う表現で" + ("静" * max(0, d_on_extra)) + "丁寧に記された。"
         fixed_q = "なぜこのような行動をとったのだろうか。"
+        order = ["base:0", "info", "base:1", "emotion", "question"]
 
         mappings: list[dict[str, Any]] = []
         for cond in stimulus_builder_v5.CONDITIONS:
             is_high = "_I_HIGH_" in cond
             is_on = "_D_ON" in cond
+            info_txt = info_high if is_high else info_low
+            emo_txt = emo_on if is_on else emo_off
+            puzzle = base0 + info_txt + base1 + emo_txt + fixed_q
+
             mappings.extend(
                 [
-                    {
-                        "clause_id": f"CL_{cond}_BASE0A",
-                        "source_fact_id": f"{pid}::COMMON::01",
-                        "scope": "COMMON",
-                        "condition": cond,
-                        "exact_span": s0a[:-1],
-                        "semantic_change": False,
-                        "causal_hint_risk": False,
-                        "reviewer_decision": "PASS",
-                    },
-                    {
-                        "clause_id": f"CL_{cond}_BASE0B",
-                        "source_fact_id": f"{pid}::COMMON::01",
-                        "scope": "COMMON",
-                        "condition": cond,
-                        "exact_span": s0b[:-1],
-                        "semantic_change": False,
-                        "causal_hint_risk": False,
-                        "reviewer_decision": "PASS",
-                    },
-                    {
-                        "clause_id": f"CL_{cond}_BASE1A",
-                        "source_fact_id": f"{pid}::COMMON::02",
-                        "scope": "COMMON",
-                        "condition": cond,
-                        "exact_span": s1a[:-1],
-                        "semantic_change": False,
-                        "causal_hint_risk": False,
-                        "reviewer_decision": "PASS",
-                    },
-                    {
-                        "clause_id": f"CL_{cond}_BASE1B",
-                        "source_fact_id": f"{pid}::COMMON::02",
-                        "scope": "COMMON",
-                        "condition": cond,
-                        "exact_span": s1b[:-1],
-                        "semantic_change": False,
-                        "causal_hint_risk": False,
-                        "reviewer_decision": "PASS",
-                    },
+                    _make_localized_mapping_entry(
+                        puzzle, f"CL_{cond}_BASE0A", f"{pid}::COMMON::01", "COMMON", cond, s0a[:-1], "BASE"
+                    ),
+                    _make_localized_mapping_entry(
+                        puzzle, f"CL_{cond}_BASE0B", f"{pid}::COMMON::01", "COMMON", cond, s0b[:-1], "BASE"
+                    ),
+                    _make_localized_mapping_entry(
+                        puzzle, f"CL_{cond}_BASE1A", f"{pid}::COMMON::02", "COMMON", cond, s1a[:-1], "BASE"
+                    ),
+                    _make_localized_mapping_entry(
+                        puzzle, f"CL_{cond}_BASE1B", f"{pid}::COMMON::02", "COMMON", cond, s1b[:-1], "BASE"
+                    ),
                 ]
             )
             if is_high:
                 mappings.append(
-                    {
-                        "clause_id": f"CL_{cond}_INFO_HIGH",
-                        "source_fact_id": f"{pid}::HIGH_ONLY::01",
-                        "scope": "HIGH_ONLY",
-                        "condition": cond,
-                        "exact_span": info_high[:16],
-                        "semantic_change": False,
-                        "causal_hint_risk": False,
-                        "reviewer_decision": "PASS",
-                    }
+                    _make_localized_mapping_entry(
+                        puzzle,
+                        f"CL_{cond}_INFO_HIGH",
+                        f"{pid}::HIGH_ONLY::01",
+                        "HIGH_ONLY",
+                        cond,
+                        info_high[:16],
+                        "I_SLOT",
+                    )
                 )
             else:
                 mappings.append(
-                    {
-                        "clause_id": f"CL_{cond}_INFO_LOW",
-                        "source_fact_id": "STYLE_ONLY::PHRASING",
-                        "scope": "STYLE_ONLY",
-                        "condition": cond,
-                        "exact_span": info_low[:16],
-                        "semantic_change": False,
-                        "causal_hint_risk": False,
-                        "reviewer_decision": "PASS",
-                    }
+                    _make_localized_mapping_entry(
+                        puzzle,
+                        f"CL_{cond}_INFO_LOW",
+                        "STYLE_ONLY::PHRASING",
+                        "STYLE_ONLY",
+                        cond,
+                        info_low[:16],
+                        "I_SLOT",
+                    )
                 )
             mappings.append(
-                {
-                    "clause_id": f"CL_{cond}_EMO",
-                    "source_fact_id": "STYLE_ONLY::TONE",
-                    "scope": "STYLE_ONLY",
-                    "condition": cond,
-                    "exact_span": (emo_on if is_on else emo_off)[:12],
-                    "semantic_change": False,
-                    "causal_hint_risk": False,
-                    "reviewer_decision": "PASS",
-                }
+                _make_localized_mapping_entry(
+                    puzzle,
+                    f"CL_{cond}_EMO",
+                    "STYLE_ONLY::TONE",
+                    "STYLE_ONLY",
+                    cond,
+                    emo_txt[:12],
+                    "D_SLOT",
+                )
             )
 
         protos_out.append(
@@ -157,7 +173,7 @@ def _make_synthetic_skeleton(
                     "OFF": v3p["shared_truth_d_off"],
                     "ON": v3p["shared_truth_d_on"],
                 },
-                "assembly_order": ["base:0", "info", "base:1", "emotion", "question"],
+                "assembly_order": order,
                 "clause_to_approved_fact_mapping": mappings,
             }
         )
@@ -210,6 +226,10 @@ def _make_passing_stage3a_round(
     round_id: int,
     revision: str,
     overrides: dict[str, dict[str, Any]] | None = None,
+    stimulus_bundle_sha256: str = TEST_BUNDLE_SHA,
+    work_sha256_map: dict[str, str] | None = None,
+    experiment_id: str = stage3a_gate_v5.STAGE3A_DEV_EXPERIMENT_ID,
+    instance_id: str = TEST_INSTANCE_ID,
 ) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     idx = 0
@@ -217,21 +237,71 @@ def _make_passing_stage3a_round(
         for cond in stage3a_gate_v5.CONDITIONS:
             idx += 1
             wk = f"{pid}__{cond}"
-            aid = f"ANON_{idx:012X}"
+            aid = f"ANON_{round_id:02X}{idx:010X}"
             rec = _make_passing_stage3a_record(cond, aid)
             if overrides and wk in overrides:
                 rec.update(overrides[wk])
+            wsha = (
+                work_sha256_map[wk]
+                if work_sha256_map is not None
+                else hashlib.sha256(f"{stimulus_bundle_sha256}:{wk}".encode("utf-8")).hexdigest()
+            )
             items.append(
                 {
-                    "work_key": wk,
+                    "experiment_id": experiment_id,
+                    "experiment_instance_id": instance_id,
                     "round_id": round_id,
                     "revision": revision,
-                    "slot_status": "COMPLETED",
+                    "slot_id": f"stage3a::r{round_id}::{wk}",
+                    "work_key": wk,
+                    "stimulus_bundle_sha256": stimulus_bundle_sha256,
+                    "work_sha256": wsha,
                     "expected_anonymous_id": aid,
+                    "slot_status": "COMPLETED",
                     "stage3a_record": rec,
                 }
             )
     return items
+
+
+def _build_real_gate_s2_package(
+    root: pathlib.Path,
+    stim_path: pathlib.Path,
+    bundle: dict[str, Any],
+) -> tuple[pathlib.Path, str, pathlib.Path, pathlib.Path]:
+    """Run Stage 3A dev runner round 1 (dry-run) to generate real evidence + Gate S2 manifest."""
+    s3a_dir = root / "stage3a_dev"
+    s3a_res = run_stage3a_96_v5.run_stage3a_round(
+        mode="dry-run",
+        round_id=1,
+        revision="rev_1",
+        stimulus_lock_path=stim_path,
+        expected_stimulus_sha256=bundle["bundle_sha256"],
+        out_dir=s3a_dir,
+    )
+    ev_path = pathlib.Path(s3a_res["stage3a_evidence_path"])
+    hist_path = pathlib.Path(s3a_res["revision_history_path"])
+    fact_idx = stimulus_builder_v5.load_approved_fact_index()
+    s2_doc = {
+        "schema_version": stimulus_builder_v5.GATE_S2_MANIFEST_SCHEMA_VERSION,
+        "experiment_id": stimulus_builder_v5.EXPERIMENT_ID,
+        "gate_s0_bundle_sha256": "0" * 64,
+        "skeleton_sha256": bundle["skeleton_sha256"],
+        "approved_fact_index_sha256": fact_idx["sha256"],
+        "work_sha256_map": bundle["work_sha256_map"],
+        "stimulus_bundle_sha256": bundle["bundle_sha256"],
+        "accepted_round_id": 1,
+        "accepted_revision": "rev_1",
+        "stage3a_evidence_sha256": s3a_res["stage3a_evidence_sha256"],
+        "revision_history_sha256": s3a_res["revision_history_sha256"],
+        "gate_s2_decision": "GO_GATE_E",
+        "approved_for_gate_e": True,
+    }
+    s2_path = root / "gate_s2_manifest.json"
+    s2_bytes = (json.dumps(s2_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    s2_path.write_bytes(s2_bytes)
+    s2_sha = hashlib.sha256(s2_bytes).hexdigest()
+    return s2_path, s2_sha, ev_path, hist_path
 
 
 class TestPhase2V5StimulusBuilder(unittest.TestCase):
@@ -301,22 +371,12 @@ class TestPhase2V5StimulusBuilder(unittest.TestCase):
         self.assertTrue(any("LENGTH_INTERACTION_NONZERO" in e for e in errs), errs)
 
     def test_V5_05_matched_pair_diff_6_chars_rejected(self) -> None:
-        skel_i = _make_synthetic_skeleton(self.v3_protos)
-        p0 = skel_i["prototypes"][0]
-        p0["information_slots"]["HIGH"] = p0["information_slots"]["LOW"] + "あいうえおか"
-        for m in p0["clause_to_approved_fact_mapping"]:
-            if m["scope"] == "HIGH_ONLY":
-                m["exact_span"] = p0["information_slots"]["HIGH"][:16]
+        skel_i = _make_synthetic_skeleton(self.v3_protos, i_high_extra=8)
         with self.assertRaises(stimulus_builder_v5.StimulusValidationError) as ctx_i:
             stimulus_builder_v5.build_locked_stimulus_bundle(skel_i, expected_prototypes_v3=self.v3_protos)
         self.assertIn("MATCHED_I_PAIR_DIFF_EXCEEDED", str(ctx_i.exception))
 
-        skel_d = _make_synthetic_skeleton(self.v3_protos)
-        p1 = skel_d["prototypes"][1]
-        p1["emotion_slots"]["ON"] = p1["emotion_slots"]["OFF"] + "かきくけこさ"
-        for m in p1["clause_to_approved_fact_mapping"]:
-            if m["scope"] == "STYLE_ONLY" and "_D_ON" in m["condition"] and m["clause_id"].endswith("_EMO"):
-                m["exact_span"] = p1["emotion_slots"]["ON"][:12]
+        skel_d = _make_synthetic_skeleton(self.v3_protos, d_on_extra=8)
         with self.assertRaises(stimulus_builder_v5.StimulusValidationError) as ctx_d:
             stimulus_builder_v5.build_locked_stimulus_bundle(skel_d, expected_prototypes_v3=self.v3_protos)
         self.assertIn("MATCHED_D_PAIR_DIFF_EXCEEDED", str(ctx_d.exception))
@@ -696,6 +756,7 @@ class TestPhase2V5Runner192(unittest.TestCase):
         ok, summary, errs = verify_phase2_lock_v5_s0.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, f"Readonly manifest verification failed: {errs}")
         self.assertEqual(summary["immutable_inherited_assets_verified"], 11)
+        self.assertEqual(summary["approved_fact_index_facts_count"], 36)
         self.assertEqual(summary["ast_assert_count"], 0)
         self.assertEqual(summary["crlf_file_count"], 0)
         self.assertEqual(summary["tex_pdf_count"], 0)
@@ -709,8 +770,6 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.v3_protos = _load_v3_protos()
-
-    # --- WP-AG: Fact Reference Integrity & Coverage (R-18..R-25) ---
 
     def test_R18_unregistered_source_fact_id_rejected(self) -> None:
         skel = _make_synthetic_skeleton(self.v3_protos)
@@ -728,7 +787,6 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
 
     def test_R20_common_and_high_only_scope_swap_rejected(self) -> None:
         skel = _make_synthetic_skeleton(self.v3_protos)
-        # Put COMMON fact ID with scope HIGH_ONLY
         for m in skel["prototypes"][0]["clause_to_approved_fact_mapping"]:
             if m["scope"] == "HIGH_ONLY":
                 m["source_fact_id"] = "P2_U01::COMMON::01"
@@ -739,9 +797,7 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
 
     def test_R21_missing_high_only_fact_mapping_in_high_condition_rejected(self) -> None:
         skel = _make_synthetic_skeleton(self.v3_protos)
-        p0 = skel["prototypes"][0]
-        # Replace HIGH_ONLY mapping with STYLE_ONLY in C00 so sentence is still covered but HIGH_ONLY is missing
-        for m in p0["clause_to_approved_fact_mapping"]:
+        for m in skel["prototypes"][0]["clause_to_approved_fact_mapping"]:
             if m["condition"] == "C00_I_HIGH_D_OFF" and m["scope"] == "HIGH_ONLY":
                 m["scope"] = "STYLE_ONLY"
                 m["source_fact_id"] = "STYLE_ONLY::PHRASING"
@@ -752,7 +808,9 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
 
     def test_R22_formal_one_char_exact_span_rejected(self) -> None:
         skel = _make_synthetic_skeleton(self.v3_protos)
-        skel["prototypes"][0]["clause_to_approved_fact_mapping"][0]["exact_span"] = "合"
+        m0 = skel["prototypes"][0]["clause_to_approved_fact_mapping"][0]
+        m0["exact_span"] = "合"
+        m0["span_end"] = m0["span_start"] + 1
         with self.assertRaises(stimulus_builder_v5.StimulusValidationError) as ctx:
             stimulus_builder_v5.build_locked_stimulus_bundle(skel, expected_prototypes_v3=self.v3_protos)
         self.assertIn("EXACT_SPAN_TOO_SHORT_OR_FORMAL", str(ctx.exception))
@@ -767,7 +825,6 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
     def test_R24_uncovered_proposition_sentence_rejected(self) -> None:
         skel = _make_synthetic_skeleton(self.v3_protos)
         p0 = skel["prototypes"][0]
-        # Drop the mapping for sentence BASE0B in C00
         p0["clause_to_approved_fact_mapping"] = [
             m
             for m in p0["clause_to_approved_fact_mapping"]
@@ -787,46 +844,45 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
             stimulus_builder_v5.build_locked_stimulus_bundle(skel, expected_prototypes_v3=self.v3_protos)
         self.assertIn("INVALID_STYLE_ONLY_FACT_ID", str(ctx.exception))
 
-    # --- WP-AF: Stage 3A Work-Level & Prototype-Level Rules (R-26..R-35) ---
-
     def test_R26_stage3a_core_truth_preserved_false_fails(self) -> None:
         rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
         rec["core_truth_preserved"] = False
-        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec)
+        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec, rec["anonymous_id"])
         self.assertEqual(res["status"], "FAIL")
         self.assertIn("FAILED:core_truth_preserved", res["reasons"])
 
     def test_R27_stage3a_required_clues_all_present_false_fails(self) -> None:
         rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
         rec["required_clues_all_present"] = False
-        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec)
+        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec, rec["anonymous_id"])
         self.assertEqual(res["status"], "FAIL")
         self.assertIn("FAILED:required_clues_all_present", res["reasons"])
 
     def test_R28_stage3a_question_target_preserved_false_fails(self) -> None:
         rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
         rec["question_target_preserved"] = False
-        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec)
+        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec, rec["anonymous_id"])
         self.assertEqual(res["status"], "FAIL")
         self.assertIn("FAILED:question_target_preserved", res["reasons"])
 
     def test_R29_stage3a_logical_fairness_pass_false_fails(self) -> None:
         rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
         rec["logical_fairness_pass"] = False
-        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec)
+        rec["fairness_issue_note"] = "missing necessary clue"
+        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec, rec["anonymous_id"])
         self.assertEqual(res["status"], "FAIL")
         self.assertIn("FAILED:logical_fairness_pass", res["reasons"])
 
     def test_R30_stage3a_unauthorized_time_or_domain_hint_fails(self) -> None:
         rec_t = _make_passing_stage3a_record("C01_I_HIGH_D_ON")
         rec_t["unauthorized_time_hint"] = True
-        res_t = stage3a_gate_v5.evaluate_work_stage3a("C01_I_HIGH_D_ON", rec_t)
+        res_t = stage3a_gate_v5.evaluate_work_stage3a("C01_I_HIGH_D_ON", rec_t, rec_t["anonymous_id"])
         self.assertEqual(res_t["status"], "FAIL")
         self.assertIn("FAILED:unauthorized_time_hint", res_t["reasons"])
 
         rec_d = _make_passing_stage3a_record("C10_I_LOW_D_OFF")
         rec_d["unauthorized_domain_hint"] = True
-        res_d = stage3a_gate_v5.evaluate_work_stage3a("C10_I_LOW_D_OFF", rec_d)
+        res_d = stage3a_gate_v5.evaluate_work_stage3a("C10_I_LOW_D_OFF", rec_d, rec_d["anonymous_id"])
         self.assertEqual(res_d["status"], "FAIL")
         self.assertIn("FAILED:unauthorized_domain_hint", res_d["reasons"])
 
@@ -834,14 +890,14 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
         rec_hi = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
         rec_hi["high_info_elements_present_count"] = 1
         rec_hi["low_info_omissions_all_absent"] = True
-        res_hi = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec_hi)
+        res_hi = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec_hi, rec_hi["anonymous_id"])
         self.assertEqual(res_hi["status"], "FAIL")
         self.assertIn("FAILED:INCONSISTENT_INFO_MANIPULATION_FIELDS", res_hi["reasons"])
 
         rec_lo = _make_passing_stage3a_record("C11_I_LOW_D_ON")
         rec_lo["high_info_elements_present_count"] = 1
         rec_lo["low_info_omissions_all_absent"] = True
-        res_lo = stage3a_gate_v5.evaluate_work_stage3a("C11_I_LOW_D_ON", rec_lo)
+        res_lo = stage3a_gate_v5.evaluate_work_stage3a("C11_I_LOW_D_ON", rec_lo, rec_lo["anonymous_id"])
         self.assertEqual(res_lo["status"], "FAIL")
         self.assertIn("FAILED:LOW_HIGH_INFO_PRESENT:1", res_lo["reasons"])
         self.assertIn("FAILED:INCONSISTENT_INFO_MANIPULATION_FIELDS", res_lo["reasons"])
@@ -850,7 +906,7 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
         rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
         rec["new_factual_details_count"] = 1
         rec["new_factual_details_evidence"] = []
-        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec)
+        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec, rec["anonymous_id"])
         self.assertEqual(res["status"], "INVALID")
         self.assertTrue(any("evidence_count_mismatch" in r for r in res["reasons"]), res["reasons"])
 
@@ -863,16 +919,15 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
         ):
             rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
             rec[field] = bad_val
-            res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec)
+            res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec, rec["anonymous_id"])
             self.assertEqual(res["status"], "INVALID", f"Expected INVALID for {field}={bad_val!r}")
 
         rec_missing = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
         del rec_missing["core_truth_preserved"]
-        res_m = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec_missing)
+        res_m = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec_missing, rec_missing["anonymous_id"])
         self.assertEqual(res_m["status"], "INVALID")
 
     def test_R34_stage3a_prototype_delta_i_zero_or_reversed_fails_round(self) -> None:
-        # Zero Delta_I on P2_U01 (all 4 conditions score 3)
         zero_ov = {
             f"P2_U01__{c}": {"puzzle_info_disclosure_score_1to5": 3}
             for c in stage3a_gate_v5.CONDITIONS
@@ -883,7 +938,6 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
         self.assertFalse(rep_zero["round_passed"])
         self.assertTrue(any("P2_U01:PROTOTYPE_DELTA_I_NONPOSITIVE" in f for f in rep_zero["prototype_failures"]))
 
-        # Reversed Delta_I on P2_U02
         rev_ov = {
             "P2_U02__C00_I_HIGH_D_OFF": {"puzzle_info_disclosure_score_1to5": 2},
             "P2_U02__C01_I_HIGH_D_ON": {"puzzle_info_disclosure_score_1to5": 2},
@@ -919,8 +973,6 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
         self.assertFalse(rep_rev["round_passed"])
         self.assertTrue(any("P2_U04:PROTOTYPE_DELTA_D_NONPOSITIVE" in f for f in rep_rev["prototype_failures"]))
 
-    # --- WP-AF & WP-AH & WP-AI: Gate S1 Rounds, Cherry-Picking, Metadata & N=7/N=6 (R-36..R-41) ---
-
     def test_R36_gate_s1_first_round_pass_locks_at_32_and_blocks_extra_round(self) -> None:
         r1 = {"round_id": 1, "revision": "rev_1", "works_records": _make_passing_stage3a_round(1, "rev_1")}
         out = stage3a_gate_v5.evaluate_gate_s1_rounds([r1])
@@ -939,7 +991,7 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
         self.assertIn("POST_PASS_ADDITIONAL_ROUND_FORBIDDEN", str(ctx.exception))
 
     def test_R37_gate_s1_pass_after_two_revisions_locks_at_96(self) -> None:
-        fail_ov = {"P2_U01__C00_I_HIGH_D_OFF": {"emotion_causal_leak": True}}
+        fail_ov = {"P2_U01__C00_I_HIGH_D_OFF": {"emotion_causal_leak": True, "emotion_leak_note": "leak"}}
         subs = [
             {"round_id": 1, "revision": "rev_1", "works_records": _make_passing_stage3a_round(1, "rev_1", fail_ov)},
             {
@@ -962,7 +1014,7 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
         self.assertEqual(out["cumulative_api_calls"], 96)
 
     def test_R38_gate_s1_round_3_failure_halts_permanently(self) -> None:
-        fail_ov = {"P2_U08__C11_I_LOW_D_ON": {"logical_fairness_pass": False}}
+        fail_ov = {"P2_U08__C11_I_LOW_D_ON": {"logical_fairness_pass": False, "fairness_issue_note": "unfair"}}
         subs = [
             {"round_id": 1, "revision": "rev_1", "works_records": _make_passing_stage3a_round(1, "rev_1", fail_ov)},
             {
@@ -984,7 +1036,7 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
         self.assertEqual(out["cumulative_api_calls"], 96)
 
     def test_R39_gate_s1_round_4_and_97th_api_call_rejected_structurally(self) -> None:
-        fail_ov = {"P2_U01__C00_I_HIGH_D_OFF": {"emotion_causal_leak": True}}
+        fail_ov = {"P2_U01__C00_I_HIGH_D_OFF": {"emotion_causal_leak": True, "emotion_leak_note": "leak"}}
         subs = [
             {"round_id": 1, "revision": "rev_1", "works_records": _make_passing_stage3a_round(1, "rev_1", fail_ov)},
             {"round_id": 2, "revision": "rev_2", "revision_reason": "r2", "works_records": _make_passing_stage3a_round(2, "rev_2", fail_ov)},
@@ -995,7 +1047,6 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
             stage3a_gate_v5.evaluate_gate_s1_rounds(subs)
         self.assertIn("STAGE3A_ROUND_CAP_EXCEEDED", str(ctx_r4.exception))
 
-        # Direct 97th API call attempt on round 3 with 65 prior calls
         with self.assertRaises(stage3a_gate_v5.GateS1GuardError) as ctx_97:
             stage3a_gate_v5.evaluate_round_stage3a(
                 round_id=3,
@@ -1018,7 +1069,6 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
             root = pathlib.Path(td)
             stim_path, bundle, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
 
-            # 1) Derived metadata tamper (length_diagnostics altered without changing puzzle text) rejected
             meta_tampered = copy.deepcopy(bundle)
             meta_tampered["length_diagnostics"]["population_mean_Delta_L_I"] = 99.0
             ok_mt, _, errs_mt = stimulus_builder_v5.verify_locked_stimulus_bundle(
@@ -1027,26 +1077,8 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
             self.assertFalse(ok_mt)
             self.assertTrue(any("STIMULUS_LOCK_METADATA_TAMPERED" in e for e in errs_mt), errs_mt)
 
-            # 2) Gate S2 approval manifest verification PASS & tamper FAIL
+            s2_path, s2_sha, ev_path, hist_path = _build_real_gate_s2_package(root, stim_path, bundle)
             fact_idx = stimulus_builder_v5.load_approved_fact_index()
-            s2_doc = {
-                "schema_version": stimulus_builder_v5.GATE_S2_MANIFEST_SCHEMA_VERSION,
-                "experiment_id": stimulus_builder_v5.EXPERIMENT_ID,
-                "gate_s0_bundle_sha256": "0" * 64,
-                "skeleton_sha256": bundle["skeleton_sha256"],
-                "approved_fact_index_sha256": fact_idx["sha256"],
-                "work_sha256_map": bundle["work_sha256_map"],
-                "stimulus_bundle_sha256": bundle["bundle_sha256"],
-                "accepted_revision": "rev_1",
-                "stage3a_evidence_sha256": "1" * 64,
-                "revision_history_sha256": "2" * 64,
-                "gate_s2_decision": "GO_GATE_E",
-                "approved_for_gate_e": True,
-            }
-            s2_path = root / "gate_s2_manifest.json"
-            s2_bytes = (json.dumps(s2_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-            s2_path.write_bytes(s2_bytes)
-            s2_sha = hashlib.sha256(s2_bytes).hexdigest()
             ok_s2, _, errs_s2 = stimulus_builder_v5.verify_gate_s2_approval_manifest(
                 manifest_path=s2_path,
                 expected_manifest_sha256=s2_sha,
@@ -1054,10 +1086,11 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
                 expected_skeleton_sha256=bundle["skeleton_sha256"],
                 expected_approved_fact_index_sha256=fact_idx["sha256"],
                 expected_work_sha256_map=bundle["work_sha256_map"],
+                stage3a_evidence_path=ev_path,
+                revision_history_path=hist_path,
             )
             self.assertTrue(ok_s2, f"Gate S2 manifest verification failed: {errs_s2}")
 
-            # 3) Gate E technical missingness boundary: 1 prototype failed -> N=7 allowed (confirmatory runs)
             def fail_1_proto_api(stage: str, model: str, payload: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
                 if stage == "stage2a" and ctx["work_key"] == "P2_U01__C00_I_HIGH_D_OFF":
                     raise RuntimeError("technical error proto 1")
@@ -1069,6 +1102,8 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
                 expected_stimulus_sha256=bundle["bundle_sha256"],
                 gate_s2_manifest_path=s2_path,
                 expected_gate_s2_manifest_sha256=s2_sha,
+                stage3a_evidence_path=ev_path,
+                revision_history_path=hist_path,
                 out_dir=root / "n7_out",
                 api_fn=fail_1_proto_api,
                 bootstrap_n=50,
@@ -1078,7 +1113,6 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
             self.assertEqual(rep_n7["n_valid_primary_I"], 7)
             self.assertEqual(rep_n7["n_valid_primary_D"], 8)
 
-            # 4) Gate E technical missingness boundary: 2 prototypes failed -> N=6 halts confirmatory analysis
             def fail_2_protos_api(stage: str, model: str, payload: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
                 if stage == "stage2a" and ctx["work_key"] in (
                     "P2_U01__C00_I_HIGH_D_OFF",
@@ -1098,6 +1132,521 @@ class TestPhase2V51AuditRemediation(unittest.TestCase):
             self.assertEqual(rep_n6["store_status"], "COMPLETE_WITH_MISSING")
             self.assertFalse(rep_n6["confirmatory_analysis_executed"])
             self.assertEqual(rep_n6["n_valid_primary_I"], 6)
+
+
+class TestPhase2V52AuditRemediation(unittest.TestCase):
+    """WP-AK..WP-AO regression tests R-42..R-65 (24 tests)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.v3_protos = _load_v3_protos()
+
+    # --- WP-AK: Stage 3A Round Provenance (R-42..R-47) ---
+
+    def test_R42_missing_round_id_in_wrapper_rejected(self) -> None:
+        items = _make_passing_stage3a_round(1, "rev_1")
+        del items[0]["round_id"]
+        with self.assertRaises(stage3a_gate_v5.GateS1GuardError) as ctx:
+            stage3a_gate_v5.evaluate_round_stage3a(1, "rev_1", items)
+        self.assertIn("PROVENANCE_FIELD_MISSING", str(ctx.exception))
+
+    def test_R43_missing_revision_in_wrapper_rejected(self) -> None:
+        items = _make_passing_stage3a_round(1, "rev_1")
+        del items[0]["revision"]
+        with self.assertRaises(stage3a_gate_v5.GateS1GuardError) as ctx:
+            stage3a_gate_v5.evaluate_round_stage3a(1, "rev_1", items)
+        self.assertIn("PROVENANCE_FIELD_MISSING", str(ctx.exception))
+
+    def test_R44_transplanted_old_round_with_stripped_provenance_rejected(self) -> None:
+        items = _make_passing_stage3a_round(2, "rev_2")
+        for f in ("experiment_id", "experiment_instance_id", "stimulus_bundle_sha256", "work_sha256"):
+            items[0].pop(f, None)
+        with self.assertRaises(stage3a_gate_v5.GateS1GuardError) as ctx:
+            stage3a_gate_v5.evaluate_round_stage3a(2, "rev_2", items)
+        self.assertIn("PROVENANCE_FIELD_MISSING", str(ctx.exception))
+
+    def test_R45_invalid_round_id_types_bool_str_none_rejected(self) -> None:
+        for bad_rid in (True, "1", None):
+            items = _make_passing_stage3a_round(1, "rev_1")
+            items[0]["round_id"] = bad_rid
+            with self.assertRaises(stage3a_gate_v5.GateS1GuardError) as ctx:
+                stage3a_gate_v5.evaluate_round_stage3a(1, "rev_1", items)
+            self.assertIn("PROVENANCE_INVALID_ROUND_ID", str(ctx.exception))
+
+    def test_R46_relabeled_old_round_rejected_by_stimulus_bundle_sha256_binding(self) -> None:
+        old_sha = "b" * 64
+        new_sha = "c" * 64
+        items = _make_passing_stage3a_round(2, "rev_2", stimulus_bundle_sha256=new_sha)
+        # Transplant 1 work from old round with relabeled round_id/revision but old stimulus_bundle_sha256
+        items[0]["stimulus_bundle_sha256"] = old_sha
+        with self.assertRaises(stage3a_gate_v5.GateS1GuardError) as ctx:
+            stage3a_gate_v5.evaluate_round_stage3a(
+                2, "rev_2", items, expected_stimulus_bundle_sha256=new_sha
+            )
+        self.assertIn("PROVENANCE_STIMULUS_BUNDLE_SHA256_MISMATCH", str(ctx.exception))
+
+    def test_R47_mismatched_work_sha256_rejected(self) -> None:
+        items = _make_passing_stage3a_round(1, "rev_1")
+        wmap = {it["work_key"]: it["work_sha256"] for it in items}
+        items[0]["work_sha256"] = "d" * 64
+        with self.assertRaises(stage3a_gate_v5.GateS1GuardError) as ctx:
+            stage3a_gate_v5.evaluate_round_stage3a(
+                1, "rev_1", items, expected_work_sha256_map=wmap
+            )
+        self.assertIn("WORK_SHA256_MISMATCH", str(ctx.exception))
+
+    # --- WP-AL: Terminal Status, Anon ID, Auxiliary Notes (R-48..R-54) ---
+
+    def test_R48_slot_status_missing_or_none_is_invalid(self) -> None:
+        items_m = _make_passing_stage3a_round(1, "rev_1")
+        del items_m[0]["slot_status"]
+        with self.assertRaises(stage3a_gate_v5.GateS1GuardError) as ctx:
+            stage3a_gate_v5.evaluate_round_stage3a(1, "rev_1", items_m)
+        self.assertIn("PROVENANCE_FIELD_MISSING", str(ctx.exception))
+
+        rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
+        res_none = stage3a_gate_v5.evaluate_work_stage3a(
+            "C00_I_HIGH_D_OFF", rec, rec["anonymous_id"], slot_status=None
+        )
+        self.assertEqual(res_none["status"], "INVALID")
+
+    def test_R49_slot_status_failed_skipped_error_is_invalid(self) -> None:
+        rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
+        for st in ("FAILED", "SKIPPED", "ERROR", "UNKNOWN", "INVALID"):
+            res = stage3a_gate_v5.evaluate_work_stage3a(
+                "C00_I_HIGH_D_OFF", rec, rec["anonymous_id"], slot_status=st
+            )
+            self.assertEqual(res["status"], "INVALID", f"slot_status={st} must be INVALID")
+
+    def test_R50_unknown_slot_status_string_is_invalid(self) -> None:
+        rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
+        res = stage3a_gate_v5.evaluate_work_stage3a(
+            "C00_I_HIGH_D_OFF", rec, rec["anonymous_id"], slot_status="OK_UNREGISTERED"
+        )
+        self.assertEqual(res["status"], "INVALID")
+
+    def test_R51_expected_anonymous_id_missing_or_none_is_invalid(self) -> None:
+        rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
+        res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec, None)
+        self.assertEqual(res["status"], "INVALID")
+        self.assertTrue(any("expected_anonymous_id" in r for r in res["reasons"]))
+
+    def test_R52_response_anonymous_id_missing_or_mismatched_is_invalid(self) -> None:
+        rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF", "ANON_000000000001")
+        res_mis = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec, "ANON_000000000002")
+        self.assertEqual(res_mis["status"], "INVALID")
+
+        del rec["anonymous_id"]
+        res_del = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec, "ANON_000000000001")
+        self.assertEqual(res_del["status"], "INVALID")
+
+    def test_R53_duplicate_anonymous_id_within_round_rejected(self) -> None:
+        items = _make_passing_stage3a_round(1, "rev_1")
+        dup_aid = items[0]["expected_anonymous_id"]
+        items[1]["expected_anonymous_id"] = dup_aid
+        items[1]["stage3a_record"]["anonymous_id"] = dup_aid
+        with self.assertRaises(stage3a_gate_v5.GateS1GuardError) as ctx:
+            stage3a_gate_v5.evaluate_round_stage3a(1, "rev_1", items)
+        self.assertIn("DUPLICATE_ANONYMOUS_ID_IN_ROUND", str(ctx.exception))
+
+    def test_R54_auxiliary_note_fields_missing_wrong_type_or_empty_when_required_is_invalid(self) -> None:
+        for bad_val in (None, 123, False):
+            rec = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
+            rec["emotion_leak_note"] = bad_val
+            res = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec, rec["anonymous_id"])
+            self.assertEqual(res["status"], "INVALID")
+
+        rec_miss = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
+        del rec_miss["fairness_issue_note"]
+        res_m = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec_miss, rec_miss["anonymous_id"])
+        self.assertEqual(res_m["status"], "INVALID")
+
+        rec_leak = _make_passing_stage3a_record("C00_I_HIGH_D_OFF")
+        rec_leak["emotion_causal_leak"] = True
+        rec_leak["emotion_leak_note"] = "   "
+        res_l = stage3a_gate_v5.evaluate_work_stage3a("C00_I_HIGH_D_OFF", rec_leak, rec_leak["anonymous_id"])
+        self.assertEqual(res_l["status"], "INVALID")
+        self.assertIn("INVALID:empty_emotion_leak_note_when_leak_true", res_l["reasons"])
+
+    # --- WP-AN: Localized Proposition Mapping (R-55..R-57) ---
+
+    def test_R55_full_puzzle_exact_span_crossing_sentences_rejected(self) -> None:
+        skel = _make_synthetic_skeleton(self.v3_protos)
+        p0 = skel["prototypes"][0]
+        full_puzzle = (
+            p0["base_segments"][0]
+            + p0["information_slots"]["HIGH"]
+            + p0["base_segments"][1]
+            + p0["emotion_slots"]["OFF"]
+            + p0["fixed_question"]
+        )
+        m0 = p0["clause_to_approved_fact_mapping"][0]
+        m0["exact_span"] = full_puzzle
+        m0["span_start"] = 0
+        m0["span_end"] = len(full_puzzle)
+        m0["sentence_id"] = 0
+        with self.assertRaises(stimulus_builder_v5.StimulusValidationError) as ctx:
+            stimulus_builder_v5.build_locked_stimulus_bundle(skel, expected_prototypes_v3=self.v3_protos)
+        self.assertIn("SPAN_EXCEEDS_SINGLE_SENTENCE", str(ctx.exception))
+
+    def test_R56_invalid_sentence_id_or_span_range_rejected(self) -> None:
+        skel = _make_synthetic_skeleton(self.v3_protos)
+        skel["prototypes"][0]["clause_to_approved_fact_mapping"][0]["sentence_id"] = 99
+        with self.assertRaises(stimulus_builder_v5.StimulusValidationError) as ctx:
+            stimulus_builder_v5.build_locked_stimulus_bundle(skel, expected_prototypes_v3=self.v3_protos)
+        self.assertIn("INVALID_SENTENCE_ID", str(ctx.exception))
+
+        skel2 = _make_synthetic_skeleton(self.v3_protos)
+        skel2["prototypes"][0]["clause_to_approved_fact_mapping"][0]["span_start"] = 5
+        skel2["prototypes"][0]["clause_to_approved_fact_mapping"][0]["span_end"] = 2
+        with self.assertRaises(stimulus_builder_v5.StimulusValidationError) as ctx2:
+            stimulus_builder_v5.build_locked_stimulus_bundle(skel2, expected_prototypes_v3=self.v3_protos)
+        self.assertIn("INVALID_SPAN_RANGE", str(ctx2.exception))
+
+    def test_R57_high_only_outside_i_slot_or_wrong_slot_type_rejected(self) -> None:
+        skel = _make_synthetic_skeleton(self.v3_protos)
+        p0 = skel["prototypes"][0]
+        for m in p0["clause_to_approved_fact_mapping"]:
+            if m["scope"] == "HIGH_ONLY":
+                m["slot_type"] = "BASE"
+                break
+        with self.assertRaises(stimulus_builder_v5.StimulusValidationError) as ctx:
+            stimulus_builder_v5.build_locked_stimulus_bundle(skel, expected_prototypes_v3=self.v3_protos)
+        self.assertIn("HIGH_ONLY_SLOT_TYPE_MISMATCH", str(ctx.exception))
+
+        skel2 = _make_synthetic_skeleton(self.v3_protos)
+        p0b = skel2["prototypes"][0]
+        # Point HIGH_ONLY span to BASE0A text (outside I_SLOT range) while keeping slot_type == I_SLOT
+        base_m = p0b["clause_to_approved_fact_mapping"][0]
+        for m in p0b["clause_to_approved_fact_mapping"]:
+            if m["condition"] == "C00_I_HIGH_D_OFF" and m["scope"] == "HIGH_ONLY":
+                m["exact_span"] = base_m["exact_span"]
+                m["sentence_id"] = base_m["sentence_id"]
+                m["span_start"] = base_m["span_start"]
+                m["span_end"] = base_m["span_end"]
+                break
+        with self.assertRaises(stimulus_builder_v5.StimulusValidationError) as ctx2:
+            stimulus_builder_v5.build_locked_stimulus_bundle(skel2, expected_prototypes_v3=self.v3_protos)
+        self.assertIn("HIGH_ONLY_OUTSIDE_I_SLOT_RANGE", str(ctx2.exception))
+
+    # --- WP-AM: Dedicated 96-slot Stage 3A Dev Runner (R-58..R-63) ---
+
+    def test_R58_stage3a_dev_runner_partial_resume_to_32_zero_duplicates(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, bundle, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            out_dir = root / "dev32"
+            with self.assertRaises(run_stage3a_96_v5.Stage3AApiCapExceededError):
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="dry-run",
+                    round_id=1,
+                    revision="rev_1",
+                    stimulus_lock_path=stim_path,
+                    expected_stimulus_sha256=bundle["bundle_sha256"],
+                    out_dir=out_dir,
+                    max_api_calls=16,
+                )
+            res = run_stage3a_96_v5.run_stage3a_round(
+                mode="dry-run",
+                round_id=1,
+                revision="rev_1",
+                stimulus_lock_path=stim_path,
+                expected_stimulus_sha256=bundle["bundle_sha256"],
+                out_dir=out_dir,
+                resume=True,
+                max_api_calls=96,
+            )
+            self.assertEqual(res["decision"], "GATE_S1_PASS_READY_FOR_S2")
+            self.assertEqual(res["api_calls_made_this_run"], 16)
+            self.assertEqual(res["total_attempted_slots"], 32)
+
+    def test_R59_stage3a_95_slot_independent_os_subprocess_contention_caps_at_96(self) -> None:
+        with tempfile.TemporaryDirectory() as td_a, tempfile.TemporaryDirectory() as td_b, tempfile.TemporaryDirectory() as td_ext:
+            dir_a = pathlib.Path(td_a)
+            dir_b = pathlib.Path(td_b)
+            ext_root = pathlib.Path(td_ext)
+            stim_path, bundle, _ = _write_synthetic_stimulus_lock(ext_root, self.v3_protos)
+            ext_budget = ext_root / "shared_stage3a_96_budget.jsonl"
+
+            def fail_r1_r2_pass_r3(stage: str, model: str, payload: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                resp = run_stage3a_96_v5.mock_stage3a_api_call(model, payload, ctx)
+                if ctx["round_id"] in (1, 2) and ctx["work_key"] == "P2_U01__C00_I_HIGH_D_OFF":
+                    resp["parsed"]["emotion_causal_leak"] = True
+                    resp["parsed"]["emotion_leak_note"] = "fail r1/r2"
+                    resp["raw_text"] = json.dumps(resp["parsed"], ensure_ascii=False)
+                return resp
+
+            r1 = run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=1, revision="rev_1",
+                stimulus_lock_path=stim_path, out_dir=dir_a, api_fn=fail_r1_r2_pass_r3,
+                budget_checkpoint_path=ext_budget,
+            )
+            self.assertEqual(r1["decision"], "GATE_S1_REVISION_REQUIRED")
+            r2 = run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=2, revision="rev_2", revision_reason="fix 1",
+                stimulus_lock_path=stim_path, out_dir=dir_a, resume=True, api_fn=fail_r1_r2_pass_r3,
+                budget_checkpoint_path=ext_budget,
+            )
+            self.assertEqual(r2["decision"], "GATE_S1_REVISION_REQUIRED")
+
+            with self.assertRaises(run_stage3a_96_v5.Stage3AApiCapExceededError):
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="mock-run", round_id=3, revision="rev_3", revision_reason="fix 2",
+                    stimulus_lock_path=stim_path, out_dir=dir_a, resume=True, max_api_calls=95,
+                    api_fn=fail_r1_r2_pass_r3, budget_checkpoint_path=ext_budget,
+                )
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(ext_budget)), 95)
+            shutil.copytree(dir_a / "stage3a_mock_run", dir_b / "stage3a_mock_run")
+
+            holder_code = (
+                "import os, sys, pathlib; "
+                f"sys.path.insert(0, {str(SCRIPTS_DIR)!r}); "
+                "import run_stage3a_96_v5 as r; "
+                "p = pathlib.Path(sys.argv[1]); "
+                "fd = os.open(str(p), os.O_RDWR | getattr(os, 'O_BINARY', 0)); "
+                "r._os_lock_fd_nonblocking(fd, p); "
+                "print('LOCKED', flush=True); "
+                "sys.stdin.readline(); "
+                "r._os_unlock_fd(fd); "
+                "os.close(fd)"
+            )
+            with subprocess.Popen(
+                [sys.executable, "-B", "-c", holder_code, str(ext_budget)],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            ) as proc:
+                try:
+                    ready = proc.stdout.readline().strip() if proc.stdout else ""
+                    self.assertEqual(ready, "LOCKED")
+                    with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx:
+                        run_stage3a_96_v5.run_stage3a_round(
+                            mode="mock-run", round_id=3, revision="rev_3", revision_reason="fix 2",
+                            stimulus_lock_path=stim_path, out_dir=dir_b, resume=True, max_api_calls=96,
+                            api_fn=fail_r1_r2_pass_r3, budget_checkpoint_path=ext_budget,
+                        )
+                    self.assertIn("CONCURRENT_BUDGET_CHECKPOINT_LOCKED", str(ctx.exception))
+                finally:
+                    proc.communicate("\n", timeout=10)
+
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(ext_budget)), 95)
+            r3 = run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=3, revision="rev_3", revision_reason="fix 2",
+                stimulus_lock_path=stim_path, out_dir=dir_a, resume=True, max_api_calls=96,
+                api_fn=fail_r1_r2_pass_r3, budget_checkpoint_path=ext_budget,
+            )
+            self.assertEqual(r3["decision"], "GATE_S1_PASS_READY_FOR_S2")
+            self.assertEqual(r3["api_calls_made_this_run"], 1)
+            self.assertEqual(r3["total_attempted_slots"], 96)
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(ext_budget)), 96)
+
+    def test_R60_stage3a_97th_slot_and_round4_refused_before_reservation(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, _, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            budget_p = root / "b97.jsonl"
+            with self.assertRaises(run_stage3a_96_v5.Stage3AApiCapExceededError):
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="dry-run", round_id=1, revision="rev_1",
+                    stimulus_lock_path=stim_path, out_dir=root / "o1",
+                    max_api_calls=97, budget_checkpoint_path=budget_p,
+                )
+            self.assertFalse(budget_p.exists())
+            with self.assertRaises(run_stage3a_96_v5.Stage3AApiCapExceededError):
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="dry-run", round_id=4, revision="rev_4", revision_reason="too many",
+                    stimulus_lock_path=stim_path, out_dir=root / "o2",
+                    budget_checkpoint_path=budget_p,
+                )
+            self.assertFalse(budget_p.exists())
+
+    def test_R61_stage3a_unknown_and_invalid_counted_and_not_retried_on_resume(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, _, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            out_dir = root / "unk_inv"
+
+            def flaky_s3a(stage: str, model: str, payload: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                if ctx["work_key"] == "P2_U01__C00_I_HIGH_D_OFF":
+                    raise RuntimeError("transport failure")
+                if ctx["work_key"] == "P2_U01__C01_I_HIGH_D_ON":
+                    return {"raw_text": "{bad json", "parsed": None, "parse_error": "bad json", "finish_reason": "STOP"}
+                return run_stage3a_96_v5.mock_stage3a_api_call(model, payload, ctx)
+
+            r1 = run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=1, revision="rev_1",
+                stimulus_lock_path=stim_path, out_dir=out_dir, api_fn=flaky_s3a,
+            )
+            self.assertEqual(r1["decision"], "GATE_S1_REVISION_REQUIRED")
+            self.assertEqual(r1["total_attempted_slots"], 32)
+            self.assertEqual(r1["works_invalid_count"], 2)
+
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="mock-run", round_id=1, revision="rev_1",
+                    stimulus_lock_path=stim_path, out_dir=out_dir, resume=True, api_fn=flaky_s3a,
+                )
+            self.assertIn("ROUND_ALREADY_TERMINAL", str(ctx.exception))
+
+    def test_R62_stage3a_post_pass_separate_invocation_extra_round_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, _, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            out_dir = root / "post_pass"
+            r1 = run_stage3a_96_v5.run_stage3a_round(
+                mode="dry-run", round_id=1, revision="rev_1",
+                stimulus_lock_path=stim_path, out_dir=out_dir,
+            )
+            self.assertEqual(r1["decision"], "GATE_S1_PASS_READY_FOR_S2")
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="dry-run", round_id=2, revision="rev_2", revision_reason="extra",
+                    stimulus_lock_path=stim_path, out_dir=out_dir, resume=True,
+                )
+            self.assertIn("POST_PASS_ADDITIONAL_ROUND_FORBIDDEN", str(ctx.exception))
+
+    def test_R63_stage3a_halted_series_history_omission_restart_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, _, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            out_dir = root / "halted_series"
+            ext_budget = root / "halted_budget.jsonl"
+
+            def always_fail(stage: str, model: str, payload: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                resp = run_stage3a_96_v5.mock_stage3a_api_call(model, payload, ctx)
+                if ctx["work_key"] == "P2_U01__C00_I_HIGH_D_OFF":
+                    resp["parsed"]["emotion_causal_leak"] = True
+                    resp["parsed"]["emotion_leak_note"] = "still leaking"
+                    resp["raw_text"] = json.dumps(resp["parsed"], ensure_ascii=False)
+                return resp
+
+            run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=1, revision="rev_1",
+                stimulus_lock_path=stim_path, out_dir=out_dir, api_fn=always_fail, budget_checkpoint_path=ext_budget,
+            )
+            run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=2, revision="rev_2", revision_reason="r2",
+                stimulus_lock_path=stim_path, out_dir=out_dir, resume=True, api_fn=always_fail, budget_checkpoint_path=ext_budget,
+            )
+            r3 = run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=3, revision="rev_3", revision_reason="r3",
+                stimulus_lock_path=stim_path, out_dir=out_dir, resume=True, api_fn=always_fail, budget_checkpoint_path=ext_budget,
+            )
+            self.assertEqual(r3["decision"], "GATE_S1_HALT_MAX_ROUNDS_EXCEEDED")
+
+            # Attempt restart omitting history (resume=False) on same out_dir
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx_s:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="mock-run", round_id=1, revision="rev_1",
+                    stimulus_lock_path=stim_path, out_dir=out_dir, resume=False, api_fn=always_fail,
+                )
+            self.assertIn("HALTED_SERIES_RESTART_FORBIDDEN", str(ctx_s.exception))
+
+            # Attempt restart on a new out_dir reusing the halted external budget file
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx_b:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="mock-run", round_id=1, revision="rev_1",
+                    stimulus_lock_path=stim_path, out_dir=root / "new_dir", resume=False,
+                    api_fn=always_fail, budget_checkpoint_path=ext_budget,
+                )
+            self.assertIn("EXISTING_BUDGET_CHECKPOINT_PROTECTED", str(ctx_b.exception))
+
+    # --- WP-AO: Gate S2 Evidence Binding & Prod Skeleton Enforcement (R-64..R-65) ---
+
+    def test_R64_gate_s2_rejects_none_revision_cross_series_synthetic_and_7of8_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, bundle, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            s2_path, _, ev_path, hist_path = _build_real_gate_s2_package(root, stim_path, bundle)
+            s2_base = json.loads(s2_path.read_text(encoding="utf-8"))
+
+            # (a) accepted_revision = None
+            s2_none = copy.deepcopy(s2_base)
+            s2_none["accepted_revision"] = None
+            p_none = root / "s2_none.json"
+            p_none.write_bytes((json.dumps(s2_none, indent=2) + "\n").encode("utf-8"))
+            ok1, _, errs1 = stimulus_builder_v5.verify_gate_s2_approval_manifest(
+                p_none, stage3a_evidence_path=ev_path, revision_history_path=hist_path
+            )
+            self.assertFalse(ok1)
+            self.assertTrue(any("GATE_S2_INVALID_ACCEPTED_REVISION" in e for e in errs1), errs1)
+
+            # (b) is_synthetic_fixture = True
+            s2_syn = copy.deepcopy(s2_base)
+            s2_syn["is_synthetic_fixture"] = True
+            p_syn = root / "s2_syn.json"
+            p_syn.write_bytes((json.dumps(s2_syn, indent=2) + "\n").encode("utf-8"))
+            ok2, _, errs2 = stimulus_builder_v5.verify_gate_s2_approval_manifest(
+                p_syn, stage3a_evidence_path=ev_path, revision_history_path=hist_path
+            )
+            self.assertFalse(ok2)
+            self.assertTrue(any("GATE_S2_SYNTHETIC_FIXTURE_FORBIDDEN_IN_APPROVAL" in e for e in errs2), errs2)
+
+            # (c) cross-series evidence transplant (different experiment_instance_id in history)
+            hist_other = json.loads(hist_path.read_text(encoding="utf-8"))
+            hist_other["experiment_instance_id"] = "INST_FFFFFFFFFFFFFFFF"
+            p_hist_other = root / "hist_other.json"
+            hbytes = (json.dumps(hist_other, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+            p_hist_other.write_bytes(hbytes)
+            s2_cross = copy.deepcopy(s2_base)
+            s2_cross["revision_history_sha256"] = hashlib.sha256(hbytes).hexdigest()
+            p_cross = root / "s2_cross.json"
+            p_cross.write_bytes((json.dumps(s2_cross, indent=2) + "\n").encode("utf-8"))
+            ok3, _, errs3 = stimulus_builder_v5.verify_gate_s2_approval_manifest(
+                p_cross, stage3a_evidence_path=ev_path, revision_history_path=p_hist_other
+            )
+            self.assertFalse(ok3)
+            self.assertTrue(any("GATE_S2_CROSS_SERIES_EVIDENCE_TRANSPLANT_DETECTED" in e for e in errs3), errs3)
+
+            # (d) 7/8 prototype evidence (1 work failed) rejected even if manifest claims GO_GATE_E
+            ev_7of8 = json.loads(ev_path.read_text(encoding="utf-8"))
+            ev_7of8["works_records"][0]["stage3a_record"]["emotion_causal_leak"] = True
+            ev_7of8["works_records"][0]["stage3a_record"]["emotion_leak_note"] = "failed 1 proto"
+            p_ev7 = root / "ev_7of8.json"
+            ev7_bytes = (json.dumps(ev_7of8, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+            p_ev7.write_bytes(ev7_bytes)
+            s2_7 = copy.deepcopy(s2_base)
+            s2_7["stage3a_evidence_sha256"] = hashlib.sha256(ev7_bytes).hexdigest()
+            p_s2_7 = root / "s2_7of8.json"
+            p_s2_7.write_bytes((json.dumps(s2_7, indent=2) + "\n").encode("utf-8"))
+            ok4, _, errs4 = stimulus_builder_v5.verify_gate_s2_approval_manifest(
+                p_s2_7, stage3a_evidence_path=p_ev7, revision_history_path=hist_path
+            )
+            self.assertFalse(ok4)
+            self.assertTrue(any("GATE_S2_EVIDENCE_NOT_8_OF_8_PASS" in e for e in errs4), errs4)
+
+    def test_R65_fabricated_evidence_hash_and_prod_run_without_skeleton_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, bundle, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            s2_path, _, ev_path, hist_path = _build_real_gate_s2_package(root, stim_path, bundle)
+
+            # (a) Fabricated evidence SHA-256 rejected
+            s2_fab = json.loads(s2_path.read_text(encoding="utf-8"))
+            s2_fab["stage3a_evidence_sha256"] = "f" * 64
+            p_fab = root / "s2_fab.json"
+            p_fab.write_bytes((json.dumps(s2_fab, indent=2) + "\n").encode("utf-8"))
+            ok_fab, _, errs_fab = stimulus_builder_v5.verify_gate_s2_approval_manifest(
+                p_fab, stage3a_evidence_path=ev_path, revision_history_path=hist_path
+            )
+            self.assertFalse(ok_fab)
+            self.assertTrue(any("GATE_S2_EVIDENCE_SHA256_MISMATCH" in e for e in errs_fab), errs_fab)
+
+            # (b) Production run mode without --skeleton-path rejected before lock/budget/send
+            if verify_phase2_lock_v5_s0.MANIFEST_PATH.is_file():
+                stored = json.loads(verify_phase2_lock_v5_s0.MANIFEST_PATH.read_text(encoding="utf-8"))
+                bsha = stored["bundle_sha256"]
+                with self.assertRaises(run_phase2_192_v5.RunnerGuardError) as ctx:
+                    run_phase2_192_v5.run_pipeline(
+                        mode="run",
+                        stimulus_lock_path=stim_path,
+                        expected_stimulus_sha256=bundle["bundle_sha256"],
+                        expected_bundle_sha256=bsha,
+                        out_dir=root / "prod_no_skel",
+                        skeleton_path=None,
+                    )
+                self.assertIn("SKELETON_PATH_REQUIRED_IN_PROD_RUN", str(ctx.exception))
 
 
 if __name__ == "__main__":

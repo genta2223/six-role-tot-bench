@@ -1,12 +1,12 @@
-# JCREATIVE_02 Phase 2c: ウミガメ専用 2×2 要因分離実験 事前登録正本（V5.1・Gate S0 最終ロック候補）
+# JCREATIVE_02 Phase 2c: ウミガメ専用 2×2 要因分離実験 事前登録正本（V5.2・Gate S0 最終ロック候補）
 
 - **プロジェクト**: `JCREATIVE_02`
 - **フェーズ**: `Phase 2c`（ウミガメのスープ専用・2×2 要因分離実験）
-- **実験 ID**: `JCREATIVE_02_PHASE2C_V5_0`
+- **実験 ID**: `JCREATIVE_02_PHASE2C_V5_0`（Stage 3A 開発専用系列 ID：`JCREATIVE_02_PHASE2C_V5_STAGE3A_DEV`）
 - **改訂方式**: `FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION`（案 B＋案 C 統合）
-- **リリースタグ**: `V5_1_STAGE3A_DECISION_AND_FACT_REFERENCE_INTEGRITY`
-- **ゲート段階**: **Gate S0（刺激作成前の設計・スキーマ・ビルダー・検証器・Stage 3A 判定器・192 枠評価ランナー固定）**
-- **監査根拠**: `INDEPENDENT-JCREATIVE02-PHASE2C-V5.0-GATE-S0`（V5.0 監査指摘 2 BLOCKER / 2 MAJOR / 2 MINOR を WP-AF〜WP-AJ で完全閉鎖）
+- **リリースタグ**: `V5_2_STAGE3A_PROVENANCE_AND_EXECUTION_INTEGRITY`
+- **ゲート段階**: **Gate S0（刺激作成前の設計・スキーマ・ビルダー・検証器・Stage 3A 判定器＆96 枠開発ランナー・192 枠評価ランナー固定）**
+- **監査根拠**: `INDEPENDENT-JCREATIVE02-PHASE2C-V5.1-GATE-S0-REAUDIT`（V5.1 再監査指摘 3 BLOCKER / 2 MAJOR / 1 MINOR を WP-AK〜WP-AO で完全閉鎖）
 - **隔離ポリシー**: V1・V2・V3.9・V4.0・V4.1・V4.2 の既存ファイルおよび不変継承 11 資産は 1 バイトも変更しない。Phase 3 関連ファイルには完全非接触とする。
 
 ---
@@ -105,7 +105,10 @@
 3. **原型単位の操作確認条件（全 8 原型すべて必須）**:
    - `Delta_I_p = (I00 + I01)/2 - (I10 + I11)/2 > 0`
    - `Delta_D_p = (Dp01 + Dp11)/2 - (Dp00 + Dp10)/2 > 0`
-   - 真相文側（`truth_emotion_expression_score_1to5`）は固定真相文対に対する **D-B 診断記録項目** とし、全 8 原型で `Delta_D_truth_p = (Dt01 + Dt11)/2 - (Dt00 + Dt10)/2 >= 0`（`D_ON >= D_OFF`）を確認・記録する。
+   - 真相文側（`truth_emotion_expression_score_1to5`）は固定真相文対に対する **D-B 診断記録項目** とし、全 8 原型で `Delta_D_truth_p = (Dt01 + Dt11)/2 - (Dt00 + Dt10)/2` を記録する（**負値は診断記録するが、単独ではラウンド不合格理由としない**）。
+   - **WP-AK（来歴 10 必須フィールド）**: 各監査作品ラッパーは `experiment_id`, `experiment_instance_id`, `round_id`（厳密 `int`）, `revision`（非空非空白 `str`）, `work_key`, `stimulus_bundle_sha256`, `work_sha256`, `expected_anonymous_id`, `slot_status`, `stage3a_record` の 10 項目を必須とし、欠落時のデフォルト補完を完全廃止する。全 32 作品が同一系列・同一ラウンド・同一刺激束に属し、各 `work_sha256` が固定刺激と完全一致し、同一ラウンド内で匿名 ID 重複がないことを強制する。
+   - **WP-AL（終端状態ホワイトリスト・匿名 ID・補助説明欄）**: 合格可能状態は **`slot_status == "COMPLETED"` のみ**とし、欠落/`None`/`FAILED`/`SKIPPED`/`ERROR`/`UNKNOWN`/`INVALID`/未知文字列はすべて `INVALID` とする。`expected_anonymous_id` と `stage3a_record["anonymous_id"]` の厳密一致を必須化し、`emotion_leak_note`・`fairness_issue_note` は存在必須かつ厳密 `str` 型（`emotion_causal_leak is True` 時は非空、`logical_fairness_pass is False` 時は非空）を強制する。
+   - **WP-AM（Stage 3A 開発専用 96 枠実行管理ランナー `scripts/run_stage3a_96_v5.py`）**: `run_phase2_192_v5.py` から完全分離した開発専用 96 枠ランナーで WP-O 単一 `fd` OS 排他ロック・独立予算チェックポイント（`stage3a_development_budget`）・永続終端状態拘束（初回合格後の追加ラウンド拒否・第 3 ラウンド停止後の履歴省略再起動拒否）・`stage3a_evidence` / `revision_history` の SHA-256 永続出力を実行する。
 4. **ラウンド管理（Gate S1 制御）**:
    - 初期 1 セット（Round 1）＋修正最大 2 回（Round 2, Round 3）＝**最大 3 ラウンド**、各ラウンド全 32 作品一括監査、**最大 96 API 上限**（第 4 ラウンド・97 枠目要求を構造的に拒否）。
    - **初回完全合格ラウンドで即確定**（合格後に追加ラウンドへ進むことを構造的に禁止）。第 3 ラウンド不合格時は正式停止（Gate E へ進まない）。
@@ -133,7 +136,8 @@
 
 1. **刺激ロックの派生メタデータ整合性**:
    - `stimulus_builder_v5.py` および `run_phase2_192_v5.py` は本文改変（1 文字改変 → `STIMULUS_LOCK_SHA256_MISMATCH`）に加え、派生メタデータ（`work_count == 32`, `revision`, `approved_fact_index_sha256`, `length_diagnostics` 再計算一致）の改竄も `STIMULUS_LOCK_METADATA_TAMPERED` で即拒否する。
-2. **Gate S2 正式承認マニフェスト境界**:
-   - Gate E 本番実行（`--mode run`）では、Gate S2 正式承認マニフェスト（`schema_version: JCREATIVE_02_PHASE2C_V5_1_GATE_S2_APPROVAL_MANIFEST`；必須項目：`experiment_id`, `gate_s0_bundle_sha256`, `skeleton_sha256`, `approved_fact_index_sha256`, `work_sha256_map`, `stimulus_bundle_sha256`, `accepted_revision`, `stage3a_evidence_sha256`, `revision_history_sha256`, `gate_s2_decision == "GO_GATE_E"`, `approved_for_gate_e == true`）および `--expected-gate-s2-manifest-sha256` の照合を必須化し、合成フィクスチャ検証経路（`dry-run` / `mock-run`）と本番承認経路（`run`）を厳格に分離する。
+2. **WP-AN（命題対応表の局所化）＆ WP-AO（Gate S2 承認証跡の最終結合）**:
+   - 各命題対応エントリに `sentence_id`（厳密 `int`・0 始まり）, `span_start`（厳密 `int`）, `span_end`（厳密 `int`）, `slot_type`（`BASE` | `I_SLOT` | `D_SLOT` | `QUESTION`）を必須化し、`puzzle[span_start:span_end] == exact_span`、単一文範囲内への完全収容（複数文跨ぎ・全文一括被覆の拒否）、および `HIGH_ONLY` と `I_SLOT` 範囲の完全整合を機械検証する。
+   - Gate E 本番実行（`--mode run`）では、正式骨格ファイル（`--skeleton-path`）、Gate S2 承認マニフェスト（`--gate-s2-manifest-path` / `--expected-gate-s2-manifest-sha256`、`accepted_revision` 非空 `str`・`accepted_round_id` 厳密 `int` 1〜3・`is_synthetic_fixture` 拒否）、および実在する `stage3a_evidence` / `revision_history` ファイル（実バイト列 SHA-256 照合・同一系列検証・8/8 原型＆32/32 作品再検証）の指定を必須化し、骨格からの決定論的再構築と完全一致しなければ送信前に拒否する。
 3. **192 枠評価ランナー実行安全基盤（V4.2 完全継承）**:
    - WP-O 単一 `fd` OS 排他ロック（`fcntl.flock` / `msvcrt.locking`、`st_nlink == 1`、`(st_dev, st_ino)` 照合）、外部予算原本非破壊保護、4 者 `run_id` 一致照合、送信前期待要求独立再構築、匿名 ID 2 段階検証、`UNKNOWN` 再送禁止、累積 192 上限（193 枠目拒否）、旧 4 系列（V3.9〜V4.2）拒否をすべて維持する。

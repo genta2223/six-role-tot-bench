@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Deterministic stimulus builder, validator, and read-only lock verifier for JCREATIVE_02 Phase 2c V5.1.
+"""Deterministic stimulus builder, validator, and read-only lock verifier for JCREATIVE_02 Phase 2c V5.2.
 
 Enforces:
   - WP-AB: fixed skeleton + minimal edit, zero I x D dedicated diff
   - WP-AC: 160..240 chars, within-proto <= 10, matched I/D pairs <= 5, pop means <= 5.0, Delta_L_ID == 0
-  - WP-AD & WP-AG: approved_fact_index_v5_1.json reference integrity, exact_span non-triviality,
-    HIGH_ONLY completeness, sentence-level proposition coverage, STYLE_ONLY whitelist,
-    semantic_change == False, causal_hint_risk == False, reviewer_decision == PASS
-  - WP-AI: derived metadata integrity (work_count, revision, length_diagnostics) and Gate S2 approval manifest
+  - WP-AD, WP-AG, WP-AN: approved_fact_index_v5_1.json reference integrity, localized proposition
+    mapping (sentence_id, span_start, span_end, slot_type), single-sentence span containment,
+    exact puzzle[span_start:span_end] == exact_span, HIGH_ONLY alignment with I_SLOT range,
+    per-sentence local coverage, STYLE_ONLY whitelist
+  - WP-AI & WP-AO: derived metadata integrity and Gate S2 approval manifest verification bound
+    to real stage3a_evidence & revision_history files (SHA-256 + 8/8 & 32/32 re-evaluation + series match)
 """
 
 from __future__ import annotations
@@ -24,9 +26,14 @@ SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
 APPROVED_FACT_INDEX_PATH = BASE_DIR / "specs" / "approved_fact_index_v5_1.json"
 
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import stage3a_gate_v5  # noqa: E402
+
 EXPERIMENT_ID = "JCREATIVE_02_PHASE2C_V5_0"
 REVISION = "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION"
-RELEASE_TAG = "V5_1_STAGE3A_DECISION_AND_FACT_REFERENCE_INTEGRITY"
+RELEASE_TAG = "V5_2_STAGE3A_PROVENANCE_AND_EXECUTION_INTEGRITY"
 SKELETON_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_0_SKELETON_SPEC"
 STIMULUS_LOCK_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_0_STIMULUS_LOCK"
 APPROVED_FACT_INDEX_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_1_APPROVED_FACT_INDEX"
@@ -57,12 +64,17 @@ POPULATION_MEAN_DELTA_D_MAX = 5.0
 MIN_SUBSTANTIVE_SPAN_CHARS = 4
 
 ALLOWED_MAPPING_SCOPES = {"COMMON", "HIGH_ONLY", "STYLE_ONLY"}
+ALLOWED_SLOT_TYPES = {"BASE", "I_SLOT", "D_SLOT", "QUESTION"}
 REQUIRED_MAPPING_FIELDS = (
     "clause_id",
     "source_fact_id",
     "scope",
     "condition",
     "exact_span",
+    "sentence_id",
+    "span_start",
+    "span_end",
+    "slot_type",
     "semantic_change",
     "causal_hint_risk",
     "reviewer_decision",
@@ -85,6 +97,7 @@ GATE_S2_REQUIRED_FIELDS = (
     "approved_fact_index_sha256",
     "work_sha256_map",
     "stimulus_bundle_sha256",
+    "accepted_round_id",
     "accepted_revision",
     "stage3a_evidence_sha256",
     "revision_history_sha256",
@@ -93,11 +106,11 @@ GATE_S2_REQUIRED_FIELDS = (
 )
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 PUNCT_AND_WS_RE = re.compile(r"[\s。、．，！？!?,.\-・（）()「」『』]+")
-SENTENCE_SPLIT_RE = re.compile(r"[。！？!?]+")
+SENTENCE_TOKEN_RE = re.compile(r"[^。！？!?]+[。！？!?]*")
 
 
 class StimulusValidationError(ValueError):
-    """Raised when a V5.0/V5.1 skeleton spec or stimulus lock violates WP-AB/AC/AD/AG/AI or SHA-256."""
+    """Raised when a V5.0..V5.2 skeleton spec or stimulus lock violates WP-AB..WP-AO or SHA-256."""
 
 
 def normalized_char_len(text: str) -> int:
@@ -178,6 +191,36 @@ def _validate_assembly_order(order: Any, num_base_segments: int, pid: str) -> li
     return list(order)
 
 
+def _assemble_single_puzzle_with_ranges(
+    base_segments: list[str],
+    info_text: str,
+    emotion_text: str,
+    fixed_question: str,
+    assembly_order: list[str],
+) -> tuple[str, dict[str, list[int]]]:
+    parts: list[str] = []
+    slot_ranges: dict[str, list[int]] = {}
+    pos = 0
+    for tok in assembly_order:
+        if tok == "info":
+            seg = info_text
+            slot_ranges["I_SLOT"] = [pos, pos + len(seg)]
+        elif tok == "emotion":
+            seg = emotion_text
+            slot_ranges["D_SLOT"] = [pos, pos + len(seg)]
+        elif tok == "question":
+            seg = fixed_question
+            slot_ranges["QUESTION"] = [pos, pos + len(seg)]
+        elif tok.startswith("base:"):
+            idx = int(tok.split(":", 1)[1])
+            seg = base_segments[idx]
+        else:
+            raise StimulusValidationError(f"Unknown assembly token: {tok!r}")
+        parts.append(seg)
+        pos += len(seg)
+    return "".join(parts), slot_ranges
+
+
 def _assemble_single_puzzle(
     base_segments: list[str],
     info_text: str,
@@ -185,20 +228,27 @@ def _assemble_single_puzzle(
     fixed_question: str,
     assembly_order: list[str],
 ) -> str:
-    parts: list[str] = []
-    for tok in assembly_order:
-        if tok == "info":
-            parts.append(info_text)
-        elif tok == "emotion":
-            parts.append(emotion_text)
-        elif tok == "question":
-            parts.append(fixed_question)
-        elif tok.startswith("base:"):
-            idx = int(tok.split(":", 1)[1])
-            parts.append(base_segments[idx])
-        else:
-            raise StimulusValidationError(f"Unknown assembly token: {tok!r}")
-    return "".join(parts)
+    txt, _ = _assemble_single_puzzle_with_ranges(
+        base_segments, info_text, emotion_text, fixed_question, assembly_order
+    )
+    return txt
+
+
+def split_sentences_with_offsets(puzzle: str) -> list[dict[str, Any]]:
+    """Split puzzle into sequential single sentences with exact [start, end) character offsets."""
+    out: list[dict[str, Any]] = []
+    for m in SENTENCE_TOKEN_RE.finditer(puzzle):
+        text = m.group(0)
+        if text.strip():
+            out.append(
+                {
+                    "sentence_id": len(out),
+                    "start": m.start(),
+                    "end": m.end(),
+                    "text": text,
+                }
+            )
+    return out
 
 
 def compute_work_digests(
@@ -238,20 +288,6 @@ def compute_bundle_sha256(
     return hasher.hexdigest()
 
 
-def _extract_non_question_sentences(puzzle: str, fixed_question: str | None = None) -> list[str]:
-    norm = puzzle.replace("\r\n", "\n").replace("\r", "\n").strip()
-    if fixed_question:
-        fq = fixed_question.strip()
-        if fq and norm.endswith(fq):
-            norm = norm[: -len(fq)].strip()
-    raw_sents = [s.strip() for s in SENTENCE_SPLIT_RE.split(norm) if s.strip()]
-    if not fixed_question and len(raw_sents) >= 2:
-        last = raw_sents[-1]
-        if last.endswith(("だろうか", "でしょうか", "のか", "なぜか")):
-            raw_sents = raw_sents[:-1]
-    return raw_sents
-
-
 def validate_clause_mapping_for_work(
     pid: str,
     cond: str,
@@ -260,8 +296,9 @@ def validate_clause_mapping_for_work(
     errors: list[str],
     fact_index: dict[str, Any] | None = None,
     fixed_question: str | None = None,
+    slot_ranges: dict[str, list[int]] | None = None,
 ) -> None:
-    """Validate WP-AD & WP-AG proposition mapping integrity, reference validity, and sentence coverage."""
+    """Validate WP-AD, WP-AG, and WP-AN localized proposition mapping integrity."""
     if not isinstance(mapping, list) or len(mapping) == 0:
         errors.append(f"{pid}__{cond}: clause_to_approved_fact_mapping must be a non-empty list")
         return
@@ -271,10 +308,26 @@ def validate_clause_mapping_for_work(
     style_only_ids: set[str] = idx_obj["style_only_ids"]
     req_high_ids: set[str] = idx_obj["high_only_ids_by_proto"].get(pid, set())
 
+    sentences = split_sentences_with_offsets(puzzle)
+    question_sent_ids: set[int] = set()
+    if fixed_question and sentences:
+        fq = fixed_question.strip()
+        if sentences[-1]["text"].strip() == fq:
+            question_sent_ids.add(sentences[-1]["sentence_id"])
+    elif slot_ranges and "QUESTION" in slot_ranges and sentences:
+        qs, qe = slot_ranges["QUESTION"]
+        for s in sentences:
+            if s["start"] >= qs and s["end"] <= qe:
+                question_sent_ids.add(s["sentence_id"])
+    elif sentences and sentences[-1]["text"].rstrip("。！？!?").endswith(("だろうか", "でしょうか", "のか", "なぜか")):
+        question_sent_ids.add(sentences[-1]["sentence_id"])
+
+    i_slot_range = slot_ranges.get("I_SLOT") if isinstance(slot_ranges, dict) else None
+
     seen_clause_ids: set[str] = set()
     covered_high_ids: set[str] = set()
+    covered_sentence_ids: set[int] = set()
     common_count = 0
-    valid_spans: list[str] = []
     is_low = "_I_LOW_" in cond
     is_high = "_I_HIGH_" in cond
 
@@ -286,6 +339,7 @@ def validate_clause_mapping_for_work(
         for req in REQUIRED_MAPPING_FIELDS:
             if req not in entry:
                 errors.append(f"{prefix}: missing required field '{req}'")
+
         cid = entry.get("clause_id")
         if not isinstance(cid, str) or not cid.strip():
             errors.append(f"{prefix}: clause_id must be non-empty str")
@@ -330,7 +384,27 @@ def validate_clause_mapping_for_work(
         if mcond != cond:
             errors.append(f"{prefix}: condition mismatch {mcond!r} != {cond!r}")
 
+        slot_type = entry.get("slot_type")
+        if slot_type not in ALLOWED_SLOT_TYPES:
+            errors.append(f"{prefix}: INVALID_SLOT_TYPE: {slot_type!r}")
+
+        sent_id = entry.get("sentence_id")
+        s_start = entry.get("span_start")
+        s_end = entry.get("span_end")
+        sent_ok = type(sent_id) is int and 0 <= sent_id < len(sentences)
+        if not sent_ok:
+            errors.append(f"{prefix}: INVALID_SENTENCE_ID: {sent_id!r} not in 0..{len(sentences) - 1}")
+
+        range_ok = (
+            type(s_start) is int
+            and type(s_end) is int
+            and 0 <= s_start < s_end <= len(puzzle)
+        )
+        if not range_ok:
+            errors.append(f"{prefix}: INVALID_SPAN_RANGE: [{s_start!r}, {s_end!r}) for len={len(puzzle)}")
+
         span = entry.get("exact_span")
+        span_valid = False
         if not isinstance(span, str) or span == "":
             errors.append(f"{prefix}: exact_span must be non-empty str")
         elif not span.strip():
@@ -344,7 +418,32 @@ def validate_clause_mapping_for_work(
             elif span not in puzzle:
                 errors.append(f"{prefix}: EXACT_SPAN_NOT_IN_PUZZLE: {span!r}")
             else:
-                valid_spans.append(span)
+                span_valid = True
+
+        if span_valid and range_ok:
+            if puzzle[s_start:s_end] != span:
+                errors.append(
+                    f"{prefix}: SPAN_OFFSET_MISMATCH: puzzle[{s_start}:{s_end}] != exact_span"
+                )
+            elif sent_ok:
+                target_sent = sentences[sent_id]
+                if not (target_sent["start"] <= s_start and s_end <= target_sent["end"]):
+                    errors.append(
+                        f"{prefix}: SPAN_EXCEEDS_SINGLE_SENTENCE: [{s_start},{s_end}) not within sentence {sent_id} [{target_sent['start']},{target_sent['end']})"
+                    )
+                else:
+                    covered_sentence_ids.add(sent_id)
+
+        # WP-AN: HIGH_ONLY mapping must have slot_type == I_SLOT and lie within information_slots["HIGH"] range
+        if scope == "HIGH_ONLY":
+            if slot_type != "I_SLOT":
+                errors.append(f"{prefix}: HIGH_ONLY_SLOT_TYPE_MISMATCH: {slot_type!r} != 'I_SLOT'")
+            if range_ok and i_slot_range is not None:
+                istart, iend = i_slot_range
+                if not (istart <= s_start and s_end <= iend):
+                    errors.append(
+                        f"{prefix}: HIGH_ONLY_OUTSIDE_I_SLOT_RANGE: [{s_start},{s_end}) not within I_SLOT [{istart},{iend})"
+                    )
 
         if type(entry.get("semantic_change")) is not bool or entry.get("semantic_change") is not False:
             errors.append(f"{prefix}: semantic_change must be False")
@@ -363,13 +462,14 @@ def validate_clause_mapping_for_work(
                 f"{pid}__{cond}: MISSING_HIGH_ONLY_FACT_MAPPING: missing {missing_high}"
             )
 
-    # WP-AG sentence-level proposition coverage check
-    non_q_sents = _extract_non_question_sentences(puzzle, fixed_question=fixed_question)
-    for sidx, sent in enumerate(non_q_sents):
-        covered = any((sp in sent) or (sent in sp) for sp in valid_spans)
-        if not covered:
+    # WP-AN: Every non-question single sentence must have at least 1 valid localized mapping
+    for s in sentences:
+        sid = s["sentence_id"]
+        if sid in question_sent_ids:
+            continue
+        if sid not in covered_sentence_ids:
             errors.append(
-                f"{pid}__{cond}: UNCOVERED_PROPOSITION_SENTENCE[{sidx}]: {sent[:24]!r}"
+                f"{pid}__{cond}: UNCOVERED_PROPOSITION_SENTENCE[{sid}]: {s['text'][:24]!r}"
             )
 
 
@@ -539,7 +639,7 @@ def build_locked_stimulus_bundle(
     expected_prototypes_v3: dict[str, dict[str, Any]] | None = None,
     fact_index: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Deterministically build and strictly validate the 32-work V5.1 stimulus lock bundle."""
+    """Deterministically build and strictly validate the 32-work V5.2 stimulus lock bundle."""
     errors: list[str] = []
     if not isinstance(skeleton_spec, dict):
         raise StimulusValidationError("skeleton_spec must be a dict")
@@ -642,9 +742,10 @@ def build_locked_stimulus_bundle(
             all_mappings = []
 
         assembled_puzzles: dict[str, str] = {}
+        assembled_ranges: dict[str, dict[str, list[int]]] = {}
         for cond in CONDITIONS:
             i_key, d_key = CONDITION_FACTORS[cond]
-            puzzle = _assemble_single_puzzle(
+            puzzle, sranges = _assemble_single_puzzle_with_ranges(
                 base_segments,
                 info_slots[i_key],
                 emotion_slots[d_key],
@@ -652,6 +753,7 @@ def build_locked_stimulus_bundle(
                 assembly_order,
             )
             assembled_puzzles[cond] = puzzle
+            assembled_ranges[cond] = sranges
 
         verify_four_condition_differential_independence(
             pid=pid,
@@ -686,6 +788,7 @@ def build_locked_stimulus_bundle(
                 errors,
                 fact_index=idx_obj,
                 fixed_question=fixed_question,
+                slot_ranges=assembled_ranges[cond],
             )
             digests = compute_work_digests(pid, cond, puzzle, truth, cond_mapping)
             work_obj = {
@@ -694,6 +797,7 @@ def build_locked_stimulus_bundle(
                 "condition_id": cond,
                 "puzzle": puzzle,
                 "truth": truth,
+                "slot_ranges": assembled_ranges[cond],
                 **digests,
                 "clause_to_approved_fact_mapping": cond_mapping,
             }
@@ -730,11 +834,7 @@ def verify_locked_stimulus_bundle(
     expected_prototypes_v3: dict[str, dict[str, Any]] | None = None,
     fact_index: dict[str, Any] | None = None,
 ) -> tuple[bool, dict[str, dict[str, Any]], list[str]]:
-    """Strictly read-only verification of a locked 32-work V5.1 stimulus bundle.
-
-    Detects 1-char tamper, derived metadata tamper (work_count, revision, length_diagnostics),
-    fact reference violations, and optional skeleton reconstruction mismatch.
-    """
+    """Strictly read-only verification of a locked 32-work V5.2 stimulus bundle."""
     errors: list[str] = []
     if not isinstance(lock_doc, dict):
         return False, {}, ["STIMULUS_LOCK_INVALID: lock document must be dict"]
@@ -749,7 +849,6 @@ def verify_locked_stimulus_bundle(
         errors.append(
             f"STIMULUS_LOCK_INVALID: experiment_id={lock_doc.get('experiment_id')!r}"
         )
-    # WP-AI: Derived metadata integrity checks
     if lock_doc.get("revision") != REVISION:
         errors.append(
             f"STIMULUS_LOCK_METADATA_TAMPERED: revision={lock_doc.get('revision')!r} != {REVISION!r}"
@@ -824,7 +923,15 @@ def verify_locked_stimulus_bundle(
         if isinstance(stored_work_sha_map, dict) and stored_work_sha_map.get(wk) != digests["work_sha256"]:
             errors.append(f"STIMULUS_LOCK_SHA256_MISMATCH:{wk}:work_sha256_map")
 
-        validate_clause_mapping_for_work(pid, cond, puzzle, mapping, errors, fact_index=idx_obj)
+        validate_clause_mapping_for_work(
+            pid,
+            cond,
+            puzzle,
+            mapping,
+            errors,
+            fact_index=idx_obj,
+            slot_ranges=w.get("slot_ranges"),
+        )
         works_by_key[wk] = w
         computed_work_sha_map[wk] = digests["work_sha256"]
 
@@ -864,7 +971,6 @@ def verify_locked_stimulus_bundle(
                 errors.append(f"{pid}: TRUTH_D_ON_MISMATCH_V3_IMMUTABLE")
 
     recomputed_diag = compute_and_validate_length_diagnostics(works_by_key, errors)
-    # WP-AI: Reject metadata tamper on length_diagnostics even when puzzle text is untouched
     if lock_doc.get("length_diagnostics") != recomputed_diag:
         errors.append("STIMULUS_LOCK_METADATA_TAMPERED: length_diagnostics mismatch")
 
@@ -893,8 +999,11 @@ def verify_gate_s2_approval_manifest(
     expected_skeleton_sha256: str = "",
     expected_approved_fact_index_sha256: str = "",
     expected_work_sha256_map: dict[str, str] | None = None,
+    stage3a_evidence_path: pathlib.Path | None = None,
+    revision_history_path: pathlib.Path | None = None,
+    allow_synthetic_fixture: bool = False,
 ) -> tuple[bool, dict[str, Any], list[str]]:
-    """Strictly read-only verification of a Gate S2 formal approval manifest (WP-AI)."""
+    """Strictly read-only verification of a Gate S2 formal approval manifest + real evidence (WP-AO)."""
     if not manifest_path.is_file():
         return False, {}, [f"GATE_S2_MANIFEST_NOT_FOUND: {manifest_path}"]
     raw = manifest_path.read_bytes()
@@ -923,6 +1032,18 @@ def verify_gate_s2_approval_manifest(
     if doc.get("approved_for_gate_e") is not True:
         errors.append("GATE_S2_NOT_APPROVED:approved_for_gate_e_not_true")
 
+    # WP-AO: Reject synthetic fixture approval in production
+    if doc.get("is_synthetic_fixture") is True and not allow_synthetic_fixture:
+        errors.append("GATE_S2_SYNTHETIC_FIXTURE_FORBIDDEN_IN_APPROVAL")
+
+    # WP-AO: Strict accepted_revision & accepted_round_id validation
+    acc_rev = doc.get("accepted_revision")
+    if type(acc_rev) is not str or not acc_rev.strip():
+        errors.append(f"GATE_S2_INVALID_ACCEPTED_REVISION:{acc_rev!r}")
+    acc_rid = doc.get("accepted_round_id")
+    if type(acc_rid) is not int or acc_rid < 1 or acc_rid > stage3a_gate_v5.MAX_ROUNDS:
+        errors.append(f"GATE_S2_INVALID_ACCEPTED_ROUND_ID:{acc_rid!r}")
+
     for sha_field in (
         "gate_s0_bundle_sha256",
         "skeleton_sha256",
@@ -945,6 +1066,74 @@ def verify_gate_s2_approval_manifest(
         errors.append("GATE_S2_MANIFEST_FACT_INDEX_SHA_MISMATCH")
     if expected_work_sha256_map is not None and doc.get("work_sha256_map") != expected_work_sha256_map:
         errors.append("GATE_S2_MANIFEST_WORK_SHA256_MAP_MISMATCH")
+
+    # WP-AO: Verify actual stage3a_evidence and revision_history files on disk (no fabricated hashes!)
+    if stage3a_evidence_path is None or not stage3a_evidence_path.is_file():
+        errors.append("GATE_S2_EVIDENCE_FILE_MISSING")
+    if revision_history_path is None or not revision_history_path.is_file():
+        errors.append("GATE_S2_REVISION_HISTORY_FILE_MISSING")
+
+    if (
+        stage3a_evidence_path is not None
+        and stage3a_evidence_path.is_file()
+        and revision_history_path is not None
+        and revision_history_path.is_file()
+    ):
+        ev_bytes = stage3a_evidence_path.read_bytes()
+        hist_bytes = revision_history_path.read_bytes()
+        ev_sha = hashlib.sha256(ev_bytes).hexdigest()
+        hist_sha = hashlib.sha256(hist_bytes).hexdigest()
+        if ev_sha != doc.get("stage3a_evidence_sha256"):
+            errors.append(
+                f"GATE_S2_EVIDENCE_SHA256_MISMATCH: actual={ev_sha} != manifest={doc.get('stage3a_evidence_sha256')}"
+            )
+        if hist_sha != doc.get("revision_history_sha256"):
+            errors.append(
+                f"GATE_S2_HISTORY_SHA256_MISMATCH: actual={hist_sha} != manifest={doc.get('revision_history_sha256')}"
+            )
+        try:
+            ev_doc = json.loads(ev_bytes.decode("utf-8"))
+            hist_doc = json.loads(hist_bytes.decode("utf-8"))
+        except Exception as exc:
+            errors.append(f"GATE_S2_EVIDENCE_PARSE_ERROR: {exc}")
+        else:
+            if ev_doc.get("experiment_id") != stage3a_gate_v5.STAGE3A_DEV_EXPERIMENT_ID:
+                errors.append(
+                    f"GATE_S2_EVIDENCE_WRONG_SERIES: {ev_doc.get('experiment_id')!r}"
+                )
+            if hist_doc.get("experiment_id") != ev_doc.get("experiment_id") or (
+                hist_doc.get("experiment_instance_id") != ev_doc.get("experiment_instance_id")
+            ):
+                errors.append("GATE_S2_CROSS_SERIES_EVIDENCE_TRANSPLANT_DETECTED")
+            if hist_doc.get("terminal_decision") != "GATE_S1_PASS_READY_FOR_S2":
+                errors.append(f"GATE_S2_HISTORY_NOT_PASSED:{hist_doc.get('terminal_decision')!r}")
+            if hist_doc.get("accepted_round_id") != acc_rid or hist_doc.get("accepted_revision") != acc_rev:
+                errors.append("GATE_S2_HISTORY_ACCEPTED_ROUND_OR_REV_MISMATCH")
+            if ev_doc.get("round_id") != acc_rid or ev_doc.get("revision") != acc_rev:
+                errors.append("GATE_S2_EVIDENCE_ROUND_OR_REV_MISMATCH")
+            if ev_doc.get("stimulus_bundle_sha256") != doc.get("stimulus_bundle_sha256"):
+                errors.append("GATE_S2_EVIDENCE_STIMULUS_BUNDLE_MISMATCH")
+            if ev_doc.get("work_sha256_map") != doc.get("work_sha256_map"):
+                errors.append("GATE_S2_EVIDENCE_WORK_SHA256_MAP_MISMATCH")
+
+            # Re-evaluate all 32 works & 8 prototypes from raw works_records (blocks 7/8 approval!)
+            try:
+                re_eval = stage3a_gate_v5.evaluate_round_stage3a(
+                    round_id=acc_rid if type(acc_rid) is int else 0,
+                    revision=acc_rev if type(acc_rev) is str else "",
+                    works_records=ev_doc.get("works_records", []),
+                    expected_experiment_id=stage3a_gate_v5.STAGE3A_DEV_EXPERIMENT_ID,
+                    expected_instance_id=ev_doc.get("experiment_instance_id"),
+                    expected_stimulus_bundle_sha256=doc.get("stimulus_bundle_sha256"),
+                    expected_work_sha256_map=doc.get("work_sha256_map"),
+                )
+                if not re_eval["round_passed"] or re_eval["works_pass_count"] != 32 or re_eval["prototype_failures"]:
+                    errors.append(
+                        f"GATE_S2_EVIDENCE_NOT_8_OF_8_PASS: pass={re_eval['works_pass_count']}/32, "
+                        f"proto_failures={re_eval['prototype_failures']}"
+                    )
+            except stage3a_gate_v5.GateS1GuardError as exc:
+                errors.append(f"GATE_S2_EVIDENCE_REEVAL_FAILED: {exc}")
 
     return len(errors) == 0, doc, errors
 
@@ -984,10 +1173,10 @@ def load_and_verify_stimulus_lock_file(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="JCREATIVE_02 Phase 2c V5.1 deterministic stimulus builder & lock verifier"
+        description="JCREATIVE_02 Phase 2c V5.2 deterministic stimulus builder & lock verifier"
     )
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--build-from-skeleton", type=str, help="Path to V5.0/V5.1 skeleton JSON")
+    group.add_argument("--build-from-skeleton", type=str, help="Path to V5 skeleton JSON")
     group.add_argument("--verify-lock", type=str, help="Path to locked 32-work stimulus JSON")
     parser.add_argument("--out-lock", type=str, default="", help="Output path for locked stimulus JSON")
     parser.add_argument("--skeleton", type=str, default="", help="Optional skeleton JSON for cross-check")

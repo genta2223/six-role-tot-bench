@@ -1763,6 +1763,8 @@ def run_pipeline(
     skeleton_path: pathlib.Path | None = None,
     gate_s2_manifest_path: pathlib.Path | None = None,
     expected_gate_s2_manifest_sha256: str = "",
+    stage3a_evidence_path: pathlib.Path | None = None,
+    revision_history_path: pathlib.Path | None = None,
 ) -> dict[str, Any]:
     if mode not in SUPPORTED_MODES:
         raise RunnerGuardError(f"UNSUPPORTED_EXECUTION_MODE: {mode!r}")
@@ -1826,6 +1828,11 @@ def run_pipeline(
                     verify_phase2_lock_v5_s0.MANIFEST_PATH.read_text(encoding="utf-8")
                 ).get("bundle_sha256", "DRYRUN_UNSEALED")
 
+        # WP-AO: In production run mode, skeleton_path + Gate S2 manifest + real evidence files are mandatory
+        if mode == "run" and skeleton_path is None:
+            raise RunnerGuardError(
+                "SKELETON_PATH_REQUIRED_IN_PROD_RUN: --skeleton-path is mandatory for --mode run"
+            )
         # Verify locked 32-work stimulus file strictly read-only BEFORE any lock/budget/send
         protos, atoms, prompts = load_specs_and_prompts(snapshot)
         ok_stim, stim_doc, works_by_key, stim_errs = stimulus_builder_v5.load_and_verify_stimulus_lock_file(
@@ -1838,7 +1845,7 @@ def run_pipeline(
             raise RunnerGuardError(f"STIMULUS_LOCK_SHA256_MISMATCH: {'; '.join(stim_errs)}")
         stimulus_sha = stim_doc["bundle_sha256"]
 
-        # WP-AI: Optional or production Gate S2 formal approval manifest verification
+        # WP-AI & WP-AO: Optional or production Gate S2 formal approval manifest + real evidence verification
         if mode == "run" and gate_s2_manifest_path is None:
             raise RunnerGuardError(
                 "GATE_S2_MANIFEST_REQUIRED: --gate-s2-manifest-path is mandatory for --mode run"
@@ -1847,6 +1854,10 @@ def run_pipeline(
             if mode == "run" and not expected_gate_s2_manifest_sha256.strip():
                 raise RunnerGuardError(
                     "EXPECTED_GATE_S2_MANIFEST_SHA256_REQUIRED: mandatory for --mode run"
+                )
+            if mode == "run" and (stage3a_evidence_path is None or revision_history_path is None):
+                raise RunnerGuardError(
+                    "GATE_S2_EVIDENCE_FILES_REQUIRED_IN_PROD_RUN: --stage3a-evidence-path and --revision-history-path are mandatory for --mode run"
                 )
             fact_idx = stimulus_builder_v5.load_approved_fact_index()
             ok_s2, _, s2_errs = stimulus_builder_v5.verify_gate_s2_approval_manifest(
@@ -1857,6 +1868,9 @@ def run_pipeline(
                 expected_skeleton_sha256=stim_doc.get("skeleton_sha256", ""),
                 expected_approved_fact_index_sha256=fact_idx["sha256"],
                 expected_work_sha256_map=stim_doc.get("work_sha256_map"),
+                stage3a_evidence_path=stage3a_evidence_path,
+                revision_history_path=revision_history_path,
+                allow_synthetic_fixture=False,
             )
             if not ok_s2:
                 raise RunnerGuardError(f"GATE_S2_APPROVAL_FAILED: {'; '.join(s2_errs)}")
@@ -2382,6 +2396,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skeleton-path", type=str, default="", help="Optional V5 skeleton JSON for reconstruction check")
     parser.add_argument("--gate-s2-manifest-path", type=str, default="", help="Gate S2 formal approval manifest JSON")
     parser.add_argument("--expected-gate-s2-manifest-sha256", type=str, default="", help="Expected Gate S2 manifest SHA-256")
+    parser.add_argument("--stage3a-evidence-path", type=str, default="", help="Gate S1 Stage 3A evidence JSON")
+    parser.add_argument("--revision-history-path", type=str, default="", help="Gate S1 revision history JSON")
     parser.add_argument("--out-dir", type=str, default="", help="Output directory (mandatory for run/analyze)")
     parser.add_argument("--resume", action="store_true", help="Resume from existing log")
     parser.add_argument("--expected-bundle-sha256", type=str, default="", help="Mandatory for run & prod analyze")
@@ -2406,6 +2422,8 @@ def main(argv: list[str] | None = None) -> int:
     budget_p = pathlib.Path(args.budget_checkpoint_path) if args.budget_checkpoint_path else None
     skel_p = pathlib.Path(args.skeleton_path) if args.skeleton_path else None
     s2_p = pathlib.Path(args.gate_s2_manifest_path) if args.gate_s2_manifest_path else None
+    ev_p = pathlib.Path(args.stage3a_evidence_path) if args.stage3a_evidence_path else None
+    hist_p = pathlib.Path(args.revision_history_path) if args.revision_history_path else None
     try:
         summary = run_pipeline(
             mode=args.mode,
@@ -2421,6 +2439,8 @@ def main(argv: list[str] | None = None) -> int:
             skeleton_path=skel_p,
             gate_s2_manifest_path=s2_p,
             expected_gate_s2_manifest_sha256=args.expected_gate_s2_manifest_sha256,
+            stage3a_evidence_path=ev_p,
+            revision_history_path=hist_p,
         )
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return compute_cli_exit_code(summary)
