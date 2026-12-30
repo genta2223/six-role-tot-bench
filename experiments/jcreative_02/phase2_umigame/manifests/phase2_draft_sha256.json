@@ -1,0 +1,57 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2_DRAFT_MANIFEST_V1",
+  "file_count": 10,
+  "bundle_sha256": "5c825aeed6618908f9f4b82bc66e2a83c4a1d47fc98974d1090e8dfd5a9897cc",
+  "files": [
+    {
+      "path": "docs/PHASE2_DESIGN_DRAFT_V1.md",
+      "bytes": 11395,
+      "sha256": "9970cd26928faaf23f0e13937af0bc7c33feebe837c6e27ecfe7eca813abd4bf"
+    },
+    {
+      "path": "prompts/eval_stage2_initial_solve.md",
+      "bytes": 1820,
+      "sha256": "89dcf9e2551b26286d8801f4e5643f2b2188839131422be4d6f4d7b09b4aad84"
+    },
+    {
+      "path": "prompts/eval_stage3_manipulation_check.md",
+      "bytes": 3513,
+      "sha256": "700533b4389d7df51eace69c1e754d3131ab3bde0313cfb6e6bd0daf43b0cfc1"
+    },
+    {
+      "path": "prompts/eval_stage4_post_reveal.md",
+      "bytes": 1737,
+      "sha256": "11d716813668d3e01cf7ce07dbb1a21e3b86550b61e16bd7de42fbb04fa9b1e5"
+    },
+    {
+      "path": "prompts/gen_C00_I_HIGH_D_OFF.md",
+      "bytes": 2482,
+      "sha256": "877db5f9d1683f500bafb50948161f1bb6fcb270d28ca42fd81c8577152a5e08"
+    },
+    {
+      "path": "prompts/gen_C01_I_HIGH_D_ON.md",
+      "bytes": 2635,
+      "sha256": "a92835bac0d2b25b66253e20859083f8529fdc78d2ef4ddb906282b4a8945c61"
+    },
+    {
+      "path": "prompts/gen_C10_I_LOW_D_OFF.md",
+      "bytes": 2564,
+      "sha256": "1e48004d39b96ef00739b6097ae341ae7f39e438d5fa4c9a3fc0df19b227c686"
+    },
+    {
+      "path": "prompts/gen_C11_I_LOW_D_ON.md",
+      "bytes": 2717,
+      "sha256": "981a2f044e339d6c8c92666b2ca2ffc782deb146ffc6bd4cee6b8008a648b3e0"
+    },
+    {
+      "path": "scripts/verify_phase2_draft.py",
+      "bytes": 11802,
+      "sha256": "9e84fd94ba5f8814630c7378d4275b36bf3392da9d63ddce5fc0dc755b2fd7fa"
+    },
+    {
+      "path": "specs/prototypes_8_draft.json",
+      "bytes": 24937,
+      "sha256": "8c5797c52ad901b0878fa750f6a6805efd7de00a1308a59659a3d6748aeb820b"
+    }
+  ]
+}
