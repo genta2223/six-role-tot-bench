@@ -163,3 +163,20 @@
 - `V3.3-M-05`: ローカル SDK 構築失敗を科学的 `HALTED_WORK_LOCK` へ誤分類せず `HALTED_TECHNICAL`（CLI 非ゼロ）へ厳格分離。
 - `V3.3-M-06`: P1 の温かさ上昇条件が記述的平均差 `mean_delta > 0.0`（統計的有意上昇とは別）であることを正本・ロック JSON・`interpretation_note` へ明記。
 - `V3.3-m-01`〜`m-05`: 1 原型 HOLD 時 232 上限／231 件表記正確化、全スクリプト docstring の V3.4 継承同期、`PHASE1_OVERLAP_COMPARISON_V3.md` V3.4 継承注記、`R-106` 順序変更感度・`R-110` 非ゼロ分子比率（7/63 vs 7/64）補強、`phase2_v3_4_sha256.json` 封印。
+
+---
+
+# V3.4 → V3.5 最終監査指摘全件対応表（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.4`）
+
+## BLOCKER（V3.4-B-01・唯一 BLOCKER）
+
+| ID | 指摘概要 | V3.5 解消内容 |
+|---|---|---|
+| `V3.4-B-01` | 台帳・結果ログの `payload_sha256` / `prompt_sha256` の相互一致のみで、正式親作品・解き手回答からの独立再構築照合が未実施 | `build_stage_request_materials()` を導入し、`validate_experiment_store()`（`analyze`・`resume` 双方）で検証済みスナップショット・保存済み親記録・`request_anonymous_id` から期待 `payload`/`prompt` を決定論的に再構築照合。不一致は即 `INTEGRITY_ERROR`（`RECONSTRUCTED_PAYLOAD_MISMATCH` / `RECONSTRUCTED_PROMPT_MISMATCH`） |
+
+## MAJOR（V3.4-M-01〜M-04）
+
+- `V3.4-M-01`: 正式 Stage 順（`stage1 → stage3a → stage2a → stage2b → stage3b → stage4a → stage4b`）を正本・ロック JSON・`validate_experiment_store()` に固定し、Stage 間逆転を `INTEGRITY_ERROR`（`INVALID_STAGE_ORDER`）で拒否（同一 Stage 内順序は順序ハッシュ監査）。
+- `V3.4-M-02`: `unknown_counts_by_stage` / `successful_model_responses_by_stage` を毎レポートへ追加。Stage 1 全 32 試行が `UNKNOWN`（正常応答 0 件）なら `HALTED_TECHNICAL`（`ALL_STAGE1_TRANSPORT_ERRORS` / CLI 非ゼロ終了）へ分離分類（再送 0 回維持）。
+- `V3.4-M-03`: `validate_human_audit_public_no_leaks()` に NFKC 正規化＋ASCII 英数字境界 `(?<![A-Za-z0-9])...(?![A-Za-z0-9])` を導入し、日本語隣接識別子（「これはstage2aの回答です」等）および全辞書キー（`{"stage2a": "a"}` 等）を一貫検出して公開停止。
+- `V3.4-M-04`: 固定真相文の外部照合可能性と方式 A（アクセス遮断前提）を正本・ロック JSON・`blinding_protocol_note` へ明記し、公開パッケージと非公開対応表に共通の独立ランダム `export_pair_id` を刻印。`phase2_v3_5_sha256.json` を封印。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict whitelist payload builders and leak guards for JCREATIVE_02 Phase 2 (V3.4 inherited)."""
+"""Strict whitelist payload builders and leak guards for JCREATIVE_02 Phase 2 (V3.5 inherited)."""
 
 from __future__ import annotations
 

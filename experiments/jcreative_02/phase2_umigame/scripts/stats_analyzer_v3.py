@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.4)."""
+"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.5)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import math
 import random
 import re
 import secrets
+import unicodedata
 from typing import Any
 
 DEFAULT_SEED = 20261230
@@ -19,6 +20,12 @@ CONDITIONS_4 = [
     "C10_I_LOW_D_OFF",
     "C11_I_LOW_D_ON",
 ]
+
+HUMAN_AUDIT_BLINDING_PROTOCOL_NOTE = (
+    "方式A（アクセス遮断前提）: 公開原型仕様の固定真相文を参照すると原型および情緒条件の照合が可能であるため、"
+    "人間監査では評価者へ本公開パッケージ（human_audit_public.json）のみを提供し、"
+    "公開仕様・生成プロンプト・非公開対応表へのアクセスを遮断する前提で運用する。"
+)
 
 HUMAN_AUDIT_FORBIDDEN_KEYS = {
     "condition_id",
@@ -33,11 +40,12 @@ HUMAN_AUDIT_FORBIDDEN_KEYS = {
 }
 
 HUMAN_AUDIT_LEAK_RE = re.compile(
-    r"(?:C00_I_HIGH_D_OFF|C01_I_HIGH_D_ON|C10_I_LOW_D_OFF|C11_I_LOW_D_ON"
-    r"|\bC00\b|\bC01\b|\bC10\b|\bC11\b"
-    r"|\bI_HIGH\b|\bI_LOW\b|\bD_ON\b|\bD_OFF\b"
-    r"|\bP2_U0[1-8]\b"
-    r"|\bstage1\b|\bstage2a\b|\bstage2b\b|\bstage3a\b|\bstage3b\b|\bstage4a\b|\bstage4b\b)",
+    r"(?<![A-Za-z0-9])(?:"
+    r"C00_I_HIGH_D_OFF|C01_I_HIGH_D_ON|C10_I_LOW_D_OFF|C11_I_LOW_D_ON"
+    r"|C00|C01|C10|C11|I_HIGH|I_LOW|D_ON|D_OFF"
+    r"|P2_U0[1-8]"
+    r"|stage(?:1|2a|2b|3a|3b|4a|4b)"
+    r")(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
 
@@ -46,24 +54,32 @@ class HumanAuditBlindLeakError(ValueError):
     """Raised when forbidden metadata or blind identifiers leak into human_audit_public."""
 
 
+def _check_leak_string(text: str, location: str) -> None:
+    norm = unicodedata.normalize("NFKC", text)
+    m = HUMAN_AUDIT_LEAK_RE.search(norm)
+    if m:
+        raise HumanAuditBlindLeakError(
+            f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked token '{m.group(0)}' at {location}"
+        )
+
+
 def validate_human_audit_public_no_leaks(obj: Any, path: str = "root") -> None:
-    """Recursively scan all keys and string values (incl. free text) before publication (V3.3-M-02)."""
+    """Recursively scan ALL dict keys and ALL string values (incl. JP-adjacent & NFKC) (V3.4-M-03)."""
     if isinstance(obj, dict):
         for k, v in obj.items():
-            if str(k) in HUMAN_AUDIT_FORBIDDEN_KEYS:
+            ks = str(k)
+            ks_norm = unicodedata.normalize("NFKC", ks).lower()
+            if ks_norm in HUMAN_AUDIT_FORBIDDEN_KEYS:
                 raise HumanAuditBlindLeakError(
-                    f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: forbidden key '{k}' at {path}"
+                    f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: forbidden key '{ks}' at {path}"
                 )
-            validate_human_audit_public_no_leaks(v, f"{path}.{k}")
+            _check_leak_string(ks, f"{path}.<key:{ks}>")
+            validate_human_audit_public_no_leaks(v, f"{path}.{ks}")
     elif isinstance(obj, list):
         for i, item in enumerate(obj):
             validate_human_audit_public_no_leaks(item, f"{path}[{i}]")
     elif isinstance(obj, str):
-        m = HUMAN_AUDIT_LEAK_RE.search(obj)
-        if m:
-            raise HumanAuditBlindLeakError(
-                f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked token '{m.group(0)}' at {path}"
-            )
+        _check_leak_string(obj, path)
 
 
 def compute_prototype_deltas(
@@ -371,6 +387,7 @@ def build_human_audit_package(
     del seed  # Presentation order & public IDs are strictly independent of extraction seed (V3.3-M-01)
     sys_rng = secrets.SystemRandom()
     ordered_works = _shuffle_no_adjacent_prototype(sampled_works, sys_rng)
+    export_pair_id = f"PAIR_{secrets.token_hex(8).upper()}"
 
     public_package: list[dict[str, Any]] = []
     private_key_map: list[dict[str, Any]] = []
@@ -418,6 +435,8 @@ def build_human_audit_package(
 
         public_package.append(
             {
+                "export_pair_id": export_pair_id,
+                "blinding_protocol_note": HUMAN_AUDIT_BLINDING_PROTOCOL_NOTE,
                 "anonymous_id": anon_id,
                 "puzzle": w.get("puzzle", ""),
                 "truth": w.get("truth", ""),
@@ -434,6 +453,7 @@ def build_human_audit_package(
         )
         private_key_map.append(
             {
+                "export_pair_id": export_pair_id,
                 "anonymous_id": anon_id,
                 "prototype_id": pid,
                 "condition_id": cond,
