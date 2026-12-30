@@ -1,12 +1,12 @@
 {
-  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_2_GATE_S0",
-  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2C-V5.1-GATE-S0-REAUDIT",
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_3_GATE_S0",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2C-V5.2-GATE-S0-REAUDIT",
   "experiment_id": "JCREATIVE_02_PHASE2C_V5_0",
   "stage3a_dev_experiment_id": "JCREATIVE_02_PHASE2C_V5_STAGE3A_DEV",
   "revision": "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION",
-  "release_tag": "V5_2_STAGE3A_PROVENANCE_AND_EXECUTION_INTEGRITY",
+  "release_tag": "V5_3_STAGE3A_RESUME_AND_EVIDENCE_INTEGRITY",
   "gate": "GATE_S0_PRE_STIMULUS_DESIGN_LOCK",
-  "status": "GATE_S0_FINAL_LOCK_CANDIDATE_V5_2",
+  "status": "GATE_S0_FINAL_LOCK_CANDIDATE_V5_3",
   "architecture_id": "FIXED_STIMULUS_DUAL_SOLVER_BLIND_EVAL_192",
   "d_definition": "D-B_COMPOSITE_PUZZLE_AND_TRUTH",
   "d_scope_disclaimer": "Dは問題文と真相文の複合操作（D-B）であり、問題文単独効果とは主張しない。I_HIGHとI_LOWの間で真相文は完全共通とする。",
@@ -175,11 +175,12 @@
     },
     "wp_ak_al_am_provenance_and_runner": {
       "dev_runner": "scripts/run_stage3a_96_v5.py",
-      "required_wrapper_fields_10": [
+      "required_wrapper_fields_11": [
         "experiment_id",
         "experiment_instance_id",
         "round_id",
         "revision",
+        "slot_id",
         "work_key",
         "stimulus_bundle_sha256",
         "work_sha256",
@@ -187,6 +188,17 @@
         "slot_status",
         "stage3a_record"
       ],
+      "wp_ap_pre_send_active_round_lock_fields_7": [
+        "active_round_id",
+        "active_revision",
+        "active_revision_reason",
+        "active_stimulus_bundle_sha256",
+        "active_skeleton_sha256",
+        "active_work_sha256_map",
+        "active_gate_s0_bundle_sha256"
+      ],
+      "wp_aq_raw_parsed_and_request_digest_binding": true,
+      "wp_ar_independent_terminal_state_reconstruction": true,
       "slot_status_pass_whitelist": ["COMPLETED"],
       "auxiliary_note_fields_strict_str": ["emotion_leak_note", "fairness_issue_note"],
       "single_fd_os_exclusive_lock": true,
@@ -242,8 +254,25 @@
       "approved_for_gate_e"
     ],
     "require_real_evidence_files_sha256_and_8of8_reeval": true,
+    "require_live_production_evidence_in_prod_run": {
+      "execution_mode": "run",
+      "is_mock": false,
+      "response_origin": "LIVE_GEMINI_API",
+      "slot_status": "COMPLETED",
+      "cli_override_allowed": false
+    },
+    "require_revision_history_rounds_continuity": true,
     "require_skeleton_path_reconstruction_in_prod_run": true,
     "reject_synthetic_fixture_flag_in_approval": true,
+    "wp_at_staged_approval_gates": {
+      "gate_s0_a": {"description": "科学的刺激設計・構築規則固定", "api_budget": 0},
+      "gate_s1_a": {"description": "8原型骨格・32作品・命題対応の構築＆機械検証", "api_budget": 0},
+      "gate_s0_b": {"description": "Stage 3A 96枠実行安全基盤承認", "api_budget": 0},
+      "gate_s1_b": {"description": "Stage 3A 独立盲検監査", "api_budget": 96},
+      "gate_s2": {"description": "監査済み32作品の正式固定", "api_budget": 0},
+      "gate_e": {"description": "確認的盲検評価", "api_budget": 192},
+      "post_construction_threshold_change_prohibited": true
+    },
     "required_gate_s2_decision": "GO_GATE_E",
     "required_approved_for_gate_e": true,
     "derived_metadata_tamper_checks_enforced": ["work_count", "revision", "approved_fact_index_sha256", "length_diagnostics"]

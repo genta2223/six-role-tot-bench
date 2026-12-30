@@ -1871,6 +1871,7 @@ def run_pipeline(
                 stage3a_evidence_path=stage3a_evidence_path,
                 revision_history_path=revision_history_path,
                 allow_synthetic_fixture=False,
+                require_live_production_evidence=(mode == "run"),
             )
             if not ok_s2:
                 raise RunnerGuardError(f"GATE_S2_APPROVAL_FAILED: {'; '.join(s2_errs)}")

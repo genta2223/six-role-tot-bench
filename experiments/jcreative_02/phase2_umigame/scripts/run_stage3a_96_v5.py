@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Dedicated 96-slot Stage 3A development audit runner for JCREATIVE_02 Phase 2c V5.2 (Gate S1).
+"""Dedicated 96-slot Stage 3A development audit runner for JCREATIVE_02 Phase 2c V5.3 (Gate S1).
 
-Implements WP-AM (V5.1-S0-B-03):
+Implements WP-AM, WP-AP, WP-AQ, and WP-AR:
   - Strictly isolated from Gate E 192-slot confirmatory evaluation (zero Stage 2/3B/4 code).
-  - Model gemini-4-helium, temperature=0.3, max_output_tokens=4096, thinking_budget=2048,
-    sdk_auto_retry_enabled=False, deterministic interleave seed=20261230.
-  - Hard cumulative cap of 96 API calls (max 3 rounds x 32 works); structurally refuses
-    round 4 and the 97th reservation/send.
-  - Inherits WP-O single-FD OS exclusive lock (fcntl.flock / msvcrt.locking, st_nlink == 1),
-    independent stage3a_development_budget checkpoint, external budget non-destructive protection,
-    pre-send expected request reconstruction, 4-way run_id equality, and UNKNOWN/INVALID no-retry.
-  - Persists terminal series state (GATE_S1_PASS_READY_FOR_S2 / GATE_S1_HALT_MAX_ROUNDS_EXCEEDED)
-    across invocations to block post-pass extra rounds, history-omission restarts, and budget swaps.
-  - Writes stage3a_evidence.json and revision_history.json with SHA-256 digests for Gate S2 binding.
+  - WP-AP: Pre-send locking of active incomplete round metadata (7 fields: active_round_id,
+    active_revision, active_revision_reason, active_stimulus_bundle_sha256, active_skeleton_sha256,
+    active_work_sha256_map, active_gate_s0_bundle_sha256) before the first reservation/send;
+    mismatch on resume halts with 0 additional reservations/sends without corrupting state.
+  - WP-AQ: Persists slot_id, prompt_sha256, payload_sha256, raw_response, raw_response_sha256,
+    parsed_response_sha256, terminal_status, execution_mode, is_mock, response_origin and
+    verifies strict raw-vs-parsed JSON re-parse equality and request digest reconstruction.
+  - WP-AR: Independently reconstructs completed_round_ids, first_passing_round_id,
+    accepted_revision, total_attempted_slots, and terminal_decision from real logs/ledger/budget
+    on every resume and rejects any mismatch against saved state with 0 sends.
 """
 
 from __future__ import annotations
@@ -71,13 +71,23 @@ SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 INSTANCE_ID_RE = re.compile(r"^INST_[0-9A-F]{16}$")
 RUN_ID_RE = re.compile(r"^RUN_[0-9A-F]{12}$")
 
+ACTIVE_ROUND_FIELDS = (
+    "active_round_id",
+    "active_revision",
+    "active_revision_reason",
+    "active_stimulus_bundle_sha256",
+    "active_skeleton_sha256",
+    "active_work_sha256_map",
+    "active_gate_s0_bundle_sha256",
+)
+
 
 class Stage3AApiCapExceededError(RuntimeError):
     """Raised if Stage 3A dev runner attempts to exceed MAX_API_CALLS (96) or round 3."""
 
 
 class Stage3AGuardError(RuntimeError):
-    """Raised on lock, terminal-series restart, budget-swap, provenance, or integrity violations."""
+    """Raised on lock, terminal-series restart, active-round mismatch, or integrity violations."""
 
 
 class Stage3APreSendIntegrityError(RuntimeError):
@@ -359,7 +369,7 @@ def mock_stage3a_api_call(
         "raw_text": json.dumps(parsed, ensure_ascii=False),
         "parsed": parsed,
         "parse_error": "",
-        "model_version": f"{model}-mock-v5.2-stage3a",
+        "model_version": f"{model}-mock-v5.3-stage3a",
         "finish_reason": "STOP",
         "token_usage": {"prompt_tokens": 500, "output_tokens": 250, "thinking_tokens": 100},
     }
@@ -414,15 +424,20 @@ def live_stage3a_api_call(model: str, prompt_text: str) -> dict[str, Any]:
     }
 
 
-def _validate_stage3a_store(
+def _reconstruct_and_validate_stage3a_store(
     state_path: pathlib.Path,
     log_path: pathlib.Path,
     ledger_path: pathlib.Path,
     budget_fd: int,
     budget_path: pathlib.Path,
     expected_mode: str,
+    current_round_id: int,
+    current_works_by_key: dict[str, dict[str, Any]],
+    protos: dict[str, dict[str, Any]],
+    atoms: dict[str, dict[str, Any]],
+    tpl_3a: str,
 ) -> dict[str, Any]:
-    """Validate Stage 3A dev store, 4-way run_id equality, and budget-ledger consistency."""
+    """Validate store, raw/parsed/request digests (WP-AQ), and independently reconstruct terminal state (WP-AR)."""
     errors: list[str] = []
     if not state_path.is_file():
         errors.append("STATE_MISSING: stage3a_dev_state.json missing")
@@ -487,6 +502,7 @@ def _validate_stage3a_store(
             errors.append(f"LEDGER_INVALID_STATUS:{lidx}:{st!r}")
 
     log_by_slot: dict[str, dict[str, Any]] = {}
+    logs_by_round: dict[int, list[dict[str, Any]]] = collections.defaultdict(list)
     for ridx, rrow in enumerate(log_rows):
         sid = rrow.get("slot_id")
         if rrow.get("experiment_id") != EXPERIMENT_ID or rrow.get("experiment_instance_id") != inst_id:
@@ -496,13 +512,49 @@ def _validate_stage3a_store(
         if sid in log_by_slot:
             errors.append(f"LOG_DUPLICATE_SLOT:{sid}")
         log_by_slot[sid] = rrow
+        rid = rrow.get("round_id")
+        if type(rid) is int:
+            logs_by_round[rid].append(rrow)
+
+        # WP-AQ: Verify raw_response, raw_response_sha256, parsed_response_sha256, and strict re-parse
+        ok_raw, raw_errs = stage3a_gate_v5.verify_raw_and_parsed_binding(rrow, require_raw_binding=True)
+        if not ok_raw:
+            errors.extend(raw_errs)
+
+        # WP-AQ: Verify request digest equality between ledger and log
+        att_r = att_by_slot.get(sid)
+        term_r = term_by_slot.get(sid)
+        if att_r is not None:
+            for dk in ("payload_sha256", "prompt_sha256", "expected_anonymous_id"):
+                if rrow.get(dk) != att_r.get(dk):
+                    errors.append(f"REQUEST_DIGEST_MISMATCH:{sid}:{dk}")
+        if term_r is not None:
+            for dk in ("raw_response_sha256", "parsed_response_sha256"):
+                if rrow.get(dk) != term_r.get(dk):
+                    errors.append(f"TERMINAL_DIGEST_MISMATCH:{sid}:{dk}")
+
+        # WP-AQ: Reconstruct request digests for slots belonging to the current active round
+        if rid == current_round_id:
+            wk = rrow.get("work_key", "")
+            work = current_works_by_key.get(wk)
+            if work is not None and isinstance(rrow.get("expected_anonymous_id"), str):
+                pid = wk.split("__")[0]
+                try:
+                    exp_p, exp_pr = build_stage3a_request_materials(
+                        rrow["expected_anonymous_id"], work, protos[pid], atoms[pid], tpl_3a
+                    )
+                    if rrow.get("payload_sha256") != _sha256_json(exp_p):
+                        errors.append(f"RECONSTRUCTED_PAYLOAD_SHA256_MISMATCH:{sid}")
+                    if rrow.get("prompt_sha256") != hashlib.sha256(exp_pr.encode("utf-8")).hexdigest():
+                        errors.append(f"RECONSTRUCTED_PROMPT_SHA256_MISMATCH:{sid}")
+                except Exception as exc:
+                    errors.append(f"RECONSTRUCTED_REQUEST_ERROR:{sid}:{exc}")
 
     if set(budget_by_slot.keys()) != set(att_by_slot.keys()):
         errors.append("BUDGET_LEDGER_SLOT_SET_MISMATCH")
     if set(log_by_slot.keys()) != set(term_by_slot.keys()):
         errors.append("LOG_LEDGER_TERMINAL_MISMATCH")
 
-    # 4-way slot run_id equality
     for sid in set(budget_by_slot.keys()) | set(att_by_slot.keys()) | set(log_by_slot.keys()):
         rids = [
             x.get("run_id")
@@ -516,6 +568,78 @@ def _validate_stage3a_store(
     if unterminated:
         errors.append(f"PENDING_RECOVERY:unterminated_slots={unterminated[:5]}")
 
+    # WP-AR: Independently reconstruct completed_round_ids, first_passing_round_id, terminal_decision
+    completed_round_ids: list[int] = []
+    partial_round_ids: list[int] = []
+    first_passing_round_id: int | None = None
+    reconstructed_accepted_revision: str | None = None
+    reconstructed_pass_by_round: dict[int, bool] = {}
+
+    for rid in sorted(logs_by_round.keys()):
+        rrows = logs_by_round[rid]
+        if len(rrows) == WORKS_PER_ROUND:
+            completed_round_ids.append(rid)
+            rev = rrows[0].get("revision", "")
+            try:
+                rrep = stage3a_gate_v5.evaluate_round_stage3a(
+                    round_id=rid,
+                    revision=rev,
+                    works_records=rrows,
+                    api_calls_used_before=(rid - 1) * WORKS_PER_ROUND,
+                    expected_experiment_id=EXPERIMENT_ID,
+                    expected_instance_id=inst_id,
+                    require_raw_binding=True,
+                )
+                reconstructed_pass_by_round[rid] = rrep["round_passed"]
+                if rrep["round_passed"] and first_passing_round_id is None:
+                    first_passing_round_id = rid
+                    reconstructed_accepted_revision = rev
+            except stage3a_gate_v5.GateS1GuardError as exc:
+                errors.append(f"RECONSTRUCTED_ROUND_{rid}_INVALID:{exc}")
+        elif len(rrows) > 0:
+            partial_round_ids.append(rid)
+
+    if first_passing_round_id is not None:
+        if any(rid > first_passing_round_id for rid in logs_by_round.keys()):
+            errors.append(f"POST_PASS_SLOTS_EXIST:after_round_{first_passing_round_id}")
+        reconstructed_terminal = "GATE_S1_PASS_READY_FOR_S2"
+    elif MAX_ROUNDS in completed_round_ids or len(budget_rows) >= MAX_API_CALLS:
+        reconstructed_terminal = "GATE_S1_HALT_MAX_ROUNDS_EXCEEDED"
+    elif partial_round_ids:
+        reconstructed_terminal = "IN_PROGRESS"
+    elif completed_round_ids:
+        reconstructed_terminal = "GATE_S1_REVISION_REQUIRED"
+    else:
+        reconstructed_terminal = "IN_PROGRESS"
+
+    # Cross-check reconstructed truth against saved state
+    if state.get("terminal_decision") != reconstructed_terminal:
+        errors.append(
+            f"STATE_TERMINAL_DECISION_MISMATCH:state={state.get('terminal_decision')!r}!=reconstructed={reconstructed_terminal!r}"
+        )
+    if state.get("accepted_round_id") != first_passing_round_id:
+        errors.append(
+            f"STATE_ACCEPTED_ROUND_ID_MISMATCH:state={state.get('accepted_round_id')!r}!=reconstructed={first_passing_round_id!r}"
+        )
+    if state.get("accepted_revision") != reconstructed_accepted_revision:
+        errors.append(
+            f"STATE_ACCEPTED_REVISION_MISMATCH:state={state.get('accepted_revision')!r}!=reconstructed={reconstructed_accepted_revision!r}"
+        )
+    state_completed = sorted(
+        r["round_id"] for r in state.get("rounds", []) if isinstance(r, dict) and r.get("status") == "TERMINAL"
+    )
+    if state_completed != completed_round_ids:
+        errors.append(
+            f"STATE_COMPLETED_ROUNDS_MISMATCH:state={state_completed}!=reconstructed={completed_round_ids}"
+        )
+    for r_entry in state.get("rounds", []):
+        if isinstance(r_entry, dict) and r_entry.get("round_id") in reconstructed_pass_by_round:
+            rrid = r_entry["round_id"]
+            if r_entry.get("round_passed") != reconstructed_pass_by_round[rrid]:
+                errors.append(
+                    f"STATE_ROUND_HISTORY_MISMATCH:round={rrid}:state={r_entry.get('round_passed')}!=reconstructed={reconstructed_pass_by_round[rrid]}"
+                )
+
     return {
         "ok": len(errors) == 0,
         "errors": errors,
@@ -523,7 +647,63 @@ def _validate_stage3a_store(
         "budget_count": len(budget_rows),
         "log_by_slot": log_by_slot,
         "att_by_slot": att_by_slot,
+        "logs_by_round": logs_by_round,
+        "completed_round_ids": completed_round_ids,
+        "partial_round_ids": partial_round_ids,
+        "first_passing_round_id": first_passing_round_id,
+        "reconstructed_accepted_revision": reconstructed_accepted_revision,
+        "reconstructed_terminal_decision": reconstructed_terminal,
     }
+
+
+def _clear_active_round_fields(state: dict[str, Any]) -> None:
+    for f in ACTIVE_ROUND_FIELDS:
+        state[f] = None
+
+
+def _set_active_round_fields(
+    state: dict[str, Any],
+    round_id: int,
+    revision: str,
+    revision_reason: str,
+    stimulus_bundle_sha256: str,
+    skeleton_sha256: str,
+    work_sha256_map: dict[str, str],
+    gate_s0_bundle_sha256: str,
+) -> None:
+    state["active_round_id"] = round_id
+    state["active_revision"] = revision
+    state["active_revision_reason"] = revision_reason
+    state["active_stimulus_bundle_sha256"] = stimulus_bundle_sha256
+    state["active_skeleton_sha256"] = skeleton_sha256
+    state["active_work_sha256_map"] = dict(work_sha256_map)
+    state["active_gate_s0_bundle_sha256"] = gate_s0_bundle_sha256
+
+
+def _verify_active_round_fields_match(
+    state: dict[str, Any],
+    round_id: int,
+    revision: str,
+    revision_reason: str,
+    stimulus_bundle_sha256: str,
+    skeleton_sha256: str,
+    work_sha256_map: dict[str, str],
+    gate_s0_bundle_sha256: str,
+) -> list[str]:
+    mismatches: list[str] = []
+    expected_map = {
+        "active_round_id": round_id,
+        "active_revision": revision,
+        "active_revision_reason": revision_reason,
+        "active_stimulus_bundle_sha256": stimulus_bundle_sha256,
+        "active_skeleton_sha256": skeleton_sha256,
+        "active_work_sha256_map": work_sha256_map,
+        "active_gate_s0_bundle_sha256": gate_s0_bundle_sha256,
+    }
+    for k, exp_val in expected_map.items():
+        if state.get(k) != exp_val:
+            mismatches.append(f"ACTIVE_ROUND_METADATA_MISMATCH:{k}")
+    return mismatches
 
 
 def run_stage3a_round(
@@ -595,6 +775,7 @@ def run_stage3a_round(
         if not ok_stim:
             raise Stage3AGuardError(f"STIMULUS_LOCK_SHA256_MISMATCH: {'; '.join(stim_errs)}")
         stim_sha = stim_doc["bundle_sha256"]
+        skel_sha = stim_doc["skeleton_sha256"]
         work_sha_map = stim_doc["work_sha256_map"]
 
         sub_map = {
@@ -634,8 +815,7 @@ def run_stage3a_round(
             has_any_store = (
                 state_path.is_file() or log_path.is_file() or ledger_path.is_file() or budget_path.is_file()
             )
-            # Block history-omission restart on any existing terminal series even if resume=False
-            if state_path.is_file():
+            if state_path.is_file() and not resume:
                 prev_state = json.loads(state_path.read_text(encoding="utf-8"))
                 prev_term = prev_state.get("terminal_decision", "")
                 if prev_term == "GATE_S1_PASS_READY_FOR_S2":
@@ -646,10 +826,9 @@ def run_stage3a_round(
                     raise Stage3AGuardError(
                         "HALTED_SERIES_RESTART_FORBIDDEN: series already halted at GATE_S1_HALT_MAX_ROUNDS_EXCEEDED"
                     )
-                if not resume:
-                    raise Stage3AGuardError(
-                        "EXISTING_STAGE3A_SERIES_PROTECTED: pass --resume to continue existing series"
-                    )
+                raise Stage3AGuardError(
+                    "EXISTING_STAGE3A_SERIES_PROTECTED: pass --resume to continue existing series"
+                )
 
             if (not resume) and has_any_store:
                 raise Stage3AGuardError(
@@ -681,29 +860,61 @@ def run_stage3a_round(
             ]
 
             log_by_slot: dict[str, dict[str, Any]] = {}
-            att_by_slot: dict[str, dict[str, Any]] = {}
             total_attempts = 0
 
             if resume:
-                vstore = _validate_stage3a_store(
+                # WP-AP: Check active incomplete round metadata BEFORE store reconstruction/send
+                if state_path.is_file():
+                    pre_state = json.loads(state_path.read_text(encoding="utf-8"))
+                    if pre_state.get("active_round_id") is not None:
+                        pre_mismatches = _verify_active_round_fields_match(
+                            state=pre_state,
+                            round_id=round_id,
+                            revision=revision,
+                            revision_reason=revision_reason,
+                            stimulus_bundle_sha256=stim_sha,
+                            skeleton_sha256=skel_sha,
+                            work_sha256_map=work_sha_map,
+                            gate_s0_bundle_sha256=bundle_sha,
+                        )
+                        if pre_mismatches:
+                            raise Stage3AGuardError("; ".join(pre_mismatches))
+
+                # WP-AQ & WP-AR: Independently reconstruct and cross-check store BEFORE any send
+                vstore = _reconstruct_and_validate_stage3a_store(
                     state_path=state_path,
                     log_path=log_path,
                     ledger_path=ledger_path,
                     budget_fd=budget_fd,
                     budget_path=budget_path,
                     expected_mode=mode,
+                    current_round_id=round_id,
+                    current_works_by_key=works_by_key,
+                    protos=protos,
+                    atoms=atoms,
+                    tpl_3a=tpl_3a,
                 )
                 if not vstore["ok"]:
                     raise Stage3AGuardError(f"RESUME_INTEGRITY_ERROR: {'; '.join(vstore['errors'])}")
+
+                # WP-AR: Enforce reconstructed terminal state (never trust state alone!)
+                rec_term = vstore["reconstructed_terminal_decision"]
+                if rec_term == "GATE_S1_PASS_READY_FOR_S2":
+                    raise Stage3AGuardError(
+                        "POST_PASS_ADDITIONAL_ROUND_FORBIDDEN: reconstructed history already passed"
+                    )
+                if rec_term == "GATE_S1_HALT_MAX_ROUNDS_EXCEEDED":
+                    raise Stage3AGuardError(
+                        "HALTED_SERIES_RESTART_FORBIDDEN: reconstructed history already halted at round 3"
+                    )
+
                 state = vstore["state"]
                 experiment_instance_id = state["experiment_instance_id"]
                 log_by_slot = vstore["log_by_slot"]
-                att_by_slot = vstore["att_by_slot"]
                 total_attempts = vstore["budget_count"]
+                completed_rids = set(vstore["completed_round_ids"])
+                partial_rids = vstore["partial_round_ids"]
 
-                # Enforce sequential prior-round completion before starting a new round
-                rounds_meta: list[dict[str, Any]] = list(state.get("rounds", []))
-                completed_rids = {r["round_id"] for r in rounds_meta if r.get("status") == "TERMINAL"}
                 for prior_rid in range(1, round_id):
                     if prior_rid not in completed_rids:
                         raise Stage3AGuardError(
@@ -713,6 +924,47 @@ def run_stage3a_round(
                     raise Stage3AGuardError(
                         f"ROUND_ALREADY_TERMINAL: round {round_id} already finished"
                     )
+
+                # WP-AP: If resuming an incomplete round (active_round_id set or partial rows exist),
+                # strictly verify ALL 7 pre-send locked fields BEFORE modifying state or sending!
+                if state.get("active_round_id") is not None or round_id in partial_rids:
+                    mismatches = _verify_active_round_fields_match(
+                        state=state,
+                        round_id=round_id,
+                        revision=revision,
+                        revision_reason=revision_reason,
+                        stimulus_bundle_sha256=stim_sha,
+                        skeleton_sha256=skel_sha,
+                        work_sha256_map=work_sha_map,
+                        gate_s0_bundle_sha256=bundle_sha,
+                    )
+                    if mismatches:
+                        raise Stage3AGuardError("; ".join(mismatches))
+                    # Also verify every existing log row of this partial round matches revision & stim_sha & work_sha
+                    for existing_r in vstore["logs_by_round"].get(round_id, []):
+                        ewk = existing_r["work_key"]
+                        if (
+                            existing_r.get("revision") != revision
+                            or existing_r.get("stimulus_bundle_sha256") != stim_sha
+                            or existing_r.get("work_sha256") != work_sha_map[ewk]
+                        ):
+                            raise Stage3AGuardError(
+                                f"ACTIVE_ROUND_LOG_MISMATCH:{ewk}:existing log does not match resume stimulus/revision"
+                            )
+                else:
+                    # Starting a brand-new round (e.g. round 2 or 3 after prior round completed):
+                    # WP-AP lock all 7 active-round fields BEFORE first reservation/send
+                    _set_active_round_fields(
+                        state=state,
+                        round_id=round_id,
+                        revision=revision,
+                        revision_reason=revision_reason,
+                        stimulus_bundle_sha256=stim_sha,
+                        skeleton_sha256=skel_sha,
+                        work_sha256_map=work_sha_map,
+                        gate_s0_bundle_sha256=bundle_sha,
+                    )
+                    state["terminal_decision"] = "IN_PROGRESS"
 
                 reg_runs = list(state.get("registered_run_ids", []))
                 reg_runs.append(run_id)
@@ -735,6 +987,17 @@ def run_stage3a_round(
                     "accepted_revision": None,
                     "rounds": [],
                 }
+                # WP-AP: Lock all 7 active-round fields BEFORE the very first reservation/send
+                _set_active_round_fields(
+                    state=state,
+                    round_id=round_id,
+                    revision=revision,
+                    revision_reason=revision_reason,
+                    stimulus_bundle_sha256=stim_sha,
+                    skeleton_sha256=skel_sha,
+                    work_sha256_map=work_sha_map,
+                    gate_s0_bundle_sha256=bundle_sha,
+                )
                 _write_json_flush(state_path, state)
 
             api_calls_made_this_run = 0
@@ -814,13 +1077,21 @@ def run_stage3a_round(
                 raw_text = ""
                 parsed = None
                 parse_error = ""
+                model_ver = AUDIT_MODEL
                 finish_reason = "UNKNOWN"
                 try:
                     if mode == "dry-run":
                         resp = (
-                            api_fn("stage3a", AUDIT_MODEL, payload, {"work_key": wk, "prototype_id": pid, "condition_id": cond, "round_id": round_id})
+                            api_fn(
+                                "stage3a",
+                                AUDIT_MODEL,
+                                payload,
+                                {"work_key": wk, "prototype_id": pid, "condition_id": cond, "round_id": round_id},
+                            )
                             if api_fn is not None
-                            else mock_stage3a_api_call(AUDIT_MODEL, payload, {"work_key": wk, "prototype_id": pid, "condition_id": cond})
+                            else mock_stage3a_api_call(
+                                AUDIT_MODEL, payload, {"work_key": wk, "prototype_id": pid, "condition_id": cond}
+                            )
                         )
                     elif mode == "mock-run":
                         resp = api_fn(
@@ -835,6 +1106,7 @@ def run_stage3a_round(
                     raw_text = str(resp.get("raw_text", ""))
                     parsed = resp.get("parsed")
                     parse_error = str(resp.get("parse_error", ""))
+                    model_ver = str(resp.get("model_version", AUDIT_MODEL))
                     finish_reason = normalize_finish_reason(resp.get("finish_reason", "UNKNOWN"))
                     if finish_reason not in ACCEPTED_FINISH_REASONS or parse_error or parsed is None:
                         slot_status = "INVALID"
@@ -853,23 +1125,42 @@ def run_stage3a_round(
                     parse_error = f"transport_or_runtime_error: {exc}"
 
                 parsed_store = parsed if slot_status == "COMPLETED" else None
+                raw_resp_sha = (
+                    hashlib.sha256(raw_text.encode("utf-8")).hexdigest() if raw_text else None
+                )
+                parsed_resp_sha = (
+                    stage3a_gate_v5.sha256_canonical_json(parsed_store)
+                    if parsed_store is not None
+                    else None
+                )
+
                 _append_jsonl_flush(
                     ledger_path,
-                    {**meta_stamp, **req_stamp, "status": slot_status},
+                    {
+                        **meta_stamp,
+                        **req_stamp,
+                        "raw_response_sha256": raw_resp_sha,
+                        "parsed_response_sha256": parsed_resp_sha,
+                        "status": slot_status,
+                    },
                 )
                 rec = {
                     **meta_stamp,
                     **req_stamp,
+                    "model_version": model_ver,
                     "slot_status": slot_status,
+                    "terminal_status": slot_status,
                     "finish_reason": finish_reason,
                     "parse_error": parse_error,
                     "raw_response": raw_text,
+                    "raw_response_sha256": raw_resp_sha,
+                    "parsed_response_sha256": parsed_resp_sha,
                     "stage3a_record": parsed_store,
                 }
                 _append_jsonl_flush(log_path, rec)
                 log_by_slot[sid] = rec
 
-            # Evaluate completed round via stage3a_gate_v5 with strict 10-field provenance
+            # Evaluate completed round via stage3a_gate_v5 with strict 11-field provenance + raw/parsed binding
             round_wrappers = [log_by_slot[f"stage3a::r{round_id}::{wk}"] for wk in work_keys]
             puzzles_by_key = {wk: works_by_key[wk]["puzzle"] for wk in work_keys}
             round_rep = stage3a_gate_v5.evaluate_round_stage3a(
@@ -882,6 +1173,7 @@ def run_stage3a_round(
                 expected_instance_id=experiment_instance_id,
                 expected_stimulus_bundle_sha256=stim_sha,
                 expected_work_sha256_map=work_sha_map,
+                require_raw_binding=True,
             )
 
             rounds_list = [r for r in state.get("rounds", []) if r.get("round_id") != round_id]
@@ -891,7 +1183,7 @@ def run_stage3a_round(
                     "revision": revision,
                     "revision_reason": revision_reason,
                     "stimulus_bundle_sha256": stim_sha,
-                    "skeleton_sha256": stim_doc.get("skeleton_sha256", ""),
+                    "skeleton_sha256": skel_sha,
                     "status": "TERMINAL",
                     "round_passed": round_rep["round_passed"],
                     "works_pass_count": round_rep["works_pass_count"],
@@ -904,6 +1196,7 @@ def run_stage3a_round(
             )
             rounds_list.sort(key=lambda r: r["round_id"])
             state["rounds"] = rounds_list
+            _clear_active_round_fields(state)
 
             if round_rep["round_passed"]:
                 state["terminal_decision"] = "GATE_S1_PASS_READY_FOR_S2"
@@ -917,7 +1210,7 @@ def run_stage3a_round(
             _write_json_flush(state_path, state)
 
             evidence_doc = {
-                "schema_version": "JCREATIVE_02_PHASE2C_V5_2_STAGE3A_EVIDENCE",
+                "schema_version": "JCREATIVE_02_PHASE2C_V5_3_STAGE3A_EVIDENCE",
                 "experiment_id": EXPERIMENT_ID,
                 "experiment_instance_id": experiment_instance_id,
                 "round_id": round_id,
@@ -931,7 +1224,7 @@ def run_stage3a_round(
             evidence_sha = _write_json_flush(evidence_path, evidence_doc)
 
             history_doc = {
-                "schema_version": "JCREATIVE_02_PHASE2C_V5_2_REVISION_HISTORY",
+                "schema_version": "JCREATIVE_02_PHASE2C_V5_3_REVISION_HISTORY",
                 "experiment_id": EXPERIMENT_ID,
                 "experiment_instance_id": experiment_instance_id,
                 "terminal_decision": state["terminal_decision"],
@@ -985,7 +1278,7 @@ def run_stage3a_round(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2c V5.2 Stage 3A 96-API dev runner")
+    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2c V5.3 Stage 3A 96-API dev runner")
     parser.add_argument("--mode", choices=["dry-run", "mock-run", "run"], default="dry-run")
     parser.add_argument("--round-id", type=int, required=True, help="Round ID (1..3)")
     parser.add_argument("--revision", type=str, required=True, help="Revision tag (e.g. rev_1)")

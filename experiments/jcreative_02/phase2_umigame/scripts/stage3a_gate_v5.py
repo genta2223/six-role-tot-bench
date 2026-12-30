@@ -16,6 +16,8 @@ Implements WP-AF, WP-AK, and WP-AL (V5.1-S0-B-01, V5.1-S0-B-02, V5.1-S0-m-01):
 
 from __future__ import annotations
 
+import hashlib
+import json
 import pathlib
 import re
 import sys
@@ -57,6 +59,7 @@ REQUIRED_WRAPPER_FIELDS = (
     "experiment_instance_id",
     "round_id",
     "revision",
+    "slot_id",
     "work_key",
     "stimulus_bundle_sha256",
     "work_sha256",
@@ -107,6 +110,73 @@ def _is_valid_anon_id(val: Any) -> bool:
         return True
     except payload_sanitizer_v4.PayloadSanitizationError:
         return False
+
+
+def sha256_canonical_json(obj: Any) -> str:
+    raw = json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def strict_json_equal(a: Any, b: Any) -> bool:
+    """Type-strict recursive JSON equality (distinguishes bool from int)."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        if set(a.keys()) != set(b.keys()):
+            return False
+        return all(strict_json_equal(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        if len(a) != len(b):
+            return False
+        return all(strict_json_equal(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def verify_raw_and_parsed_binding(
+    item: dict[str, Any],
+    require_raw_binding: bool = False,
+) -> tuple[bool, list[str]]:
+    """Verify raw_response, raw_response_sha256, parsed_response_sha256, and strict re-parse match (WP-AQ)."""
+    if item.get("slot_status") != "COMPLETED":
+        return True, []
+    has_any_raw_field = any(
+        k in item for k in ("raw_response", "raw_response_sha256", "parsed_response_sha256")
+    )
+    if not require_raw_binding and not has_any_raw_field:
+        return True, []
+
+    errs: list[str] = []
+    wk = item.get("work_key", "UNKNOWN")
+    raw_resp = item.get("raw_response")
+    raw_sha = item.get("raw_response_sha256")
+    parsed_sha = item.get("parsed_response_sha256")
+    rec = item.get("stage3a_record")
+
+    if type(raw_resp) is not str or not raw_resp.strip():
+        errs.append(f"RAW_RESPONSE_MISSING_OR_EMPTY:{wk}")
+        return False, errs
+
+    computed_raw_sha = hashlib.sha256(raw_resp.encode("utf-8")).hexdigest()
+    if require_raw_binding or raw_sha is not None:
+        if raw_sha != computed_raw_sha:
+            errs.append(f"RAW_RESPONSE_SHA256_MISMATCH:{wk}:{raw_sha}!={computed_raw_sha}")
+
+    try:
+        reparsed = json.loads(raw_resp)
+    except Exception as exc:
+        errs.append(f"RAW_RESPONSE_UNPARSEABLE:{wk}:{exc}")
+        return False, errs
+
+    if not strict_json_equal(reparsed, rec):
+        errs.append(f"RAW_VS_PARSED_MISMATCH:{wk}")
+
+    if isinstance(rec, dict):
+        computed_parsed_sha = sha256_canonical_json(rec)
+        if require_raw_binding or parsed_sha is not None:
+            if parsed_sha != computed_parsed_sha:
+                errs.append(f"PARSED_RESPONSE_SHA256_MISMATCH:{wk}:{parsed_sha}!={computed_parsed_sha}")
+
+    return len(errs) == 0, errs
 
 
 def validate_stage3a_record_schema(
@@ -273,6 +343,7 @@ def evaluate_round_stage3a(
     expected_instance_id: str | None = None,
     expected_stimulus_bundle_sha256: str | None = None,
     expected_work_sha256_map: dict[str, str] | None = None,
+    require_raw_binding: bool = False,
 ) -> dict[str, Any]:
     """Evaluate a full 32-work Stage 3A audit round with strict WP-AK & WP-AL provenance binding."""
     if type(round_id) is not int or round_id < 1 or round_id > MAX_ROUNDS:
@@ -363,12 +434,15 @@ def evaluate_round_stage3a(
                     f"WORK_SHA256_MISMATCH: {wk}: {item_wsha} != {exp_wsha}"
                 )
 
-        if "slot_id" in item:
-            exp_sid = f"stage3a::r{round_id}::{wk}"
-            if item["slot_id"] != exp_sid:
-                raise GateS1GuardError(
-                    f"PROVENANCE_SLOT_ID_MISMATCH: {wk}: {item['slot_id']!r} != {exp_sid!r}"
-                )
+        exp_sid = f"stage3a::r{round_id}::{wk}"
+        if type(item["slot_id"]) is not str or item["slot_id"] != exp_sid:
+            raise GateS1GuardError(
+                f"PROVENANCE_SLOT_ID_MISMATCH: {wk}: {item['slot_id']!r} != {exp_sid!r}"
+            )
+
+        ok_raw, raw_errs = verify_raw_and_parsed_binding(item, require_raw_binding=require_raw_binding)
+        if not ok_raw:
+            raise GateS1GuardError("RAW_PARSED_INTEGRITY_ERROR: " + "; ".join(raw_errs))
 
         if type(wk) is not str or wk in by_key:
             raise GateS1GuardError(f"STAGE3A_DUPLICATE_OR_INVALID_WORK_KEY_IN_ROUND: {wk!r}")

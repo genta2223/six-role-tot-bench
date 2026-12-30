@@ -1,12 +1,12 @@
-# JCREATIVE_02 Phase 2c: ウミガメ専用 2×2 要因分離実験 事前登録正本（V5.2・Gate S0 最終ロック候補）
+# JCREATIVE_02 Phase 2c: ウミガメ専用 2×2 要因分離実験 事前登録正本（V5.3・Gate S0 最終ロック候補）
 
 - **プロジェクト**: `JCREATIVE_02`
 - **フェーズ**: `Phase 2c`（ウミガメのスープ専用・2×2 要因分離実験）
 - **実験 ID**: `JCREATIVE_02_PHASE2C_V5_0`（Stage 3A 開発専用系列 ID：`JCREATIVE_02_PHASE2C_V5_STAGE3A_DEV`）
 - **改訂方式**: `FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION`（案 B＋案 C 統合）
-- **リリースタグ**: `V5_2_STAGE3A_PROVENANCE_AND_EXECUTION_INTEGRITY`
+- **リリースタグ**: `V5_3_STAGE3A_RESUME_AND_EVIDENCE_INTEGRITY`
 - **ゲート段階**: **Gate S0（刺激作成前の設計・スキーマ・ビルダー・検証器・Stage 3A 判定器＆96 枠開発ランナー・192 枠評価ランナー固定）**
-- **監査根拠**: `INDEPENDENT-JCREATIVE02-PHASE2C-V5.1-GATE-S0-REAUDIT`（V5.1 再監査指摘 3 BLOCKER / 2 MAJOR / 1 MINOR を WP-AK〜WP-AO で完全閉鎖）
+- **監査根拠**: `INDEPENDENT-JCREATIVE02-PHASE2C-V5.2-GATE-S0-REAUDIT`（V5.2 再監査指摘 4 BLOCKER / 2 MAJOR を WP-AP〜WP-AT で完全閉鎖）
 - **隔離ポリシー**: V1・V2・V3.9・V4.0・V4.1・V4.2 の既存ファイルおよび不変継承 11 資産は 1 バイトも変更しない。Phase 3 関連ファイルには完全非接触とする。
 
 ---
@@ -141,3 +141,20 @@
    - Gate E 本番実行（`--mode run`）では、正式骨格ファイル（`--skeleton-path`）、Gate S2 承認マニフェスト（`--gate-s2-manifest-path` / `--expected-gate-s2-manifest-sha256`、`accepted_revision` 非空 `str`・`accepted_round_id` 厳密 `int` 1〜3・`is_synthetic_fixture` 拒否）、および実在する `stage3a_evidence` / `revision_history` ファイル（実バイト列 SHA-256 照合・同一系列検証・8/8 原型＆32/32 作品再検証）の指定を必須化し、骨格からの決定論的再構築と完全一致しなければ送信前に拒否する。
 3. **192 枠評価ランナー実行安全基盤（V4.2 完全継承）**:
    - WP-O 単一 `fd` OS 排他ロック（`fcntl.flock` / `msvcrt.locking`、`st_nlink == 1`、`(st_dev, st_ino)` 照合）、外部予算原本非破壊保護、4 者 `run_id` 一致照合、送信前期待要求独立再構築、匿名 ID 2 段階検証、`UNKNOWN` 再送禁止、累積 192 上限（193 枠目拒否）、旧 4 系列（V3.9〜V4.2）拒否をすべて維持する。
+
+---
+
+## 9. WP-AP〜WP-AT: V5.3 再監査閉鎖追補 ＆ 承認ゲートの段階分離
+
+1. **WP-AP（未完了ラウンドの送信前事前固定）**: `scripts/run_stage3a_96_v5.py` は各ラウンドの最初の予算予約・API 送信を行う前に `active_round_id`, `active_revision`, `active_revision_reason`, `active_stimulus_bundle_sha256`, `active_skeleton_sha256`, `active_work_sha256_map`, `active_gate_s0_bundle_sha256` の 7 項目を永続固定し、中断後の `resume` 時に 1 項目でも不一致なら追加予約 0・追加送信 0 で即座に停止する。
+2. **WP-AQ（`slot_id` 必須 11 項目 ＆ 生応答・解析応答・要求ダイジェスト厳密結合）**: `stage3a_gate_v5.py` で `slot_id` を必須来歴項目（11 項目目）とし、全 `COMPLETED` 記録について `raw_response`・`raw_response_sha256`・`parsed_response_sha256`・型厳密再解析一致（`bool` vs `int` 含む）・`payload_sha256` / `prompt_sha256` 再構築一致を検証する。
+3. **WP-AR（終端状態の独立再構成 ＆ 相互照合）**: `run_stage3a_96_v5.py` は保存済み `state.terminal_decision` を単独根拠とせず、予算・台帳・結果ログから `completed_round_ids`, `first_passing_round_id`, `accepted_revision`, `reconstructed_terminal_decision` を独立再計算して `state` と相互照合し、不整合または履歴上の終端到達時は追加送信 0 で停止する。
+4. **WP-AS（Gate S2 本番監査由来強制 ＆ 修正履歴連続性検証）**: `verify_gate_s2_approval_manifest()` および `run_phase2_192_v5.py --mode run` は全 32 作品の `execution_mode == "run"`, `is_mock is False`, `response_origin == "LIVE_GEMINI_API"`, `slot_status == "COMPLETED"`、生応答再解析一致、および `revision_history["rounds"]` の厳密連続性（`1..len`, 各 32 枠, 累積 32/64/96, 第 2 ラウンド以降の非空 `revision_reason`, 合格後追加ラウンド 0）を強制する（本番 `run` CLI からの合成許可無効化）。
+5. **WP-AT（承認ゲートの段階分離）**:
+   - **Gate S0-A**：科学的刺激設計・構築規則固定（0 API）
+   - **Gate S1-A**：8 原型骨格・32 作品・命題対応の構築 ＆ 機械検証（0 API）
+   - **Gate S0-B**：Stage 3A 96 枠実行安全基盤承認（0 API）
+   - **Gate S1-B**：Stage 3A 独立盲検監査（最大 96 API）
+   - **Gate S2**：監査済み 32 作品の正式固定（0 API）
+   - **Gate E**：確認的盲検評価（最大 192 API）
+   - **不変条項**：刺激構築（Gate S1-A）に着手・完了した後に、事前登録済みの科学的成立閾値（文字数統制・`det == 0`・`Delta_I_p > 0` / `Delta_D_p > 0`・8/8 成立要件等）を事後変更することを全面禁止する。

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""V5.2 Gate S0 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2c.
+"""V5.3 Gate S0 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2c.
 
 Modes:
   --build-manifest
-      Runs all V5.2 Gate S0 validations and writes manifests/phase2_v5_2_gate_s0_sha256.json.
+      Runs all V5.3 Gate S0 validations and writes manifests/phase2_v5_3_gate_s0_sha256.json.
   --verify-manifest --expected-bundle-sha256 <64-hex>
-      Strictly read-only verification (zero writes) against manifests/phase2_v5_2_gate_s0_sha256.json.
+      Strictly read-only verification (zero writes) against manifests/phase2_v5_3_gate_s0_sha256.json.
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ import sys
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
-MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v5_2_gate_s0_sha256.json"
-MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V5_2_GATE_S0_MANIFEST"
+MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v5_3_gate_s0_sha256.json"
+MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V5_3_GATE_S0_MANIFEST"
 
 V5_2_GATE_S0_TARGET_REL_PATHS = [
     "docs/PHASE2_FREE_GENERATION_CLOSURE_REPORT_V3_9_V4_2.md",
@@ -61,13 +61,17 @@ IMMUTABLE_INHERITED_SHA256 = {
     "scripts/payload_sanitizer_v4.py": "42e0518737f1af44e4052ba1c80988ff31b2a9ccbae3763f5b14ce539896cf20",
 }
 
-IMMUTABLE_V5_1_FACT_INDEX_SHA256 = "dc8172e0ef495be975da843189c93fd35e926bc4dd0408fc7d765920bcec4814"
+IMMUTABLE_V5_1_ASSETS_SHA256 = {
+    "specs/approved_fact_index_v5_1.json": "dc8172e0ef495be975da843189c93fd35e926bc4dd0408fc7d765920bcec4814",
+    "docs/PHASE2_FREE_GENERATION_CLOSURE_REPORT_V3_9_V4_2.md": "0d8235c1766d512d2d97e759dca1a205177845d3229bd210c1c04a0974350c1e",
+}
 
 ALLOWED_V5_JSON_FILES = {
     "phase2_v5_0_gate_s0_lock.json",
     "phase2_v5_0_gate_s0_sha256.json",
     "phase2_v5_1_gate_s0_sha256.json",
     "phase2_v5_2_gate_s0_sha256.json",
+    "phase2_v5_3_gate_s0_sha256.json",
     "approved_fact_index_v5_1.json",
 }
 
@@ -90,7 +94,18 @@ def check_immutable_inherited_assets(
             errors.append(f"Immutable inherited asset modified: {rel}")
         else:
             verified += 1
+    v51_verified = 0
+    for rel, exp_sha in IMMUTABLE_V5_1_ASSETS_SHA256.items():
+        raw = snapshot.get(rel)
+        if raw is None:
+            errors.append(f"Missing immutable V5.1 asset: {rel}")
+        elif sha256_bytes(raw) != exp_sha:
+            errors.append(f"Immutable V5.1 asset modified: {rel}")
+        else:
+            v51_verified += 1
     summary["immutable_inherited_assets_verified"] = verified
+    summary["immutable_v5_1_assets_verified"] = v51_verified
+    summary["immutable_13_assets_verified"] = verified + v51_verified
 
 
 def check_approved_fact_index(
@@ -101,7 +116,7 @@ def check_approved_fact_index(
     if idx_raw is None or scope_raw is None:
         errors.append("Missing approved_fact_index_v5_1.json or public_fact_scope_v4_1.json")
         return
-    if sha256_bytes(idx_raw) != IMMUTABLE_V5_1_FACT_INDEX_SHA256:
+    if sha256_bytes(idx_raw) != IMMUTABLE_V5_1_ASSETS_SHA256["specs/approved_fact_index_v5_1.json"]:
         errors.append("Immutable V5.1 approved_fact_index_v5_1.json was modified")
     idx_doc = json.loads(idx_raw.decode("utf-8"))
     scope_doc = json.loads(scope_raw.decode("utf-8"))
@@ -157,13 +172,13 @@ def check_v5_gate_s0_docs_and_lock(
         errors.append("Missing manifests/phase2_v5_0_gate_s0_lock.json")
     else:
         lock_doc = json.loads(lock_raw.decode("utf-8"))
-        if lock_doc.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_2_GATE_S0":
+        if lock_doc.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_3_GATE_S0":
             errors.append("Invalid schema_version in phase2_v5_0_gate_s0_lock.json")
         if lock_doc.get("experiment_id") != "JCREATIVE_02_PHASE2C_V5_0":
             errors.append("Invalid experiment_id in phase2_v5_0_gate_s0_lock.json")
         if lock_doc.get("revision") != "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION":
             errors.append("Invalid revision in phase2_v5_0_gate_s0_lock.json")
-        if lock_doc.get("release_tag") != "V5_2_STAGE3A_PROVENANCE_AND_EXECUTION_INTEGRITY":
+        if lock_doc.get("release_tag") != "V5_3_STAGE3A_RESUME_AND_EVIDENCE_INTEGRITY":
             errors.append("Invalid release_tag in phase2_v5_0_gate_s0_lock.json")
         if lock_doc.get("immutable_inherited_assets") != IMMUTABLE_INHERITED_SHA256:
             errors.append("immutable_inherited_assets in lock JSON does not match 11 pinned assets")
@@ -214,12 +229,21 @@ def check_v5_gate_s0_docs_and_lock(
         for token in (
             "JCREATIVE_02_PHASE2C_V5_0",
             "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION",
-            "V5_2_STAGE3A_PROVENANCE_AND_EXECUTION_INTEGRITY",
+            "V5_3_STAGE3A_RESUME_AND_EVIDENCE_INTEGRITY",
             "WP-AK",
             "WP-AL",
             "WP-AM",
             "WP-AN",
             "WP-AO",
+            "WP-AP",
+            "WP-AQ",
+            "WP-AR",
+            "WP-AS",
+            "WP-AT",
+            "Gate S0-A",
+            "Gate S1-A",
+            "Gate S0-B",
+            "Gate S1-B",
             "run_stage3a_96_v5.py",
             "payload_sanitizer_v4.py",
             "approved_fact_index_v5_1.json",
@@ -336,7 +360,7 @@ def load_verified_snapshot(
     if not re.fullmatch(r"[0-9a-f]{64}", exp):
         errors.append("--expected-bundle-sha256 must be a 64-char lowercase hex string")
     if not MANIFEST_PATH.is_file():
-        errors.append("Missing manifests/phase2_v5_2_gate_s0_sha256.json")
+        errors.append("Missing manifests/phase2_v5_3_gate_s0_sha256.json")
     else:
         stored = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         if stored.get("schema_version") != MANIFEST_SCHEMA_VERSION:
@@ -393,7 +417,7 @@ def main(argv: list[str] | None = None) -> int:
         ok = len(errors) == 0
 
     status = "PASS" if ok else "FAIL"
-    print(f"PHASE2_V5_2_GATE_S0_LOCK_VERIFICATION: {status}")
+    print(f"PHASE2_V5_3_GATE_S0_LOCK_VERIFICATION: {status}")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     if errors:
         print("ERRORS:")

@@ -33,7 +33,7 @@ import stage3a_gate_v5  # noqa: E402
 
 EXPERIMENT_ID = "JCREATIVE_02_PHASE2C_V5_0"
 REVISION = "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION"
-RELEASE_TAG = "V5_2_STAGE3A_PROVENANCE_AND_EXECUTION_INTEGRITY"
+RELEASE_TAG = "V5_3_STAGE3A_RESUME_AND_EVIDENCE_INTEGRITY"
 SKELETON_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_0_SKELETON_SPEC"
 STIMULUS_LOCK_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_0_STIMULUS_LOCK"
 APPROVED_FACT_INDEX_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_1_APPROVED_FACT_INDEX"
@@ -1002,6 +1002,7 @@ def verify_gate_s2_approval_manifest(
     stage3a_evidence_path: pathlib.Path | None = None,
     revision_history_path: pathlib.Path | None = None,
     allow_synthetic_fixture: bool = False,
+    require_live_production_evidence: bool = True,
 ) -> tuple[bool, dict[str, Any], list[str]]:
     """Strictly read-only verification of a Gate S2 formal approval manifest + real evidence (WP-AO)."""
     if not manifest_path.is_file():
@@ -1116,16 +1117,88 @@ def verify_gate_s2_approval_manifest(
             if ev_doc.get("work_sha256_map") != doc.get("work_sha256_map"):
                 errors.append("GATE_S2_EVIDENCE_WORK_SHA256_MAP_MISMATCH")
 
-            # Re-evaluate all 32 works & 8 prototypes from raw works_records (blocks 7/8 approval!)
+            # WP-AS: Enforce complete revision_history["rounds"] continuity and first-pass lock
+            hist_rounds = hist_doc.get("rounds")
+            if not isinstance(hist_rounds, list) or not (1 <= len(hist_rounds) <= stage3a_gate_v5.MAX_ROUNDS):
+                errors.append(
+                    f"GATE_S2_HISTORY_ROUNDS_EMPTY_OR_EXCEEDED: len={len(hist_rounds) if isinstance(hist_rounds, list) else type(hist_rounds).__name__}"
+                )
+            else:
+                first_pass_idx: int | None = None
+                for hidx, h_entry in enumerate(hist_rounds):
+                    exp_rid = hidx + 1
+                    if not isinstance(h_entry, dict):
+                        errors.append(f"GATE_S2_HISTORY_ROUND_ENTRY_NOT_DICT:{hidx}")
+                        continue
+                    hrid = h_entry.get("round_id")
+                    if type(hrid) is not int or hrid != exp_rid:
+                        errors.append(
+                            f"GATE_S2_HISTORY_ROUNDS_NON_SEQUENTIAL: idx={hidx} got={hrid!r} expected={exp_rid}"
+                        )
+                    if h_entry.get("status") != "TERMINAL":
+                        errors.append(f"GATE_S2_HISTORY_ROUND_NOT_TERMINAL:{exp_rid}")
+                    if h_entry.get("api_calls_this_round") != stage3a_gate_v5.WORKS_PER_ROUND:
+                        errors.append(
+                            f"GATE_S2_HISTORY_API_CALLS_INVALID:{exp_rid}:{h_entry.get('api_calls_this_round')!r}"
+                        )
+                    if h_entry.get("cumulative_api_calls") != exp_rid * stage3a_gate_v5.WORKS_PER_ROUND:
+                        errors.append(
+                            f"GATE_S2_HISTORY_CUMULATIVE_CALLS_INVALID:{exp_rid}:{h_entry.get('cumulative_api_calls')!r}"
+                        )
+                    if exp_rid >= 2:
+                        hreason = h_entry.get("revision_reason", "")
+                        if type(hreason) is not str or not hreason.strip():
+                            errors.append(f"GATE_S2_HISTORY_MISSING_REVISION_REASON:{exp_rid}")
+                    if h_entry.get("round_passed") is True:
+                        if first_pass_idx is None:
+                            first_pass_idx = hidx
+                if first_pass_idx is None:
+                    errors.append("GATE_S2_HISTORY_NO_PASSING_ROUND")
+                else:
+                    if first_pass_idx != len(hist_rounds) - 1:
+                        errors.append(
+                            f"GATE_S2_HISTORY_EXTRA_ROUND_AFTER_PASS: first_pass={first_pass_idx + 1}, total={len(hist_rounds)}"
+                        )
+                    pass_entry = hist_rounds[first_pass_idx]
+                    if pass_entry.get("round_id") != acc_rid or pass_entry.get("revision") != acc_rev:
+                        errors.append("GATE_S2_HISTORY_FIRST_PASS_MISMATCH")
+
+            # WP-AS: Production live provenance enforcement on all 32 evidence works
+            raw_works_recs = ev_doc.get("works_records", [])
+            if require_live_production_evidence and isinstance(raw_works_recs, list):
+                for widx, wrec in enumerate(raw_works_recs):
+                    if not isinstance(wrec, dict):
+                        continue
+                    wk_label = wrec.get("work_key", f"idx_{widx}")
+                    if wrec.get("execution_mode") != "run":
+                        errors.append(
+                            f"GATE_S2_NON_PRODUCTION_EVIDENCE_MODE:{wk_label}:{wrec.get('execution_mode')!r}"
+                        )
+                    if wrec.get("is_mock") is not False:
+                        errors.append(
+                            f"GATE_S2_MOCK_EVIDENCE_FORBIDDEN:{wk_label}:{wrec.get('is_mock')!r}"
+                        )
+                    if wrec.get("response_origin") != "LIVE_GEMINI_API":
+                        errors.append(
+                            f"GATE_S2_NON_LIVE_RESPONSE_ORIGIN:{wk_label}:{wrec.get('response_origin')!r}"
+                        )
+                    mver = wrec.get("model_version", "")
+                    if isinstance(mver, str) and "mock" in mver.lower():
+                        errors.append(
+                            f"GATE_S2_MOCK_MODEL_VERSION_FORBIDDEN:{wk_label}:{mver!r}"
+                        )
+
+            # Re-evaluate all 32 works & 8 prototypes from raw works_records with strict raw/parsed binding
             try:
                 re_eval = stage3a_gate_v5.evaluate_round_stage3a(
                     round_id=acc_rid if type(acc_rid) is int else 0,
                     revision=acc_rev if type(acc_rev) is str else "",
-                    works_records=ev_doc.get("works_records", []),
+                    works_records=raw_works_recs,
                     expected_experiment_id=stage3a_gate_v5.STAGE3A_DEV_EXPERIMENT_ID,
                     expected_instance_id=ev_doc.get("experiment_instance_id"),
                     expected_stimulus_bundle_sha256=doc.get("stimulus_bundle_sha256"),
                     expected_work_sha256_map=doc.get("work_sha256_map"),
+                    require_raw_binding=True,
                 )
                 if not re_eval["round_passed"] or re_eval["works_pass_count"] != 32 or re_eval["prototype_failures"]:
                     errors.append(
