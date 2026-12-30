@@ -140,3 +140,26 @@
 - `V3.2-M-06`: `P1` 解釈文言を「温かさ上昇・納得感への有意な影響を検出せず（同等性・非劣性は未証明）」へ限定。
 - `V3.2-M-07`: CLI `main()` 終了コードを状態連動化（`0` / `1` / `2`）。
 - `V3.2-m-01`〜`m-05`: `total_unique_slots_completed` / `total_unique_slots_recorded` 分離、V3.3 継承表記整理、R-106（Stage 3B 順序変更検証）・R-110（有効 63 件分母検証）補強、`phase2_v3_3_sha256.json` 封印。
+
+---
+
+# V3.3 → V3.4 最終監査指摘全件対応表（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.3`）
+
+## BLOCKER（V3.3-B-01〜V3.3-B-04）
+
+| ID | 指摘概要 | V3.4 解消内容 |
+|---|---|---|
+| `V3.3-B-01` | `execute_slot()` の暗黙 `else: live_api_call` による `mock-run`（`api_fn=None`）時の誤送信リスク | 明示モード分岐へ変更し、`mock-run`＋`api_fn=None` は `MOCK_API_FN_REQUIRED`、未知モードは `UNSUPPORTED_EXECUTION_MODE` で送信前即停止 |
+| `V3.3-B-02` | 送信前 `ATTEMPTED` への要求帰属・終端応答ダイジェスト未刻印による応答／匿名 ID 一括交換すり抜け | 送信前 `ATTEMPTED` に全 6 レジストリ属性・`request_anonymous_id`・`payload_sha256`・`prompt_sha256`、終端台帳に `raw_response_sha256`・`parsed_canon_sha256` を刻印し三者照合を強制 |
+| `V3.3-B-03` | `A ∩ S == ∅`・`L ∩ S == ∅`・終端 `|A|+|S|==256`・親子到達可能性・実行順序の未強制 | `validate_experiment_store()` で集合排他性・256 保存則・親未完了子の試行拒否・親終端前子試行拒否・Work Lock ゲート順序逆転拒否を完全強制 |
+| `V3.3-B-04` | `precheck_live_environment()` 構築済み SDK の破棄と `live_api_call()` 側ローカル失敗の `UNKNOWN` 混同 | `(client, config, sdk_version)` を事前構築して `live_api_call()` で再利用、送信前ローカル構築失敗時は `ATTEMPTED` 0 件で即 `HALTED_TECHNICAL`（CLI 非ゼロ終了） |
+
+## MAJOR（V3.3-M-01〜M-06）＆ MINOR（V3.3-m-01〜m-05）
+
+- `V3.3-M-01`: 人間監査の公開提示順・公開匿名 ID を抽出シード（`20261230`）から独立した暗号学的乱数（`secrets`）へ分離。
+- `V3.3-M-02`: `validate_human_audit_public_no_leaks()` で公開直前に全キー・全文字列値（自由記述含む）を再帰走査し漏洩時は `HUMAN_AUDIT_BLIND_LEAK_DETECTED` で停止。
+- `V3.3-M-03`: `attempted_schedule_sha256` を台帳上の実際の `ATTEMPTED` 出現順ハッシュへ変更（集合ハッシュ `attempted_slot_set_sha256` と分離）、ステージ間順序逆転を `INTEGRITY_ERROR` で検知。
+- `V3.3-M-04`: 結果行・台帳行の全 6 レジストリ属性（`solver_parent` 含む）を厳密照合。
+- `V3.3-M-05`: ローカル SDK 構築失敗を科学的 `HALTED_WORK_LOCK` へ誤分類せず `HALTED_TECHNICAL`（CLI 非ゼロ）へ厳格分離。
+- `V3.3-M-06`: P1 の温かさ上昇条件が記述的平均差 `mean_delta > 0.0`（統計的有意上昇とは別）であることを正本・ロック JSON・`interpretation_note` へ明記。
+- `V3.3-m-01`〜`m-05`: 1 原型 HOLD 時 232 上限／231 件表記正確化、全スクリプト docstring の V3.4 継承同期、`PHASE1_OVERLAP_COMPARISON_V3.md` V3.4 継承注記、`R-106` 順序変更感度・`R-110` 非ゼロ分子比率（7/63 vs 7/64）補強、`phase2_v3_4_sha256.json` 封印。

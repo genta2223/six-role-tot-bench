@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Work Lock gate and withdrawal evaluator (Budget Mode A: 0 regen, V3.2)."""
+"""Deterministic Work Lock gate and withdrawal evaluator (Budget Mode A: 0 regen, V3.4 inherited)."""
 
 from __future__ import annotations
 

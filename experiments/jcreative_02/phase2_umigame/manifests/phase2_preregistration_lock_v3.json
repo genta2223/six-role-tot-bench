@@ -1,8 +1,8 @@
 {
-  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_3",
-  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.2",
-  "version_lineage": ["V3", "V3.1", "V3.2", "V3.3"],
-  "status": "FINAL_LOCK_CANDIDATE_V3_3",
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_4",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.3",
+  "version_lineage": ["V3", "V3.1", "V3.2", "V3.3", "V3.4"],
+  "status": "FINAL_LOCK_CANDIDATE_V3_4",
   "architecture_id": "SHARED_WORKS_DUAL_SOLVER_BLIND_EVAL_256",
   "budget_mode": "A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER",
   "d_definition": "D-B_STRICT",
@@ -22,7 +22,7 @@
     ],
     "total_works": 32,
     "formal_slot_registry_size": 256,
-    "n_valid_7_policy": "exclude_hold_prototype_4_works_from_stage2_to_4_total_232_slots",
+    "n_valid_7_policy": "exclude_hold_prototype_4_works_from_stage2_to_4_upper_bound_232_slots_or_231_if_stage1_failed_and_stage3a_skipped",
     "char_count_rule": "unicode_codepoints_after_strip_and_lf_normalize",
     "puzzle_length_target_chars": [190, 250],
     "within_prototype_puzzle_len_diff_target_max": 20,
@@ -46,10 +46,15 @@
     "in_memory_verified_snapshot_only": true,
     "lock_before_store_check": true,
     "unified_sdk_precheck_and_call": true,
+    "reuse_prechecked_sdk_client_and_config": true,
+    "explicit_mode_dispatch_no_implicit_live_send": true,
+    "pre_send_request_attribution_and_terminal_digests": true,
+    "set_exclusivity_and_256_conservation_enforced": true,
     "schedule_hashes_separated": [
       "registered_schedule_sha256",
       "effective_schedule_sha256",
-      "attempted_schedule_sha256"
+      "attempted_schedule_sha256",
+      "attempted_slot_set_sha256"
     ],
     "formal_store_statuses": [
       "IN_PROGRESS",
@@ -130,7 +135,8 @@
     "works_sample_size_n8": 16,
     "works_sample_size_n7": 14,
     "extraction_seed": 20261230,
-    "fixed_deterministic_anon_ids": true,
+    "presentation_order_and_public_ids_csprng_independent": true,
+    "pre_publication_recursive_blind_leak_scan": true,
     "private_key_excluded_from_default_analyze_report": true,
     "export_only_via_explicit_flag": "--export-human-audit-dir",
     "separate_private_key_file": "human_audit_key_private.json",
@@ -145,6 +151,7 @@
     },
     "primary_D_delta_bounds": [-4.0, 4.0],
     "p1_bounded_interpretation": "温かさ上昇・納得感への有意な影響を検出せず（同等性・非劣性は未証明）",
+    "p1_warmth_criterion_note": "P1の温かさ上昇条件は記述的平均差 mean_delta > 0.0 による判定であり、統計的有意上昇（p < 0.05）とは区別される。",
     "key_secondary_endpoints": [
       "PER_K2_GOOD_plus_K3",
       "K5_insufficient_info_rate",

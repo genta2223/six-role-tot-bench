@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Self-contained regression test suite R-01..R-90 for JCREATIVE_02 Phase 2 V3.1 (AST assert == 0)."""
+"""Self-contained regression test suite R-01..R-180 for JCREATIVE_02 Phase 2 V3.4 (AST assert == 0)."""
 
 from __future__ import annotations
 
 import ast
 import collections
+import hashlib
 import json
 import pathlib
 import re
@@ -1353,9 +1354,13 @@ class TestPhase2V31Regression(unittest.TestCase):
         h_alt = run_phase2_256.compute_schedule_sha256(
             work_keys, stage3b_keys_override=[f"stage2a::{work_keys[0]}"]
         )
+        # Same slot set with altered actual execution order must produce a different order hash (V3.3-m-03)
+        ord_a = run_phase2_256.build_interleaved_order(work_keys, "stage4b")
+        ord_b = [ord_a[1], ord_a[0]] + ord_a[2:]
         self.assertEqual(h1, h2)
         self.assertEqual(len(h1), 64)
         self.assertNotEqual(h1, h_alt)
+        self.assertNotEqual(run_phase2_256._sha256_json(ord_a), run_phase2_256._sha256_json(ord_b))
 
     def test_R107_resolve_provenance_id_without_git_worktree(self) -> None:
         p1 = run_phase2_256.resolve_provenance_id("NO_GIT_WORKTREE", "a" * 64, "RELEASE_2026_12")
@@ -1406,7 +1411,17 @@ class TestPhase2V31Regression(unittest.TestCase):
             self.assertEqual(rep["secondary_metrics"]["valid_stage2_count"], 64)
             self.assertAlmostEqual(rep["secondary_metrics"]["self_reported_insufficient_info_rate"], 0.0)
 
-        def fail_one_s2(stage, model, payload, meta):
+        insuff_targets = {
+            "P2_U01__C01_I_HIGH_D_ON",
+            "P2_U02__C00_I_HIGH_D_OFF",
+            "P2_U03__C00_I_HIGH_D_OFF",
+            "P2_U04__C00_I_HIGH_D_OFF",
+            "P2_U05__C00_I_HIGH_D_OFF",
+            "P2_U06__C00_I_HIGH_D_OFF",
+            "P2_U07__C00_I_HIGH_D_OFF",
+        }
+
+        def fail_one_and_7_insuff(stage, model, payload, meta):
             if stage == "stage2a" and meta["work_key"] == "P2_U01__C00_I_HIGH_D_OFF":
                 return {
                     "raw_text": "BAD",
@@ -1416,13 +1431,20 @@ class TestPhase2V31Regression(unittest.TestCase):
                     "finish_reason": "STOP",
                     "token_usage": {},
                 }
-            return run_phase2_256.mock_api_call(stage, model, payload, meta)
+            resp = run_phase2_256.mock_api_call(stage, model, payload, meta)
+            if stage == "stage2a" and meta["work_key"] in insuff_targets:
+                resp["parsed"]["solvability_flag"] = "INSUFFICIENT_INFO"
+                resp["parsed"]["insufficient_info_reason"] = "missing detail"
+                resp["raw_text"] = json.dumps(resp["parsed"], ensure_ascii=False)
+            return resp
 
         with tempfile.TemporaryDirectory() as td:
             rep2 = run_phase2_256.run_pipeline(
-                mode="mock-run", out_dir=pathlib.Path(td), resume=False, api_fn=fail_one_s2, bootstrap_n=50
+                mode="mock-run", out_dir=pathlib.Path(td), resume=False, api_fn=fail_one_and_7_insuff, bootstrap_n=50
             )
             self.assertEqual(rep2["secondary_metrics"]["valid_stage2_count"], 63)
+            self.assertAlmostEqual(rep2["secondary_metrics"]["self_reported_insufficient_info_rate"], 7.0 / 63.0)
+            self.assertNotAlmostEqual(rep2["secondary_metrics"]["self_reported_insufficient_info_rate"], 7.0 / 64.0)
 
     def test_R111_human_audit_package_fixed_ids_and_blind_key_separation(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -1495,7 +1517,7 @@ class TestPhase2V31Regression(unittest.TestCase):
 
     def test_R116_v3_3_manifest_schema_and_readonly_pass(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_3_MANIFEST")
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_4_MANIFEST")
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -2045,6 +2067,539 @@ class TestPhase2V31Regression(unittest.TestCase):
             with contextlib.redirect_stderr(err_buf):
                 rc = run_phase2_256.main(["--mode", "run", "--out-dir", td])
             self.assertEqual(rc, 2)
+
+    # --- R-149 .. R-180: V3.4 WP-1..WP-4 Full Regression Suite ---
+
+    def test_R149_mock_run_without_api_fn_rejected_before_ledger_or_live_send(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            with self.assertRaises(run_phase2_256.RunnerGuardError) as ctx:
+                run_phase2_256.run_pipeline(mode="mock-run", out_dir=out_dir, api_fn=None)
+            self.assertIn("MOCK_API_FN_REQUIRED", str(ctx.exception))
+            self.assertFalse((out_dir / "mock_run" / "attempt_ledger.jsonl").exists())
+
+    def test_R150_cli_mock_run_without_api_fn_exits_nonzero_with_zero_ledger(self) -> None:
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as td:
+            err_buf = io.StringIO()
+            with contextlib.redirect_stderr(err_buf):
+                rc = run_phase2_256.main(["--mode", "mock-run", "--out-dir", td])
+            self.assertEqual(rc, 2)
+            self.assertIn("MOCK_API_FN_REQUIRED", err_buf.getvalue())
+            self.assertFalse((pathlib.Path(td) / "mock_run" / "attempt_ledger.jsonl").exists())
+
+    def test_R151_unsupported_mode_rejected_immediately_with_zero_ledger(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            with self.assertRaises(run_phase2_256.RunnerGuardError) as ctx:
+                run_phase2_256.run_pipeline(mode="rogue-mode", out_dir=out_dir)
+            self.assertIn("UNSUPPORTED_EXECUTION_MODE", str(ctx.exception))
+
+    def test_R152_dry_run_never_touches_live_api_call(self) -> None:
+        orig_live = run_phase2_256.live_api_call
+
+        def fail_if_called(*args, **kwargs):
+            raise RuntimeError("LIVE_API_MUST_NOT_BE_CALLED_IN_DRY_RUN")
+
+        run_phase2_256.live_api_call = fail_if_called
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                rep = run_phase2_256.run_pipeline(
+                    mode="dry-run", out_dir=pathlib.Path(td), resume=False, bootstrap_n=50
+                )
+                self.assertEqual(rep["store_status"], "COMPLETE")
+        finally:
+            run_phase2_256.live_api_call = orig_live
+
+    def test_R153_run_mode_reuses_prechecked_sdk_client_and_config_once(self) -> None:
+        m_sha = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))["bundle_sha256"]
+        build_calls = [0]
+        seen_clients = []
+
+        orig_precheck = run_phase2_256.precheck_live_environment
+        orig_live = run_phase2_256.live_api_call
+        sentinel_client = object()
+        sentinel_cfg = object()
+
+        def fake_precheck(out_dir):
+            build_calls[0] += 1
+            return sentinel_client, sentinel_cfg, "TEST_SDK_1.0"
+
+        def fake_live(model, prompt_text, client=None, cfg=None, sdk_ver=""):
+            seen_clients.append((client is sentinel_client, cfg is sentinel_cfg, sdk_ver))
+            raise RuntimeError("simulated_transport_stop")
+
+        run_phase2_256.precheck_live_environment = fake_precheck
+        run_phase2_256.live_api_call = fake_live
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                rep = run_phase2_256.run_pipeline(
+                    mode="run",
+                    out_dir=pathlib.Path(td),
+                    resume=False,
+                    expected_bundle_sha256=m_sha,
+                    max_api_calls=1,
+                    bootstrap_n=50,
+                )
+                self.assertEqual(build_calls[0], 1)
+                self.assertEqual(len(seen_clients), 1)
+                self.assertEqual(seen_clients[0], (True, True, "TEST_SDK_1.0"))
+        except run_phase2_256.ApiCapExceededError:
+            self.assertEqual(build_calls[0], 1)
+            self.assertEqual(seen_clients[0], (True, True, "TEST_SDK_1.0"))
+        finally:
+            run_phase2_256.precheck_live_environment = orig_precheck
+            run_phase2_256.live_api_call = orig_live
+
+    def test_R154_pre_send_local_sdk_failure_halts_technical_with_zero_attempted(self) -> None:
+        m_sha = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))["bundle_sha256"]
+        orig_precheck = run_phase2_256.precheck_live_environment
+        orig_builder = run_phase2_256.build_live_client_and_config
+
+        def fake_precheck_none(out_dir):
+            return None, None, "TEST_SDK"
+
+        def failing_builder(api_key, runtime_config=run_phase2_256.RUNTIME_CONFIG):
+            raise run_phase2_256.RunnerGuardError("PRECHECK_FAILED: local ThinkingConfig error")
+
+        run_phase2_256.precheck_live_environment = fake_precheck_none
+        run_phase2_256.build_live_client_and_config = failing_builder
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                out_dir = pathlib.Path(td)
+                rep = run_phase2_256.run_pipeline(
+                    mode="run",
+                    out_dir=out_dir,
+                    resume=False,
+                    expected_bundle_sha256=m_sha,
+                    bootstrap_n=50,
+                )
+                self.assertEqual(rep["store_status"], "HALTED_TECHNICAL")
+                self.assertNotEqual(rep["store_status"], "HALTED_WORK_LOCK")
+                self.assertFalse(rep["confirmatory_analysis_executed"])
+                self.assertEqual(rep["total_attempted_slots"], 0)
+                self.assertFalse((out_dir / "production" / "attempt_ledger.jsonl").exists())
+        finally:
+            run_phase2_256.precheck_live_environment = orig_precheck
+            run_phase2_256.build_live_client_and_config = orig_builder
+
+    def test_R155_halted_technical_cli_exit_code_is_nonzero_distinct_from_work_lock(self) -> None:
+        self.assertEqual(run_phase2_256.compute_cli_exit_code({"store_status": "HALTED_TECHNICAL"}), 1)
+        self.assertEqual(run_phase2_256.compute_cli_exit_code({"store_status": "HALTED_WORK_LOCK"}), 0)
+
+    def test_R156_attempted_ledger_stamps_full_registry_and_request_digests(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            lrows = run_phase2_256._read_jsonl(out_dir / "dry_run" / "attempt_ledger.jsonl")
+            s1_att = [r for r in lrows if r["stage"] == "stage1" and r["status"] == "ATTEMPTED"][0]
+            s3b_att = [r for r in lrows if r["stage"] == "stage3b" and r["status"] == "ATTEMPTED"][0]
+            self.assertIsNone(s1_att["solver_parent"])
+            self.assertIsNone(s1_att["request_anonymous_id"])
+            self.assertEqual(len(s1_att["payload_sha256"]), 64)
+            self.assertEqual(len(s1_att["prompt_sha256"]), 64)
+            self.assertTrue(s3b_att["solver_parent"].startswith("stage2"))
+            self.assertTrue(s3b_att["request_anonymous_id"].startswith("ANON_"))
+
+    def test_R157_terminal_ledger_stamps_response_and_parsed_digests(self) -> None:
+        def one_bad(stage, model, payload, meta):
+            if stage == "stage4b" and meta["work_key"] == "P2_U01__C00_I_HIGH_D_OFF":
+                return {"raw_text": "BAD", "parsed": None, "parse_error": "err", "model_version": model, "finish_reason": "STOP", "token_usage": {}}
+            return run_phase2_256.mock_api_call(stage, model, payload, meta)
+
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="mock-run", out_dir=out_dir, resume=False, api_fn=one_bad, bootstrap_n=50)
+            lrows = run_phase2_256._read_jsonl(out_dir / "mock_run" / "attempt_ledger.jsonl")
+            ok_term = [r for r in lrows if r["status"] == "COMPLETED"][0]
+            bad_term = [r for r in lrows if r["status"] == "INVALID"][0]
+            self.assertEqual(len(ok_term["raw_response_sha256"]), 64)
+            self.assertEqual(len(ok_term["parsed_canon_sha256"]), 64)
+            self.assertEqual(len(bad_term["raw_response_sha256"]), 64)
+            self.assertIsNone(bad_term["parsed_canon_sha256"])
+
+    def test_R158_swapping_stage4a_on_off_responses_and_anon_ids_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            r_off = [r for r in rows if r["slot_id"] == "stage4a::P2_U01__C00_I_HIGH_D_OFF"][0]
+            r_on = [r for r in rows if r["slot_id"] == "stage4a::P2_U01__C01_I_HIGH_D_ON"][0]
+            for k in ("anonymous_id", "raw_response", "parsed", "raw_response_sha256", "parsed_canon_sha256"):
+                r_off[k], r_on[k] = r_on[k], r_off[k]
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("anonymous_id_ledger_mismatch" in e for e in rep["integrity_errors"]))
+
+    def test_R159_swapping_stage2a_responses_across_works_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            r1 = [r for r in rows if r["slot_id"] == "stage2a::P2_U01__C00_I_HIGH_D_OFF"][0]
+            r2 = [r for r in rows if r["slot_id"] == "stage2a::P2_U02__C00_I_HIGH_D_OFF"][0]
+            for k in ("anonymous_id", "raw_response", "parsed"):
+                r1[k], r2[k] = r2[k], r1[k]
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+
+    def test_R160_swapping_stage3b_responses_between_solvers_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            r1 = [r for r in rows if r["slot_id"] == "stage3b::stage2a::P2_U01__C00_I_HIGH_D_OFF"][0]
+            r2 = [r for r in rows if r["slot_id"] == "stage3b::stage2b::P2_U01__C00_I_HIGH_D_OFF"][0]
+            for k in ("anonymous_id", "raw_response", "parsed"):
+                r1[k], r2[k] = r2[k], r1[k]
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+
+    def test_R161_forged_solver_parent_in_log_or_ledger_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            for r in rows:
+                if r["slot_id"] == "stage3b::stage2a::P2_U01__C00_I_HIGH_D_OFF":
+                    r["solver_parent"] = "stage2b::P2_U01__C00_I_HIGH_D_OFF"
+                    break
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("solver_parent" in e for e in rep["integrity_errors"]))
+
+    def test_R162_tampered_payload_or_prompt_sha256_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            rows[0]["prompt_sha256"] = "0" * 64
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("request_digest_mismatch" in e for e in rep["integrity_errors"]))
+
+    def test_R163_tampered_response_digest_vs_terminal_ledger_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            for r in rows:
+                if r["stage"] == "stage4a":
+                    r["parsed"]["aha_satisfaction_1to5"] = 1
+                    r["raw_response"] = json.dumps(r["parsed"], ensure_ascii=False)
+                    r["raw_response_sha256"] = hashlib.sha256(r["raw_response"].encode("utf-8")).hexdigest()
+                    r["parsed_canon_sha256"] = run_phase2_256._sha256_json(r["parsed"])
+                    break
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("raw_response_sha256_mismatch" in e for e in rep["integrity_errors"]))
+
+    def test_R164_stage3a_attempted_after_failed_stage1_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            lrows = run_phase2_256._read_jsonl(ledger_p)
+            target = "stage1::P2_U01__C00_I_HIGH_D_OFF"
+            for r in rows:
+                if r["slot_id"] == target:
+                    r["slot_status"] = "INVALID"
+                    r["parsed"] = None
+                    r["parsed_canon_sha256"] = None
+            for lr in lrows:
+                if lr["slot_id"] == target and lr["status"] == "COMPLETED":
+                    lr["status"] = "INVALID"
+                    lr["parsed_canon_sha256"] = None
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            ledger_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in lrows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("IMPOSSIBLE_CHILD_WITHOUT_COMPLETED_PARENT" in e for e in rep["integrity_errors"]))
+
+    def test_R165_stage3b_attempted_after_failed_stage2_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            lrows = run_phase2_256._read_jsonl(ledger_p)
+            target = "stage2a::P2_U01__C00_I_HIGH_D_OFF"
+            for r in rows:
+                if r["slot_id"] == target:
+                    r["slot_status"] = "INVALID"
+                    r["parsed"] = None
+                    r["parsed_canon_sha256"] = None
+            for lr in lrows:
+                if lr["slot_id"] == target and lr["status"] == "COMPLETED":
+                    lr["status"] = "INVALID"
+                    lr["parsed_canon_sha256"] = None
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            ledger_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in lrows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("IMPOSSIBLE_CHILD_WITHOUT_COMPLETED_PARENT" in e for e in rep["integrity_errors"]))
+
+    def test_R166_downstream_attempted_on_hold_prototype_violates_set_exclusivity(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            lrows = run_phase2_256._read_jsonl(ledger_p)
+            # Make stage3a for P2_U01__C00 fail fairness so P2_U01 becomes HOLD while its Stage 2..4 remain in A!
+            target = "stage3a::P2_U01__C00_I_HIGH_D_OFF"
+            for r in rows:
+                if r["slot_id"] == target:
+                    r["parsed"]["logical_fairness_pass"] = False
+                    r["raw_response"] = json.dumps(r["parsed"], ensure_ascii=False)
+                    r["raw_response_sha256"] = hashlib.sha256(r["raw_response"].encode("utf-8")).hexdigest()
+                    r["parsed_canon_sha256"] = run_phase2_256._sha256_json(r["parsed"])
+                    new_rsha = r["raw_response_sha256"]
+                    new_psha = r["parsed_canon_sha256"]
+            for lr in lrows:
+                if lr["slot_id"] == target and lr["status"] == "COMPLETED":
+                    lr["raw_response_sha256"] = new_rsha
+                    lr["parsed_canon_sha256"] = new_psha
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            ledger_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in lrows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("SET_EXCLUSIVITY_VIOLATION_A_AND_S" in e for e in rep["integrity_errors"]))
+
+    def test_R167_downstream_attempted_after_work_lock_halt_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            log_p = out_dir / "dry_run" / "phase2_dryrun_log.jsonl"
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            rows = run_phase2_256._read_jsonl(log_p)
+            lrows = run_phase2_256._read_jsonl(ledger_p)
+            # Fail fairness on 2 prototypes (U01 & U02) -> Work Lock halts, yet Stage 2..4 exist in A!
+            for target in ("stage3a::P2_U01__C00_I_HIGH_D_OFF", "stage3a::P2_U02__C00_I_HIGH_D_OFF"):
+                for r in rows:
+                    if r["slot_id"] == target:
+                        r["parsed"]["logical_fairness_pass"] = False
+                        r["raw_response"] = json.dumps(r["parsed"], ensure_ascii=False)
+                        r["raw_response_sha256"] = hashlib.sha256(r["raw_response"].encode("utf-8")).hexdigest()
+                        r["parsed_canon_sha256"] = run_phase2_256._sha256_json(r["parsed"])
+                        for lr in lrows:
+                            if lr["slot_id"] == target and lr["status"] == "COMPLETED":
+                                lr["raw_response_sha256"] = r["raw_response_sha256"]
+                                lr["parsed_canon_sha256"] = r["parsed_canon_sha256"]
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            ledger_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in lrows) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("SET_EXCLUSIVITY_VIOLATION_A_AND_S" in e for e in rep["integrity_errors"]))
+
+    def test_R168_conservation_256_law_across_complete_hold231_and_halted_work_lock(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            rep_full = run_phase2_256.run_pipeline(mode="dry-run", out_dir=pathlib.Path(td), resume=False, bootstrap_n=50)
+            self.assertEqual(rep_full["total_attempted_slots"] + len(rep_full["skipped_slot_ids"]), 256)
+
+        def fail_one_s1(stage, model, payload, meta):
+            if stage == "stage1" and meta["work_key"] == "P2_U01__C00_I_HIGH_D_OFF":
+                return {"raw_text": "BAD", "parsed": None, "parse_error": "e", "model_version": model, "finish_reason": "STOP", "token_usage": {}}
+            return run_phase2_256.mock_api_call(stage, model, payload, meta)
+
+        with tempfile.TemporaryDirectory() as td:
+            rep_hold = run_phase2_256.run_pipeline(mode="mock-run", out_dir=pathlib.Path(td), resume=False, api_fn=fail_one_s1, bootstrap_n=50)
+            self.assertEqual(rep_hold["total_attempted_slots"], 231)
+            self.assertEqual(len(rep_hold["skipped_slot_ids"]), 25)
+            self.assertEqual(rep_hold["total_attempted_slots"] + len(rep_hold["skipped_slot_ids"]), 256)
+
+        def fail_two_s1(stage, model, payload, meta):
+            if stage == "stage1" and meta["work_key"] in ("P2_U01__C00_I_HIGH_D_OFF", "P2_U02__C00_I_HIGH_D_OFF"):
+                return {"raw_text": "BAD", "parsed": None, "parse_error": "e", "model_version": model, "finish_reason": "STOP", "token_usage": {}}
+            return run_phase2_256.mock_api_call(stage, model, payload, meta)
+
+        with tempfile.TemporaryDirectory() as td:
+            rep_halt = run_phase2_256.run_pipeline(mode="mock-run", out_dir=pathlib.Path(td), resume=False, api_fn=fail_two_s1, bootstrap_n=50)
+            self.assertEqual(rep_halt["total_attempted_slots"], 62)
+            self.assertEqual(len(rep_halt["skipped_slot_ids"]), 194)
+            self.assertEqual(rep_halt["total_attempted_slots"] + len(rep_halt["skipped_slot_ids"]), 256)
+
+    def test_R169_child_attempted_before_parent_terminal_in_ledger_is_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            lrows = run_phase2_256._read_jsonl(ledger_p)
+            # Move a stage3a pair BEFORE its parent stage1 pair
+            s3a_pair = [r for r in lrows if r["slot_id"] == "stage3a::P2_U01__C00_I_HIGH_D_OFF"]
+            rest = [r for r in lrows if r["slot_id"] != "stage3a::P2_U01__C00_I_HIGH_D_OFF"]
+            reordered = s3a_pair + rest
+            ledger_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in reordered) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("INVALID_EXECUTION_ORDER" in e for e in rep["integrity_errors"]))
+
+    def test_R170_reversing_all_256_ledger_pairs_caught_as_integrity_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            lrows = run_phase2_256._read_jsonl(ledger_p)
+            pairs = [lrows[i : i + 2] for i in range(0, len(lrows), 2)]
+            pairs.reverse()
+            reordered = [r for pair in pairs for r in pair]
+            ledger_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in reordered) + "\n").encode("utf-8"))
+            rep = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep["store_status"], "INTEGRITY_ERROR")
+            self.assertTrue(any("INVALID_STAGE_GATE_ORDER" in e or "INVALID_EXECUTION_ORDER" in e for e in rep["integrity_errors"]))
+
+    def test_R171_attempted_schedule_sha256_reflects_actual_order_not_sorted_set(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            rep1 = run_phase2_256.run_pipeline(mode="dry-run", out_dir=out_dir, resume=False, bootstrap_n=50)
+            ledger_p = out_dir / "dry_run" / "attempt_ledger.jsonl"
+            lrows = run_phase2_256._read_jsonl(ledger_p)
+            # Swap the last two independent stage4b pairs in ledger
+            p_last = lrows[-2:]
+            p_prev = lrows[-4:-2]
+            swapped = lrows[:-4] + p_last + p_prev
+            ledger_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in swapped) + "\n").encode("utf-8"))
+            rep2 = run_phase2_256.run_pipeline(mode="analyze", out_dir=out_dir, analyze_source="dry-run", bootstrap_n=50)
+            self.assertEqual(rep2["store_status"], "COMPLETE")
+            self.assertNotEqual(rep1["attempted_schedule_sha256"], rep2["attempted_schedule_sha256"])
+            self.assertEqual(rep1["attempted_slot_set_sha256"], rep2["attempted_slot_set_sha256"])
+
+    def test_R172_human_audit_public_ids_csprng_independent_of_extraction_seed(self) -> None:
+        valid_works = [
+            {"prototype_id": f"P2_U0{i}", "condition_id": c, "work_key": f"P2_U0{i}__{c}"}
+            for i in range(1, 9)
+            for c in stats_analyzer_v3.CONDITIONS_4
+        ]
+        sampled = stats_analyzer_v3.sample_human_spot_audit_16(valid_works, seed=20261230)
+        works_map = {w["work_key"]: {"puzzle": "謎文", "truth": "真相"} for w in valid_works}
+        slogs = {
+            "stage2a": {w["work_key"]: {"primary_hypothesis": "仮説A", "secondary_hypothesis": "仮説B", "first_yes_no_question": "質問ですか？"} for w in valid_works},
+            "stage2b": {w["work_key"]: {"primary_hypothesis": "仮説C", "secondary_hypothesis": "仮説D", "first_yes_no_question": "質問ですか？"} for w in valid_works},
+        }
+        pub1, _ = stats_analyzer_v3.build_human_audit_package(sampled, works_map, slogs, self.atoms, seed=20261230)
+        pub2, _ = stats_analyzer_v3.build_human_audit_package(sampled, works_map, slogs, self.atoms, seed=20261230)
+        ids1 = {x["anonymous_id"] for x in pub1}
+        ids2 = {x["anonymous_id"] for x in pub2}
+        self.assertEqual(len(ids1), 16)
+        self.assertEqual(len(ids2), 16)
+        self.assertNotEqual(ids1, ids2)
+
+    def test_R173_human_audit_presentation_order_avoids_adjacent_same_prototype(self) -> None:
+        valid_works = [
+            {"prototype_id": f"P2_U0{i}", "condition_id": c, "work_key": f"P2_U0{i}__{c}"}
+            for i in range(1, 9)
+            for c in stats_analyzer_v3.CONDITIONS_4
+        ]
+        sampled = stats_analyzer_v3.sample_human_spot_audit_16(valid_works, seed=20261230)
+        works_map = {w["work_key"]: {"puzzle": "謎文", "truth": "真相"} for w in valid_works}
+        slogs = {
+            "stage2a": {w["work_key"]: {"primary_hypothesis": "仮説A", "secondary_hypothesis": "仮説B", "first_yes_no_question": "質問ですか？"} for w in valid_works},
+            "stage2b": {w["work_key"]: {"primary_hypothesis": "仮説C", "secondary_hypothesis": "仮説D", "first_yes_no_question": "質問ですか？"} for w in valid_works},
+        }
+        _, priv = stats_analyzer_v3.build_human_audit_package(sampled, works_map, slogs, self.atoms)
+        pids = [x["prototype_id"] for x in priv]
+        self.assertTrue(all(pids[i] != pids[i + 1] for i in range(len(pids) - 1)))
+
+    def test_R174_human_audit_leak_scanner_rejects_forbidden_keys(self) -> None:
+        bad_pkg = [{"anonymous_id": "ANON_1234567890AB", "condition_id": "hidden"}]
+        with self.assertRaises(stats_analyzer_v3.HumanAuditBlindLeakError) as ctx:
+            stats_analyzer_v3.validate_human_audit_public_no_leaks(bad_pkg)
+        self.assertIn("HUMAN_AUDIT_BLIND_LEAK_DETECTED", str(ctx.exception))
+
+    def test_R175_human_audit_leak_scanner_rejects_leaked_tokens_in_free_text(self) -> None:
+        for token in ("C00_I_HIGH_D_OFF", "D_ON", "P2_U01", "stage2a"):
+            bad_pkg = [
+                {
+                    "anonymous_id": "ANON_1234567890AB",
+                    "solver_responses": [{"primary_hypothesis": f"これは {token} の仮説です"}],
+                }
+            ]
+            with self.assertRaises(stats_analyzer_v3.HumanAuditBlindLeakError) as ctx:
+                stats_analyzer_v3.validate_human_audit_public_no_leaks(bad_pkg)
+            self.assertIn("HUMAN_AUDIT_BLIND_LEAK_DETECTED", str(ctx.exception))
+
+    def test_R176_analyze_aborts_export_on_human_audit_blind_leak(self) -> None:
+        def leak_in_solver(stage, model, payload, meta):
+            resp = run_phase2_256.mock_api_call(stage, model, payload, meta)
+            if stage == "stage2a":
+                resp["parsed"]["primary_hypothesis"] = "内部スロット stage2a での推測"
+                resp["raw_text"] = json.dumps(resp["parsed"], ensure_ascii=False)
+            return resp
+
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            exp_dir = out_dir / "human_export"
+            with self.assertRaises(stats_analyzer_v3.HumanAuditBlindLeakError):
+                run_phase2_256.run_pipeline(
+                    mode="mock-run",
+                    out_dir=out_dir,
+                    resume=False,
+                    api_fn=leak_in_solver,
+                    bootstrap_n=50,
+                    export_human_audit_dir=exp_dir,
+                )
+            self.assertFalse((exp_dir / "human_audit_public.json").exists())
+
+    def test_R177_p1_emits_descriptive_warmth_interpretation_note(self) -> None:
+        res = stats_analyzer_v3.classify_decision_pattern(
+            work_lock_decision="PROCEED_TO_STAGE2",
+            solver_divergent=False,
+            interaction_sig=False,
+            d_instant_kill_increase=False,
+            i_low_relative_k5_increase=False,
+            i_low_absolute_k5_withdraw=False,
+            d_aha_sig_increase=False,
+            d_warmth_increase=True,
+            i_low_ik_sig_decrease=False,
+            i_low_per_maintained=True,
+            d_aha_sig_negative=False,
+        )
+        self.assertEqual(res["scientific_pattern"], "P1")
+        self.assertIn("mean_delta > 0.0", res["interpretation_note"])
+        self.assertIn("p < 0.05", res["interpretation_note"])
+
+    def test_R178_lock_json_and_prereg_doc_reflect_232_231_and_p1_note(self) -> None:
+        lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v3.json").read_text(encoding="utf-8"))
+        prereg_md = (BASE_DIR / "docs" / "PHASE2_PREREGISTRATION_V3.md").read_text(encoding="utf-8")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_4")
+        self.assertIn("231", lock_doc["design"]["n_valid_7_policy"])
+        self.assertIn("mean_delta > 0.0", lock_doc["statistics"]["p1_warmth_criterion_note"])
+        self.assertIn("231", prereg_md)
+        self.assertIn("mean_delta > 0.0", prereg_md)
+
+    def test_R179_overlap_doc_and_script_docstrings_synced_to_v3_4(self) -> None:
+        ov_md = (BASE_DIR / "docs" / "PHASE1_OVERLAP_COMPARISON_V3.md").read_text(encoding="utf-8")
+        self.assertIn("V3.4", ov_md)
+        for mod in (k_classifier_v3, payload_sanitizer_v3, work_lock_gate_v3, stats_analyzer_v3, verify_phase2_lock_v3, run_phase2_256):
+            self.assertIn("V3.4", mod.__doc__ or "")
+
+    def test_R180_v3_4_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
+        stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V3_4_MANIFEST")
+        self.assertEqual(stored["file_count"], 22)
+        ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
+        self.assertTrue(ok, errs)
+        self.assertTrue(summary["readonly_verified"])
+        self.assertEqual(summary["ast_assert_count"], 0)
+        self.assertEqual(summary["crlf_file_count"], 0)
 
 
 if __name__ == "__main__":

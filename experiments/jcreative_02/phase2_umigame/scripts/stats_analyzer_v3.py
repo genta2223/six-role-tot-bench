@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.2)."""
+"""Statistical analysis, exact sign-flip test, bootstrap, LOPO, and human sampler (V3.4)."""
 
 from __future__ import annotations
 
-import hashlib
 import itertools
 import math
 import random
+import re
+import secrets
 from typing import Any
 
 DEFAULT_SEED = 20261230
@@ -18,6 +19,51 @@ CONDITIONS_4 = [
     "C10_I_LOW_D_OFF",
     "C11_I_LOW_D_ON",
 ]
+
+HUMAN_AUDIT_FORBIDDEN_KEYS = {
+    "condition_id",
+    "prototype_id",
+    "work_key",
+    "factor_i",
+    "factor_d",
+    "solver_slot_map",
+    "model_requested",
+    "model_version",
+    "slot_id",
+}
+
+HUMAN_AUDIT_LEAK_RE = re.compile(
+    r"(?:C00_I_HIGH_D_OFF|C01_I_HIGH_D_ON|C10_I_LOW_D_OFF|C11_I_LOW_D_ON"
+    r"|\bC00\b|\bC01\b|\bC10\b|\bC11\b"
+    r"|\bI_HIGH\b|\bI_LOW\b|\bD_ON\b|\bD_OFF\b"
+    r"|\bP2_U0[1-8]\b"
+    r"|\bstage1\b|\bstage2a\b|\bstage2b\b|\bstage3a\b|\bstage3b\b|\bstage4a\b|\bstage4b\b)",
+    re.IGNORECASE,
+)
+
+
+class HumanAuditBlindLeakError(ValueError):
+    """Raised when forbidden metadata or blind identifiers leak into human_audit_public."""
+
+
+def validate_human_audit_public_no_leaks(obj: Any, path: str = "root") -> None:
+    """Recursively scan all keys and string values (incl. free text) before publication (V3.3-M-02)."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if str(k) in HUMAN_AUDIT_FORBIDDEN_KEYS:
+                raise HumanAuditBlindLeakError(
+                    f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: forbidden key '{k}' at {path}"
+                )
+            validate_human_audit_public_no_leaks(v, f"{path}.{k}")
+    elif isinstance(obj, list):
+        for i, item in enumerate(obj):
+            validate_human_audit_public_no_leaks(item, f"{path}[{i}]")
+    elif isinstance(obj, str):
+        m = HUMAN_AUDIT_LEAK_RE.search(obj)
+        if m:
+            raise HumanAuditBlindLeakError(
+                f"HUMAN_AUDIT_BLIND_LEAK_DETECTED: leaked token '{m.group(0)}' at {path}"
+            )
 
 
 def compute_prototype_deltas(
@@ -247,11 +293,17 @@ def classify_decision_pattern(
         if scientific == "P1"
         else ""
     )
+    interp_note = (
+        "P1の温かさ上昇条件は記述的平均差 mean_delta > 0.0 による判定であり、統計的有意上昇（p < 0.05）とは区別される。"
+        if scientific == "P1"
+        else ""
+    )
     return {
         "primary_pattern": scientific,
         "scientific_pattern": scientific,
         "operational_recommendation": op_rec,
         "pattern_interpretation": p1_interp,
+        "interpretation_note": interp_note,
         "matched_patterns": matched if matched else ["INCONCLUSIVE"],
         "withdraw_low_due_to_absolute_k5": i_low_absolute_k5_withdraw,
         "pattern_P5_relative_deterioration": i_low_relative_k5_increase,
@@ -292,6 +344,21 @@ def sample_human_spot_audit_16(
     return sampled
 
 
+def _shuffle_no_adjacent_prototype(items: list[dict[str, Any]], sys_rng: random.Random) -> list[dict[str, Any]]:
+    """Cryptographically shuffle presentation order; avoid adjacent same-prototype pairs when possible."""
+    arr = list(items)
+    if len(arr) <= 2:
+        sys_rng.shuffle(arr)
+        return arr
+    best = list(arr)
+    for _ in range(32):
+        sys_rng.shuffle(arr)
+        if all(arr[i]["prototype_id"] != arr[i + 1]["prototype_id"] for i in range(len(arr) - 1)):
+            return list(arr)
+        best = list(arr)
+    return best
+
+
 def build_human_audit_package(
     sampled_works: list[dict[str, Any]],
     works_by_key: dict[str, dict[str, Any]],
@@ -300,15 +367,24 @@ def build_human_audit_package(
     seed: int = DEFAULT_SEED,
     solver_statuses: dict[str, dict[str, str]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Build deterministic fixed-ID human blind package + separate private key map (V3.2-M-03, M-08)."""
+    """Build blind human audit package with CSPRNG order/IDs & recursive leak scan (V3.3-M-01, M-02)."""
+    del seed  # Presentation order & public IDs are strictly independent of extraction seed (V3.3-M-01)
+    sys_rng = secrets.SystemRandom()
+    ordered_works = _shuffle_no_adjacent_prototype(sampled_works, sys_rng)
+
     public_package: list[dict[str, Any]] = []
     private_key_map: list[dict[str, Any]] = []
-    for idx, item in enumerate(sampled_works, 1):
+    used_ids: set[str] = set()
+
+    for item in ordered_works:
         pid = item["prototype_id"]
         cond = item["condition_id"]
         wk = f"{pid}__{cond}"
-        digest = hashlib.sha256(f"{seed}:HUMAN_AUDIT:{idx}:{wk}".encode("utf-8")).hexdigest()[:12].upper()
-        anon_id = f"ANON_{digest}"
+        anon_id = f"ANON_{secrets.token_hex(6).upper()}"
+        while anon_id in used_ids:
+            anon_id = f"ANON_{secrets.token_hex(6).upper()}"
+        used_ids.add(anon_id)
+
         w = works_by_key.get(wk, {})
         atom_entry = atoms_by_id.get(pid, {})
 
@@ -365,6 +441,8 @@ def build_human_audit_package(
                 "solver_slot_map": {"SOLVER_1": "stage2a", "SOLVER_2": "stage2b"},
             }
         )
+
+    validate_human_audit_public_no_leaks(public_package)
     return public_package, private_key_map
 
 

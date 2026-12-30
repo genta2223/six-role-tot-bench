@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Production 256-API runner for JCREATIVE_02 Phase 2 V3.3 (Budget Mode A: 0 regen).
+"""Production 256-API runner for JCREATIVE_02 Phase 2 V3.4 (Budget Mode A: 0 regen).
 
-Strict V3.3 guarantees (WP-1..WP-4):
-  - 256 formal slot registry; full attribute + anonymous_id validation on all log & ledger rows.
-  - Production analyze requires --expected-bundle-sha256 and uses verified in-memory snapshot only.
-  - Unknown stages unconditionally rejected; re-validation derives stage from formal registry.
-  - Full ledger FSM: metadata on all rows, ATTEMPTED->terminal 1-to-1 with result log,
-    unterminated ATTEMPTED -> PENDING_RECOVERY (no confirmatory analysis).
-  - Explicit dependency SKIPPED tracking across Stage 1->3A, Work Lock HOLD->2..4, Stage 2->3B.
-  - Unified build_live_client_and_config() used by precheck_live_environment() and live_api_call().
-  - Human private key strictly excluded from default analyze report / stdout; exported only via
-    explicit --export-human-audit-dir.
-  - State-linked CLI exit codes (0 / 1 / 2).
+Strict V3.4 guarantees (WP-1..WP-4):
+  - Explicit mode dispatch (no implicit live send); mock-run requires api_fn; run forbids api_fn.
+  - SDK client+config built once in precheck_live_environment() and reused in live_api_call();
+    pre-send local SDK build failures halt immediately as HALTED_TECHNICAL with 0 ATTEMPTED rows.
+  - Pre-send ATTEMPTED ledger stamps full registry attributes, request_anonymous_id,
+    payload_sha256, and prompt_sha256; terminal ledger stamps raw_response_sha256 and
+    parsed_canon_sha256 for 3-way attribution verification.
+  - Set exclusivity (A & S == empty, L & S == empty), 256 conservation (|A|+|S|==256 at terminal),
+    parent-child reachability, and actual execution order verification (attempted_schedule_sha256).
+  - Pre-publication recursive blind leak scan on human_audit_public.json.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ import json
 import os
 import pathlib
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -42,9 +42,11 @@ import stats_analyzer_v3  # noqa: E402
 import verify_phase2_lock_v3  # noqa: E402
 import work_lock_gate_v3  # noqa: E402
 
-EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V3_3"
+EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V3_4"
 MAX_API_CALLS = 256
 INTERLEAVE_SEED = 20261230
+SUPPORTED_MODES = {"dry-run", "mock-run", "run", "analyze"}
+SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 CONDITIONS = [
     "C00_I_HIGH_D_OFF",
     "C01_I_HIGH_D_ON",
@@ -81,6 +83,10 @@ class ApiCapExceededError(RuntimeError):
 
 class RunnerGuardError(RuntimeError):
     """Raised on lock, precheck, overwrite, mode-isolation, or store-integrity violations."""
+
+
+class TechnicalHaltError(RuntimeError):
+    """Raised on pre-send local SDK/config failure to halt as HALTED_TECHNICAL (0 ATTEMPTED)."""
 
 
 def _sha256_json(obj: Any) -> str:
@@ -160,7 +166,7 @@ def build_formal_slot_registry(
                 "prototype_id": pid,
                 "condition_id": cond,
                 "model_requested": mdl,
-                "solver_parent": "",
+                "solver_parent": None,
             }
         for solver in ("stage2a", "stage2b"):
             sid = f"stage3b::{solver}::{wk}"
@@ -383,11 +389,20 @@ def _read_jsonl(path: pathlib.Path) -> list[dict[str, Any]]:
     return out
 
 
+def _is_sha256_hex(val: Any) -> bool:
+    return isinstance(val, str) and bool(SHA256_HEX_RE.fullmatch(val))
+
+
 def _ledger_stats(ledger_rows: list[dict[str, Any]]) -> dict[str, Any]:
     attempt_counts: collections.Counter[str] = collections.Counter()
     terminal_counts: collections.Counter[str] = collections.Counter()
     terminal_status: dict[str, str] = {}
     latest_status: dict[str, str] = {}
+    attempted_rows: dict[str, dict[str, Any]] = {}
+    terminal_rows: dict[str, dict[str, Any]] = {}
+    attempted_order: list[str] = []
+    attempted_idx: dict[str, int] = {}
+    terminal_idx: dict[str, int] = {}
     fsm_errors: list[str] = []
 
     for idx, row in enumerate(ledger_rows):
@@ -398,6 +413,10 @@ def _ledger_stats(ledger_rows: list[dict[str, Any]]) -> dict[str, Any]:
             continue
         if st == "ATTEMPTED":
             attempt_counts[sid] += 1
+            attempted_order.append(sid)
+            if sid not in attempted_idx:
+                attempted_idx[sid] = idx
+                attempted_rows[sid] = row
         else:
             if attempt_counts[sid] == 0:
                 fsm_errors.append(f"ledger_row_{idx}:terminal_without_attempted:{sid}")
@@ -405,6 +424,8 @@ def _ledger_stats(ledger_rows: list[dict[str, Any]]) -> dict[str, Any]:
             if terminal_counts[sid] > 1:
                 fsm_errors.append(f"ledger_row_{idx}:duplicate_terminal:{sid}")
             terminal_status[sid] = st
+            terminal_idx[sid] = idx
+            terminal_rows[sid] = row
         latest_status[sid] = st
 
     total_attempts = sum(attempt_counts.values())
@@ -417,6 +438,11 @@ def _ledger_stats(ledger_rows: list[dict[str, Any]]) -> dict[str, Any]:
         "terminal_counts": terminal_counts,
         "terminal_status": terminal_status,
         "latest_status": latest_status,
+        "attempted_rows": attempted_rows,
+        "terminal_rows": terminal_rows,
+        "attempted_order": attempted_order,
+        "attempted_idx": attempted_idx,
+        "terminal_idx": terminal_idx,
         "attempted_only_slots": attempted_only_slots,
         "total_attempts": total_attempts,
         "duplicate_slot_calls": duplicate_calls,
@@ -435,9 +461,10 @@ def validate_experiment_store(
     atoms: dict[str, dict[str, Any]],
     max_api_calls: int = MAX_API_CALLS,
 ) -> dict[str, Any]:
-    """Unified V3.3 store validator with 256-slot registry, full ledger FSM, and SKIPPED tracking."""
+    """Unified V3.4 store validator: 256-slot registry, 3-way attribution, set exclusivity, order."""
     errors: list[str] = []
     registry = build_formal_slot_registry(protos)
+    reg_set = set(registry.keys())
 
     has_log = log_path.is_file()
     has_ledger = ledger_path.is_file()
@@ -449,16 +476,18 @@ def validate_experiment_store(
     errors.extend(lstats["fsm_errors"])
 
     expect_mock = expected_mode != "run"
+    ledger_anon_by_stage: dict[str, set[str]] = collections.defaultdict(set)
 
-    # Full metadata & registry validation on EVERY ledger row (V3.2-B-04)
+    # Full metadata, registry, request attribution & digest validation on EVERY ledger row (WP-2)
     for idx, lrow in enumerate(ledger_rows):
         sid = lrow.get("slot_id")
         if sid not in registry:
             errors.append(f"ledger_row_{idx}:unregistered_slot_id:{sid}")
             continue
         reg = registry[sid]
-        if lrow.get("stage") != reg["stage"]:
-            errors.append(f"ledger_row_{idx}:stage_mismatch:{sid}:{lrow.get('stage')}!={reg['stage']}")
+        for attr in ("stage", "work_key", "prototype_id", "condition_id", "model_requested", "solver_parent"):
+            if lrow.get(attr) != reg[attr]:
+                errors.append(f"ledger_row_{idx}:registry_mismatch:{sid}:{attr}:{lrow.get(attr)!r}!={reg[attr]!r}")
         if lrow.get("experiment_id") != EXPERIMENT_ID:
             errors.append(f"ledger_row_{idx}:experiment_id_mismatch:{sid}")
         if lrow.get("execution_mode") != expected_mode:
@@ -471,6 +500,41 @@ def validate_experiment_store(
             errors.append(f"ledger_row_{idx}:runtime_config_sha256_mismatch:{sid}")
         if expected_schedule_sha and lrow.get("schedule_sha256") != expected_schedule_sha:
             errors.append(f"ledger_row_{idx}:schedule_sha256_mismatch:{sid}")
+        if not _is_sha256_hex(lrow.get("payload_sha256")):
+            errors.append(f"ledger_row_{idx}:invalid_payload_sha256:{sid}")
+        if not _is_sha256_hex(lrow.get("prompt_sha256")):
+            errors.append(f"ledger_row_{idx}:invalid_prompt_sha256:{sid}")
+
+        req_aid = lrow.get("request_anonymous_id")
+        if reg["stage"] == "stage1":
+            if req_aid is not None:
+                errors.append(f"ledger_row_{idx}:stage1_must_have_null_request_anonymous_id:{sid}")
+        else:
+            try:
+                payload_sanitizer_v3.validate_anonymous_id(req_aid)
+            except payload_sanitizer_v3.PayloadSanitizationError:
+                errors.append(f"ledger_row_{idx}:invalid_request_anonymous_id:{sid}:{req_aid!r}")
+            else:
+                if lrow.get("status") == "ATTEMPTED":
+                    if req_aid in ledger_anon_by_stage[reg["stage"]]:
+                        errors.append(f"ledger_row_{idx}:duplicate_request_anonymous_id:{reg['stage']}:{req_aid}")
+                    ledger_anon_by_stage[reg["stage"]].add(req_aid)
+
+        if lrow.get("status") in TERMINAL_STATUSES:
+            att = lstats["attempted_rows"].get(sid)
+            if att is not None:
+                for k in ("request_anonymous_id", "payload_sha256", "prompt_sha256"):
+                    if lrow.get(k) != att.get(k):
+                        errors.append(f"ledger_row_{idx}:terminal_vs_attempted_mismatch:{sid}:{k}")
+            rsha = lrow.get("raw_response_sha256")
+            if rsha is not None and not _is_sha256_hex(rsha):
+                errors.append(f"ledger_row_{idx}:invalid_raw_response_sha256:{sid}")
+            psha = lrow.get("parsed_canon_sha256")
+            if lrow.get("status") == "COMPLETED":
+                if not _is_sha256_hex(psha):
+                    errors.append(f"ledger_row_{idx}:missing_parsed_canon_sha256:{sid}")
+            elif psha is not None:
+                errors.append(f"ledger_row_{idx}:non_completed_must_have_null_parsed_canon_sha256:{sid}")
 
     if lstats["total_attempts"] > max_api_calls:
         errors.append(f"LEDGER_CAP_EXCEEDED:{lstats['total_attempts']}>{max_api_calls}")
@@ -493,8 +557,8 @@ def validate_experiment_store(
         by_slot[sid] = row
         reg = registry[sid]
 
-        # Official registry attribute verification (V3.2-B-02)
-        for attr in ("stage", "work_key", "prototype_id", "condition_id", "model_requested"):
+        # Official registry attribute verification (6 attributes including solver_parent)
+        for attr in ("stage", "work_key", "prototype_id", "condition_id", "model_requested", "solver_parent"):
             if row.get(attr) != reg[attr]:
                 errors.append(f"registry_mismatch:{sid}:{attr}:{row.get(attr)!r}!={reg[attr]!r}")
 
@@ -525,10 +589,20 @@ def validate_experiment_store(
         if expected_schedule_sha and row.get("schedule_sha256") != expected_schedule_sha:
             errors.append(f"schedule_sha256_mismatch:{sid}")
 
-        # Evaluation anonymous_id format & stage uniqueness (V3.2-B-02)
+        # 3-way request attribution & digest check against ledger (WP-2)
+        att_row = lstats["attempted_rows"].get(sid)
+        term_row = lstats["terminal_rows"].get(sid)
+        if att_row is not None:
+            for k in ("payload_sha256", "prompt_sha256"):
+                if row.get(k) != att_row.get(k):
+                    errors.append(f"request_digest_mismatch:{sid}:{k}")
+
         reg_stage = reg["stage"]
-        if reg_stage != "stage1":
-            aid = row.get("anonymous_id", "")
+        if reg_stage == "stage1":
+            if row.get("anonymous_id") not in (None, ""):
+                errors.append(f"stage1_unexpected_anonymous_id:{sid}:{row.get('anonymous_id')!r}")
+        else:
+            aid = row.get("anonymous_id")
             try:
                 payload_sanitizer_v3.validate_anonymous_id(aid)
             except payload_sanitizer_v3.PayloadSanitizationError:
@@ -537,14 +611,32 @@ def validate_experiment_store(
                 if aid in anon_by_stage[reg_stage]:
                     errors.append(f"duplicate_anonymous_id:{reg_stage}:{aid}")
                 anon_by_stage[reg_stage].add(aid)
+                if att_row is not None and aid != att_row.get("request_anonymous_id"):
+                    errors.append(
+                        f"anonymous_id_ledger_mismatch:{sid}:log={aid}!={att_row.get('request_anonymous_id')}"
+                    )
+
+        raw_resp = row.get("raw_response")
+        parsed = row.get("parsed")
+        computed_raw_sha = (
+            hashlib.sha256(raw_resp.encode("utf-8")).hexdigest()
+            if isinstance(raw_resp, str) and raw_resp
+            else None
+        )
+        computed_parsed_sha = (
+            _sha256_json(parsed) if (slot_status == "COMPLETED" and parsed is not None) else None
+        )
+        if term_row is not None:
+            if computed_raw_sha != term_row.get("raw_response_sha256") or row.get("raw_response_sha256") != term_row.get("raw_response_sha256"):
+                errors.append(f"raw_response_sha256_mismatch:{sid}")
+            if computed_parsed_sha != term_row.get("parsed_canon_sha256") or row.get("parsed_canon_sha256") != term_row.get("parsed_canon_sha256"):
+                errors.append(f"parsed_canon_sha256_mismatch:{sid}")
 
         # Re-validate COMPLETED records using REGISTRY-derived stage (V3.2-B-03)
         if slot_status == "COMPLETED":
             norm_fr = normalize_finish_reason(row.get("finish_reason"))
             if norm_fr not in ACCEPTED_FINISH_REASONS:
                 errors.append(f"invalid_finish_reason_on_completed:{sid}:{norm_fr}")
-            raw_resp = row.get("raw_response")
-            parsed = row.get("parsed")
             if not isinstance(raw_resp, str):
                 errors.append(f"missing_raw_response:{sid}")
             else:
@@ -567,10 +659,69 @@ def validate_experiment_store(
             if not v_ok:
                 errors.append(f"revalidation_failed:{sid}:{';'.join(v_errs)}")
 
-    # Bidirectional check: every ledger terminal slot must exist in result log (V3.2-B-04)
+    # Bidirectional check: every ledger terminal slot must exist in result log
     for sid in lstats["terminal_status"]:
         if sid not in by_slot:
             errors.append(f"LEDGER_TERMINAL_MISSING_IN_LOG:{sid}")
+
+    # Set invariants: A <= R, T <= A, L == T
+    a_set = set(lstats["attempt_counts"].keys())
+    t_set = set(lstats["terminal_status"].keys())
+    l_set = set(by_slot.keys())
+    if not a_set.issubset(reg_set):
+        errors.append("SET_INVARIANT_VIOLATION:A_not_subset_R")
+    if not t_set.issubset(a_set):
+        errors.append("SET_INVARIANT_VIOLATION:T_not_subset_A")
+    if l_set != t_set:
+        errors.append("SET_INVARIANT_VIOLATION:L_not_equal_T")
+
+    # Parent-child reachability & execution order checks across ALL attempted slots (WP-3)
+    att_idx = lstats["attempted_idx"]
+    term_idx = lstats["terminal_idx"]
+    for sid in a_set:
+        if sid not in registry:
+            continue
+        reg = registry[sid]
+        st = reg["stage"]
+        wk = reg["work_key"]
+        if st == "stage3a":
+            parent = f"stage1::{wk}"
+            prec = by_slot.get(parent)
+            if not prec or prec.get("slot_status") != "COMPLETED":
+                errors.append(f"IMPOSSIBLE_CHILD_WITHOUT_COMPLETED_PARENT:{sid}<-{parent}")
+            elif parent in term_idx and sid in att_idx and term_idx[parent] >= att_idx[sid]:
+                errors.append(f"INVALID_EXECUTION_ORDER:{sid}_before_{parent}")
+        elif st == "stage3b":
+            parent = reg["solver_parent"]
+            prec = by_slot.get(parent)
+            if not prec or prec.get("slot_status") != "COMPLETED":
+                errors.append(f"IMPOSSIBLE_CHILD_WITHOUT_COMPLETED_PARENT:{sid}<-{parent}")
+            elif parent in term_idx and sid in att_idx and term_idx[parent] >= att_idx[sid]:
+                errors.append(f"INVALID_EXECUTION_ORDER:{sid}_before_{parent}")
+        elif st in ("stage2a", "stage2b", "stage4a", "stage4b"):
+            p1 = f"stage1::{wk}"
+            p3a = f"stage3a::{wk}"
+            for p in (p1, p3a):
+                prec = by_slot.get(p)
+                if not prec or prec.get("slot_status") != "COMPLETED":
+                    errors.append(f"IMPOSSIBLE_DOWNSTREAM_WITHOUT_COMPLETED_PARENT:{sid}<-{p}")
+                elif p in term_idx and sid in att_idx and term_idx[p] >= att_idx[sid]:
+                    errors.append(f"INVALID_EXECUTION_ORDER:{sid}_before_{p}")
+
+    # Stage-gate ordering: any downstream Stage 2/3B/4 attempt must occur AFTER all Stage 1 & 3A terminals
+    s1_s3a_term_indices = [
+        term_idx[s] for s in t_set if s in registry and registry[s]["stage"] in ("stage1", "stage3a") and s in term_idx
+    ]
+    downstream_att_indices = [
+        (s, att_idx[s])
+        for s in a_set
+        if s in registry and registry[s]["stage"] in ("stage2a", "stage2b", "stage3b", "stage4a", "stage4b") and s in att_idx
+    ]
+    if s1_s3a_term_indices and downstream_att_indices:
+        max_gate_idx = max(s1_s3a_term_indices)
+        for ds, didx in downstream_att_indices:
+            if didx < max_gate_idx:
+                errors.append(f"INVALID_STAGE_GATE_ORDER:{ds}_before_work_lock_complete")
 
     if errors:
         return {
@@ -601,7 +752,7 @@ def validate_experiment_store(
             "skip_reasons": {},
         }
 
-    # Dependency SKIPPED tracking & 7-state completion classification (V3.2-B-06)
+    # Dependency SKIPPED tracking & 7-state completion classification (WP-3)
     work_keys = [f"{pid}__{cond}" for pid in sorted(protos.keys()) for cond in CONDITIONS]
     skipped_slot_ids: list[str] = []
     skip_reasons: dict[str, str] = {}
@@ -621,6 +772,20 @@ def validate_experiment_store(
         s for s in (stage1_slots + stage3a_effective) if s not in lstats["attempt_counts"]
     ]
     if unattempted_1_3a:
+        # Even while IN_PROGRESS, reject any downstream attempt before Work Lock is complete
+        if downstream_att_indices:
+            return {
+                "ok": False,
+                "store_status": "INTEGRITY_ERROR",
+                "errors": ["DOWNSTREAM_ATTEMPTED_BEFORE_WORK_LOCK_COMPLETE"],
+                "by_slot": by_slot,
+                "ledger_stats": lstats,
+                "planned_slots": 0,
+                "attempted_planned_slots": 0,
+                "missing_unattempted_slots": [],
+                "skipped_slot_ids": [],
+                "skip_reasons": {},
+            }
         return {
             "ok": True,
             "store_status": "IN_PROGRESS",
@@ -668,6 +833,27 @@ def validate_experiment_store(
             ):
                 skipped_slot_ids.append(s)
                 skip_reasons[s] = f"work_lock_halted:{wl['decision']}"
+        s_set = set(skipped_slot_ids)
+        set_errs: list[str] = []
+        if a_set & s_set:
+            set_errs.append(f"SET_EXCLUSIVITY_VIOLATION_A_AND_S:{sorted(a_set & s_set)[:5]}")
+        if l_set & s_set:
+            set_errs.append(f"SET_EXCLUSIVITY_VIOLATION_L_AND_S:{sorted(l_set & s_set)[:5]}")
+        if len(a_set) + len(s_set) != 256 or (a_set | s_set) != reg_set:
+            set_errs.append(f"CONSERVATION_256_VIOLATION:lenA={len(a_set)},lenS={len(s_set)}")
+        if set_errs:
+            return {
+                "ok": False,
+                "store_status": "INTEGRITY_ERROR",
+                "errors": set_errs,
+                "by_slot": by_slot,
+                "ledger_stats": lstats,
+                "planned_slots": 0,
+                "attempted_planned_slots": 0,
+                "missing_unattempted_slots": [],
+                "skipped_slot_ids": [],
+                "skip_reasons": {},
+            }
         return {
             "ok": True,
             "store_status": "HALTED_WORK_LOCK",
@@ -709,14 +895,39 @@ def validate_experiment_store(
             else:
                 effective_planned.append(s3b_id)
 
+    s_set = set(skipped_slot_ids)
+    set_errs = []
+    if not s_set.issubset(reg_set):
+        set_errs.append("SET_INVARIANT_VIOLATION:S_not_subset_R")
+    if a_set & s_set:
+        set_errs.append(f"SET_EXCLUSIVITY_VIOLATION_A_AND_S:{sorted(a_set & s_set)[:5]}")
+    if l_set & s_set:
+        set_errs.append(f"SET_EXCLUSIVITY_VIOLATION_L_AND_S:{sorted(l_set & s_set)[:5]}")
+
     missing_unattempted = [s for s in effective_planned if s not in lstats["attempt_counts"]]
     if missing_unattempted:
         store_status = "IN_PROGRESS"
     else:
+        if len(a_set) + len(s_set) != 256 or (a_set | s_set) != reg_set:
+            set_errs.append(f"CONSERVATION_256_VIOLATION:lenA={len(a_set)},lenS={len(s_set)}")
         has_missing_or_invalid = any(
             by_slot.get(s, {}).get("slot_status") != "COMPLETED" for s in effective_planned
         ) or bool(skipped_slot_ids)
         store_status = "COMPLETE_WITH_MISSING" if has_missing_or_invalid else "COMPLETE"
+
+    if set_errs:
+        return {
+            "ok": False,
+            "store_status": "INTEGRITY_ERROR",
+            "errors": set_errs,
+            "by_slot": by_slot,
+            "ledger_stats": lstats,
+            "planned_slots": 0,
+            "attempted_planned_slots": 0,
+            "missing_unattempted_slots": [],
+            "skipped_slot_ids": [],
+            "skip_reasons": {},
+        }
 
     return {
         "ok": True,
@@ -737,7 +948,7 @@ def build_live_client_and_config(
     api_key: str,
     runtime_config: dict[str, Any] = RUNTIME_CONFIG,
 ) -> tuple[Any, Any, str]:
-    """Unified SDK client + config builder used by BOTH precheck and live_api_call (V3.2-B-07)."""
+    """Unified SDK client + config builder used by BOTH precheck and live_api_call (V3.3-B-04)."""
     if not isinstance(api_key, str) or not api_key.strip():
         raise RunnerGuardError("PRECHECK_FAILED: GEMINI_API_KEY is missing")
     try:
@@ -765,10 +976,10 @@ def build_live_client_and_config(
         raise RunnerGuardError(f"PRECHECK_FAILED: google-genai SDK/config build failed: {exc}") from exc
 
 
-def precheck_live_environment(out_dir: pathlib.Path) -> str:
-    """Verify API key, full SDK client/config via shared builder, and out_dir writability."""
+def precheck_live_environment(out_dir: pathlib.Path) -> tuple[Any, Any, str]:
+    """Verify API key, build reusable (client, cfg, sdk_ver), and check out_dir writability."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    _, _, sdk_ver = build_live_client_and_config(api_key, RUNTIME_CONFIG)
+    client, cfg, sdk_ver = build_live_client_and_config(api_key, RUNTIME_CONFIG)
     try:
         probe_dir = out_dir / "production"
         probe_dir.mkdir(parents=True, exist_ok=True)
@@ -777,7 +988,7 @@ def precheck_live_environment(out_dir: pathlib.Path) -> str:
         probe.unlink()
     except Exception as exc:
         raise RunnerGuardError(f"PRECHECK_FAILED: out_dir not writable: {exc}") from exc
-    return sdk_ver
+    return client, cfg, sdk_ver
 
 
 def _make_mock_puzzle(proto: dict[str, Any], cond: str) -> str:
@@ -907,15 +1118,22 @@ def mock_api_call(
         "raw_text": raw_text,
         "parsed": parsed,
         "parse_error": "",
-        "model_version": f"{model}-mock-v3.3",
+        "model_version": f"{model}-mock-v3.4",
         "finish_reason": "STOP",
         "token_usage": {"prompt_tokens": 500, "output_tokens": 250, "thinking_tokens": 100},
     }
 
 
-def live_api_call(model: str, prompt_text: str) -> dict[str, Any]:
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    client, cfg, sdk_ver = build_live_client_and_config(api_key, RUNTIME_CONFIG)
+def live_api_call(
+    model: str,
+    prompt_text: str,
+    client: Any = None,
+    cfg: Any = None,
+    sdk_ver: str = "",
+) -> dict[str, Any]:
+    if client is None or cfg is None:
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        client, cfg, sdk_ver = build_live_client_and_config(api_key, RUNTIME_CONFIG)
     resp = client.models.generate_content(model=model, contents=prompt_text, config=cfg)
     raw_text = resp.text or ""
     usage = getattr(resp, "usage_metadata", None)
@@ -984,7 +1202,8 @@ def analyze_logs(
     by_slot = store["by_slot"]
     completed_count = sum(1 for r in by_slot.values() if r.get("slot_status") == "COMPLETED")
     recorded_count = len(by_slot)
-    attempted_sched_sha = _sha256_json(sorted(lstats["attempt_counts"].keys()))
+    attempted_sched_sha = _sha256_json(lstats["attempted_order"])
+    attempted_set_sha = _sha256_json(sorted(lstats["attempted_order"]))
     effective_sched_sha = _sha256_json(store.get("effective_planned_slots", []))
 
     base_meta = {
@@ -996,6 +1215,7 @@ def analyze_logs(
         "registered_schedule_sha256": reg_sched_sha,
         "effective_schedule_sha256": effective_sched_sha,
         "attempted_schedule_sha256": attempted_sched_sha,
+        "attempted_slot_set_sha256": attempted_set_sha,
         "skipped_slot_ids": store["skipped_slot_ids"],
         "skip_reasons": store["skip_reasons"],
     }
@@ -1265,7 +1485,8 @@ def analyze_logs(
     )
     total_scorable_human = sum(x["scorable_solver_responses_count"] for x in human_public_pkg)
 
-    # Physical separation: export private key ONLY when explicit export_human_audit_dir is given (V3.2-M-03)
+    # Physical separation & pre-publication leak scan: export ONLY when export_human_audit_dir set (WP-4)
+    stats_analyzer_v3.validate_human_audit_public_no_leaks(human_public_pkg)
     if export_human_audit_dir is not None:
         export_human_audit_dir.mkdir(parents=True, exist_ok=True)
         (export_human_audit_dir / "human_audit_public.json").write_bytes(
@@ -1363,14 +1584,18 @@ def run_pipeline(
     distribution_id: str = "",
     export_human_audit_dir: pathlib.Path | None = None,
 ) -> dict[str, Any]:
+    if mode not in SUPPORTED_MODES:
+        raise RunnerGuardError(f"UNSUPPORTED_EXECUTION_MODE: {mode!r}")
     if mode == "run" and api_fn is not None:
         raise RunnerGuardError("MOCK_API_FORBIDDEN_IN_PRODUCTION_RUN: use mode='mock-run' for injected api_fn")
+    if mode == "mock-run" and api_fn is None:
+        raise RunnerGuardError("MOCK_API_FN_REQUIRED: mode='mock-run' requires an explicit api_fn")
     if mode in ("run", "analyze") and out_dir is None:
         raise RunnerGuardError(f"OUT_DIR_REQUIRED: --out-dir is mandatory for --mode {mode}")
 
     temp_ctx = None
     if out_dir is None:
-        temp_ctx = tempfile.TemporaryDirectory(prefix="phase2_v3_3_dryrun_")
+        temp_ctx = tempfile.TemporaryDirectory(prefix="phase2_v3_4_dryrun_")
         out_dir = pathlib.Path(temp_ctx.name)
 
     try:
@@ -1424,11 +1649,14 @@ def run_pipeline(
             if mode == "run" and (not resume) and (log_path.is_file() or ledger_path.is_file()):
                 raise RunnerGuardError("EXISTING_LOG_PROTECTED: pass --resume or use a new --out-dir")
 
+            live_client: Any = None
+            live_cfg: Any = None
             sdk_ver = "MOCK_SDK"
             if mode == "run":
-                sdk_ver = precheck_live_environment(out_dir)
+                live_client, live_cfg, sdk_ver = precheck_live_environment(out_dir)
 
             protos, atoms, prompts = load_specs_and_prompts(snapshot)
+            registry = build_formal_slot_registry(protos)
             runtime_cfg_sha = _sha256_json(RUNTIME_CONFIG)
             work_keys = [f"{pid}__{cond}" for pid in sorted(protos.keys()) for cond in CONDITIONS]
             schedule_sha = compute_schedule_sha256(work_keys)
@@ -1484,7 +1712,7 @@ def run_pipeline(
                 atom_ids: list[str] | None = None,
                 decisive_atom_ids: list[str] | None = None,
             ) -> dict[str, Any]:
-                nonlocal total_attempts, api_calls_made_this_run
+                nonlocal total_attempts, api_calls_made_this_run, live_client, live_cfg, sdk_ver
                 if slot_id in completed_by_slot:
                     return completed_by_slot[slot_id]
                 if slot_id in attempted_slots:
@@ -1497,6 +1725,31 @@ def run_pipeline(
                     raise ApiCapExceededError(
                         f"Hard API cap reached ({max_api_calls}); refusing slot {slot_id}"
                     )
+
+                # Explicit mode guard & pre-send local SDK check BEFORE writing ATTEMPTED (WP-1)
+                if mode == "mock-run":
+                    if api_fn is None:
+                        raise RunnerGuardError("MOCK_API_FN_REQUIRED: mode='mock-run' requires api_fn")
+                elif mode == "run":
+                    if api_fn is not None:
+                        raise RunnerGuardError("MOCK_API_FORBIDDEN_IN_PRODUCTION_RUN")
+                    if live_client is None or live_cfg is None:
+                        try:
+                            api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+                            live_client, live_cfg, sdk_ver = build_live_client_and_config(
+                                api_key, RUNTIME_CONFIG
+                            )
+                        except Exception as exc:
+                            raise TechnicalHaltError(
+                                f"PRE_SEND_SDK_BUILD_FAILED:{slot_id}:{exc}"
+                            ) from exc
+                elif mode != "dry-run":
+                    raise RunnerGuardError(f"UNSUPPORTED_EXECUTION_MODE: {mode!r}")
+
+                reg = registry[slot_id]
+                req_anon_id = None if stage == "stage1" else payload.get("anonymous_id")
+                payload_sha = _sha256_json(payload)
+                prompt_sha = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
 
                 meta_stamp = {
                     "experiment_id": EXPERIMENT_ID,
@@ -1511,10 +1764,22 @@ def run_pipeline(
                     "schedule_sha256": schedule_sha,
                     "run_id": run_id,
                 }
+                req_stamp = {
+                    "slot_id": slot_id,
+                    "stage": reg["stage"],
+                    "work_key": reg["work_key"],
+                    "prototype_id": reg["prototype_id"],
+                    "condition_id": reg["condition_id"],
+                    "model_requested": reg["model_requested"],
+                    "solver_parent": reg["solver_parent"],
+                    "request_anonymous_id": req_anon_id,
+                    "payload_sha256": payload_sha,
+                    "prompt_sha256": prompt_sha,
+                }
 
                 _append_jsonl_flush(
                     ledger_path,
-                    {**meta_stamp, "slot_id": slot_id, "stage": stage, "status": "ATTEMPTED"},
+                    {**meta_stamp, **req_stamp, "status": "ATTEMPTED"},
                 )
                 attempted_slots.add(slot_id)
                 total_attempts += 1
@@ -1529,12 +1794,20 @@ def run_pipeline(
                 token_usage: dict[str, int] = {}
 
                 try:
-                    if api_fn is not None:
+                    if mode == "dry-run":
+                        resp = (
+                            api_fn(stage, model, payload, context_meta)
+                            if api_fn is not None
+                            else mock_api_call(stage, model, payload, context_meta)
+                        )
+                    elif mode == "mock-run":
                         resp = api_fn(stage, model, payload, context_meta)
-                    elif mode == "dry-run":
-                        resp = mock_api_call(stage, model, payload, context_meta)
+                    elif mode == "run":
+                        resp = live_api_call(
+                            model, prompt_text, client=live_client, cfg=live_cfg, sdk_ver=sdk_ver
+                        )
                     else:
-                        resp = live_api_call(model, prompt_text)
+                        raise RunnerGuardError(f"UNSUPPORTED_EXECUTION_MODE: {mode!r}")
 
                     raw_text = str(resp.get("raw_text", ""))
                     parsed = resp.get("parsed")
@@ -1559,94 +1832,216 @@ def run_pipeline(
                     slot_status = "UNKNOWN"
                     parse_error = f"transport_or_runtime_error: {exc}"
 
+                parsed_for_store = parsed if slot_status == "COMPLETED" else None
+                raw_resp_sha = (
+                    hashlib.sha256(raw_text.encode("utf-8")).hexdigest() if raw_text else None
+                )
+                parsed_canon_sha = (
+                    _sha256_json(parsed_for_store) if parsed_for_store is not None else None
+                )
+
                 _append_jsonl_flush(
                     ledger_path,
-                    {**meta_stamp, "slot_id": slot_id, "stage": stage, "status": slot_status},
+                    {
+                        **meta_stamp,
+                        **req_stamp,
+                        "raw_response_sha256": raw_resp_sha,
+                        "parsed_canon_sha256": parsed_canon_sha,
+                        "status": slot_status,
+                    },
                 )
                 record = {
                     **meta_stamp,
                     "slot_id": slot_id,
                     "slot_status": slot_status,
-                    "stage": stage,
-                    "model_requested": model,
+                    "stage": reg["stage"],
+                    "model_requested": reg["model_requested"],
                     "model_version": model_ver,
                     "finish_reason": finish_reason,
                     "token_usage": token_usage,
                     "runtime_config": RUNTIME_CONFIG,
-                    "anonymous_id": payload.get("anonymous_id", ""),
-                    "work_key": context_meta.get("work_key", ""),
-                    "prototype_id": context_meta.get("prototype_id", ""),
-                    "condition_id": context_meta.get("condition_id", ""),
+                    "anonymous_id": req_anon_id,
+                    "work_key": reg["work_key"],
+                    "prototype_id": reg["prototype_id"],
+                    "condition_id": reg["condition_id"],
+                    "solver_parent": reg["solver_parent"],
+                    "payload_sha256": payload_sha,
+                    "prompt_sha256": prompt_sha,
+                    "raw_response_sha256": raw_resp_sha,
+                    "parsed_canon_sha256": parsed_canon_sha,
                     "raw_response": raw_text,
                     "parse_error": parse_error,
-                    "parsed": parsed if slot_status == "COMPLETED" else None,
+                    "parsed": parsed_for_store,
                 }
                 _append_jsonl_flush(log_path, record)
                 completed_by_slot[slot_id] = record
                 return record
 
-            # Stage 1 (32)
-            works_by_key: dict[str, dict[str, Any]] = {}
-            for wk in build_interleaved_order(work_keys, "stage1"):
-                pid, cond = wk.split("__")
-                proto = protos[pid]
-                tpl = prompts[f"prompts/v3/gen_{cond}.md"]
-                shared_truth = proto["shared_truth_d_on"] if "_D_ON" in cond else proto["shared_truth_d_off"]
-                prompt_text = tpl.replace(
-                    "{{PROTOTYPE_JSON}}", json.dumps(proto, ensure_ascii=False)
-                ).replace("{{SHARED_TRUTH_TEXT}}", shared_truth)
-                rec = execute_slot(
-                    slot_id=f"stage1::{wk}",
-                    stage="stage1",
-                    model="gemini-3.5-flash",
-                    payload={"work_key": wk},
-                    prompt_text=prompt_text,
-                    context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond, "proto": proto},
-                    expected_ids={"prototype_id": pid, "condition_id": cond},
-                )
-                works_by_key[wk] = rec["parsed"] if rec["slot_status"] == "COMPLETED" else {}
-
-            # Stage 3A (32; SKIPPED if parent Stage 1 failed)
-            anon_3a = payload_sanitizer_v3.issue_stage_anonymous_ids(work_keys)
-            tpl_3a = prompts["prompts/v3/eval_stage3a_manipulation_check.md"]
-            cell_lock_results: list[dict[str, Any]] = []
-            for wk in build_interleaved_order(work_keys, "stage3a"):
-                pid, cond = wk.split("__")
-                proto = protos[pid]
-                work = works_by_key[wk]
-                if work:
-                    payload = payload_sanitizer_v3.build_stage3a_payload(
-                        anon_3a[wk], work, proto, atoms[pid]
-                    )
-                    prompt_text = tpl_3a.replace(
-                        "{{STAGE3A_PAYLOAD_JSON}}", json.dumps(payload, ensure_ascii=False)
-                    )
+            try:
+                # Stage 1 (32)
+                works_by_key: dict[str, dict[str, Any]] = {}
+                for wk in build_interleaved_order(work_keys, "stage1"):
+                    pid, cond = wk.split("__")
+                    proto = protos[pid]
+                    tpl = prompts[f"prompts/v3/gen_{cond}.md"]
+                    shared_truth = proto["shared_truth_d_on"] if "_D_ON" in cond else proto["shared_truth_d_off"]
+                    prompt_text = tpl.replace(
+                        "{{PROTOTYPE_JSON}}", json.dumps(proto, ensure_ascii=False)
+                    ).replace("{{SHARED_TRUTH_TEXT}}", shared_truth)
                     rec = execute_slot(
-                        slot_id=f"stage3a::{wk}",
-                        stage="stage3a",
+                        slot_id=f"stage1::{wk}",
+                        stage="stage1",
+                        model="gemini-3.5-flash",
+                        payload={"work_key": wk},
+                        prompt_text=prompt_text,
+                        context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond, "proto": proto},
+                        expected_ids={"prototype_id": pid, "condition_id": cond},
+                    )
+                    works_by_key[wk] = rec["parsed"] if rec["slot_status"] == "COMPLETED" else {}
+
+                # Stage 3A (32; SKIPPED if parent Stage 1 failed)
+                anon_3a = payload_sanitizer_v3.issue_stage_anonymous_ids(work_keys)
+                tpl_3a = prompts["prompts/v3/eval_stage3a_manipulation_check.md"]
+                cell_lock_results: list[dict[str, Any]] = []
+                for wk in build_interleaved_order(work_keys, "stage3a"):
+                    pid, cond = wk.split("__")
+                    proto = protos[pid]
+                    work = works_by_key[wk]
+                    if work:
+                        payload = payload_sanitizer_v3.build_stage3a_payload(
+                            anon_3a[wk], work, proto, atoms[pid]
+                        )
+                        prompt_text = tpl_3a.replace(
+                            "{{STAGE3A_PAYLOAD_JSON}}", json.dumps(payload, ensure_ascii=False)
+                        )
+                        rec = execute_slot(
+                            slot_id=f"stage3a::{wk}",
+                            stage="stage3a",
+                            model="gemini-4-helium",
+                            payload=payload,
+                            prompt_text=prompt_text,
+                            context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond, "proto": proto},
+                            expected_ids={"anonymous_id": anon_3a[wk]},
+                        )
+                        s3a = rec["parsed"] if rec["slot_status"] == "COMPLETED" else {}
+                    else:
+                        s3a = {}
+                    exp_truth = proto["shared_truth_d_on"] if "_D_ON" in cond else proto["shared_truth_d_off"]
+                    cres = work_lock_gate_v3.evaluate_cell_work_lock(
+                        condition_id=cond,
+                        puzzle=work.get("puzzle", "") if isinstance(work, dict) else "",
+                        truth=work.get("truth", "") if isinstance(work, dict) else "",
+                        expected_shared_truth=exp_truth,
+                        expected_high_info_count=len(proto["high_info_elements"]),
+                        stage3a_record=s3a,
+                    )
+                    cres.update({"prototype_id": pid, "condition_id": cond, "stage3a_record": s3a})
+                    cell_lock_results.append(cres)
+
+                wl_summary = work_lock_gate_v3.evaluate_batch_work_lock(cell_lock_results)
+                if wl_summary["decision"] != "PROCEED_TO_STAGE2":
+                    report = analyze_logs(
+                        log_path,
+                        ledger_path,
+                        expected_mode=mode,
+                        expected_bundle_sha=bundle_sha,
+                        bootstrap_n=bootstrap_n,
+                        snapshot=snapshot,
+                        export_human_audit_dir=export_human_audit_dir,
+                    )
+                    report["mode"] = mode
+                    report["api_calls_made_this_run"] = api_calls_made_this_run
+                    report["max_api_calls_cap"] = max_api_calls
+                    return report
+
+                valid_work_keys = [
+                    f"{pid}__{cond}" for pid in wl_summary["valid_prototypes"] for cond in CONDITIONS
+                ]
+                tpl_2 = prompts["prompts/v3/eval_stage2_initial_solve.md"]
+                solver_logs: dict[str, dict[str, dict[str, Any]]] = {"stage2a": {}, "stage2b": {}}
+                for stage_name, model_name in (("stage2a", "gemini-3.5-flash"), ("stage2b", "gemini-4-helium")):
+                    anon_2 = payload_sanitizer_v3.issue_stage_anonymous_ids(valid_work_keys)
+                    for wk in build_interleaved_order(valid_work_keys, stage_name):
+                        pid, cond = wk.split("__")
+                        payload = payload_sanitizer_v3.build_stage2_payload(anon_2[wk], works_by_key[wk])
+                        prompt_text = tpl_2.replace(
+                            "{{STAGE2_PAYLOAD_JSON}}", json.dumps(payload, ensure_ascii=False)
+                        )
+                        rec = execute_slot(
+                            slot_id=f"{stage_name}::{wk}",
+                            stage=stage_name,
+                            model=model_name,
+                            payload=payload,
+                            prompt_text=prompt_text,
+                            context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond},
+                            expected_ids={"anonymous_id": anon_2[wk]},
+                        )
+                        solver_logs[stage_name][wk] = rec["parsed"] if rec["slot_status"] == "COMPLETED" else {}
+
+                tpl_3b = prompts["prompts/v3/eval_stage3b_k_classification.md"]
+                s3b_keys = [f"{solver}::{wk}" for solver in ("stage2a", "stage2b") for wk in valid_work_keys]
+                anon_3b = payload_sanitizer_v3.issue_stage_anonymous_ids(s3b_keys)
+                for sk in build_interleaved_order(s3b_keys, "stage3b"):
+                    solver, wk = sk.split("::")
+                    pid, cond = wk.split("__")
+                    slog = solver_logs[solver][wk]
+                    s_ok, _, _ = payload_sanitizer_v3.validate_solver_log(slog)
+                    if not s_ok:
+                        continue
+                    payload = payload_sanitizer_v3.build_stage3b_payload(
+                        anon_3b[sk], works_by_key[wk], atoms[pid], slog
+                    )
+                    prompt_text = tpl_3b.replace(
+                        "{{STAGE3B_PAYLOAD_JSON}}", json.dumps(payload, ensure_ascii=False)
+                    )
+                    execute_slot(
+                        slot_id=f"stage3b::{sk}",
+                        stage="stage3b",
                         model="gemini-4-helium",
                         payload=payload,
                         prompt_text=prompt_text,
-                        context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond, "proto": proto},
-                        expected_ids={"anonymous_id": anon_3a[wk]},
+                        context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond},
+                        expected_ids={"anonymous_id": anon_3b[sk]},
+                        atom_ids=[a["atom_id"] for a in atoms[pid]["required_atoms"]],
+                        decisive_atom_ids=atoms[pid]["decisive_atom_ids"],
                     )
-                    s3a = rec["parsed"] if rec["slot_status"] == "COMPLETED" else {}
-                else:
-                    s3a = {}
-                exp_truth = proto["shared_truth_d_on"] if "_D_ON" in cond else proto["shared_truth_d_off"]
-                cres = work_lock_gate_v3.evaluate_cell_work_lock(
-                    condition_id=cond,
-                    puzzle=work.get("puzzle", "") if isinstance(work, dict) else "",
-                    truth=work.get("truth", "") if isinstance(work, dict) else "",
-                    expected_shared_truth=exp_truth,
-                    expected_high_info_count=len(proto["high_info_elements"]),
-                    stage3a_record=s3a,
-                )
-                cres.update({"prototype_id": pid, "condition_id": cond, "stage3a_record": s3a})
-                cell_lock_results.append(cres)
 
-            wl_summary = work_lock_gate_v3.evaluate_batch_work_lock(cell_lock_results)
-            if wl_summary["decision"] != "PROCEED_TO_STAGE2":
+                tpl_4a = prompts["prompts/v3/eval_stage4a_u0_post_reveal.md"]
+                tpl_4b = prompts["prompts/v3/eval_stage4b_u2_warmth.md"]
+                anon_4a = payload_sanitizer_v3.issue_stage_anonymous_ids(valid_work_keys)
+                anon_4b = payload_sanitizer_v3.issue_stage_anonymous_ids(valid_work_keys)
+                for wk in build_interleaved_order(valid_work_keys, "stage4a"):
+                    pid, cond = wk.split("__")
+                    payload = payload_sanitizer_v3.build_stage4a_payload(anon_4a[wk], works_by_key[wk])
+                    prompt_text = tpl_4a.replace(
+                        "{{STAGE4A_PAYLOAD_JSON}}", json.dumps(payload, ensure_ascii=False)
+                    )
+                    execute_slot(
+                        slot_id=f"stage4a::{wk}",
+                        stage="stage4a",
+                        model="gemini-4-helium",
+                        payload=payload,
+                        prompt_text=prompt_text,
+                        context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond},
+                        expected_ids={"anonymous_id": anon_4a[wk]},
+                    )
+
+                for wk in build_interleaved_order(valid_work_keys, "stage4b"):
+                    pid, cond = wk.split("__")
+                    payload = payload_sanitizer_v3.build_stage4b_payload(anon_4b[wk], works_by_key[wk])
+                    prompt_text = tpl_4b.replace(
+                        "{{STAGE4B_PAYLOAD_JSON}}", json.dumps(payload, ensure_ascii=False)
+                    )
+                    execute_slot(
+                        slot_id=f"stage4b::{wk}",
+                        stage="stage4b",
+                        model="gemini-4-helium",
+                        payload=payload,
+                        prompt_text=prompt_text,
+                        context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond},
+                        expected_ids={"anonymous_id": anon_4b[wk]},
+                    )
+
                 report = analyze_logs(
                     log_path,
                     ledger_path,
@@ -1660,108 +2055,16 @@ def run_pipeline(
                 report["api_calls_made_this_run"] = api_calls_made_this_run
                 report["max_api_calls_cap"] = max_api_calls
                 return report
-
-            valid_work_keys = [
-                f"{pid}__{cond}" for pid in wl_summary["valid_prototypes"] for cond in CONDITIONS
-            ]
-            tpl_2 = prompts["prompts/v3/eval_stage2_initial_solve.md"]
-            solver_logs: dict[str, dict[str, dict[str, Any]]] = {"stage2a": {}, "stage2b": {}}
-            for stage_name, model_name in (("stage2a", "gemini-3.5-flash"), ("stage2b", "gemini-4-helium")):
-                anon_2 = payload_sanitizer_v3.issue_stage_anonymous_ids(valid_work_keys)
-                for wk in build_interleaved_order(valid_work_keys, stage_name):
-                    pid, cond = wk.split("__")
-                    payload = payload_sanitizer_v3.build_stage2_payload(anon_2[wk], works_by_key[wk])
-                    prompt_text = tpl_2.replace(
-                        "{{STAGE2_PAYLOAD_JSON}}", json.dumps(payload, ensure_ascii=False)
-                    )
-                    rec = execute_slot(
-                        slot_id=f"{stage_name}::{wk}",
-                        stage=stage_name,
-                        model=model_name,
-                        payload=payload,
-                        prompt_text=prompt_text,
-                        context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond},
-                        expected_ids={"anonymous_id": anon_2[wk]},
-                    )
-                    solver_logs[stage_name][wk] = rec["parsed"] if rec["slot_status"] == "COMPLETED" else {}
-
-            tpl_3b = prompts["prompts/v3/eval_stage3b_k_classification.md"]
-            s3b_keys = [f"{solver}::{wk}" for solver in ("stage2a", "stage2b") for wk in valid_work_keys]
-            anon_3b = payload_sanitizer_v3.issue_stage_anonymous_ids(s3b_keys)
-            for sk in build_interleaved_order(s3b_keys, "stage3b"):
-                solver, wk = sk.split("::")
-                pid, cond = wk.split("__")
-                slog = solver_logs[solver][wk]
-                s_ok, _, _ = payload_sanitizer_v3.validate_solver_log(slog)
-                if not s_ok:
-                    continue
-                payload = payload_sanitizer_v3.build_stage3b_payload(
-                    anon_3b[sk], works_by_key[wk], atoms[pid], slog
-                )
-                prompt_text = tpl_3b.replace(
-                    "{{STAGE3B_PAYLOAD_JSON}}", json.dumps(payload, ensure_ascii=False)
-                )
-                execute_slot(
-                    slot_id=f"stage3b::{sk}",
-                    stage="stage3b",
-                    model="gemini-4-helium",
-                    payload=payload,
-                    prompt_text=prompt_text,
-                    context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond},
-                    expected_ids={"anonymous_id": anon_3b[sk]},
-                    atom_ids=[a["atom_id"] for a in atoms[pid]["required_atoms"]],
-                    decisive_atom_ids=atoms[pid]["decisive_atom_ids"],
-                )
-
-            tpl_4a = prompts["prompts/v3/eval_stage4a_u0_post_reveal.md"]
-            tpl_4b = prompts["prompts/v3/eval_stage4b_u2_warmth.md"]
-            anon_4a = payload_sanitizer_v3.issue_stage_anonymous_ids(valid_work_keys)
-            anon_4b = payload_sanitizer_v3.issue_stage_anonymous_ids(valid_work_keys)
-            for wk in build_interleaved_order(valid_work_keys, "stage4a"):
-                pid, cond = wk.split("__")
-                payload = payload_sanitizer_v3.build_stage4a_payload(anon_4a[wk], works_by_key[wk])
-                prompt_text = tpl_4a.replace(
-                    "{{STAGE4A_PAYLOAD_JSON}}", json.dumps(payload, ensure_ascii=False)
-                )
-                execute_slot(
-                    slot_id=f"stage4a::{wk}",
-                    stage="stage4a",
-                    model="gemini-4-helium",
-                    payload=payload,
-                    prompt_text=prompt_text,
-                    context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond},
-                    expected_ids={"anonymous_id": anon_4a[wk]},
-                )
-
-            for wk in build_interleaved_order(valid_work_keys, "stage4b"):
-                pid, cond = wk.split("__")
-                payload = payload_sanitizer_v3.build_stage4b_payload(anon_4b[wk], works_by_key[wk])
-                prompt_text = tpl_4b.replace(
-                    "{{STAGE4B_PAYLOAD_JSON}}", json.dumps(payload, ensure_ascii=False)
-                )
-                execute_slot(
-                    slot_id=f"stage4b::{wk}",
-                    stage="stage4b",
-                    model="gemini-4-helium",
-                    payload=payload,
-                    prompt_text=prompt_text,
-                    context_meta={"work_key": wk, "prototype_id": pid, "condition_id": cond},
-                    expected_ids={"anonymous_id": anon_4b[wk]},
-                )
-
-            report = analyze_logs(
-                log_path,
-                ledger_path,
-                expected_mode=mode,
-                expected_bundle_sha=bundle_sha,
-                bootstrap_n=bootstrap_n,
-                snapshot=snapshot,
-                export_human_audit_dir=export_human_audit_dir,
-            )
-            report["mode"] = mode
-            report["api_calls_made_this_run"] = api_calls_made_this_run
-            report["max_api_calls_cap"] = max_api_calls
-            return report
+            except TechnicalHaltError as exc:
+                return {
+                    "mode": mode,
+                    "store_status": "HALTED_TECHNICAL",
+                    "confirmatory_analysis_executed": False,
+                    "technical_halt_reason": str(exc),
+                    "api_calls_made_this_run": api_calls_made_this_run,
+                    "total_attempted_slots": total_attempts,
+                    "max_api_calls_cap": max_api_calls,
+                }
         finally:
             _release_lock(lock_path)
     finally:
@@ -1770,7 +2073,7 @@ def run_pipeline(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.3 256-API runner")
+    parser = argparse.ArgumentParser(description="JCREATIVE_02 Phase 2 V3.4 256-API runner")
     parser.add_argument("--mode", choices=["dry-run", "mock-run", "run", "analyze"], default="dry-run")
     parser.add_argument("--out-dir", type=str, default="", help="Output directory (mandatory for run/analyze)")
     parser.add_argument("--resume", action="store_true", help="Resume from existing log")
@@ -1799,7 +2102,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return compute_cli_exit_code(summary)
-    except (RunnerGuardError, ApiCapExceededError) as exc:
+    except (
+        RunnerGuardError,
+        ApiCapExceededError,
+        stats_analyzer_v3.HumanAuditBlindLeakError,
+    ) as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 2
 
