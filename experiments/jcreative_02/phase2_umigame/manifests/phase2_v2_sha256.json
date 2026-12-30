@@ -1,0 +1,82 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2_V2_MANIFEST",
+  "file_count": 15,
+  "bundle_sha256": "dc095a82f61a5fe67b1ad1dd19a55bd01560eecb2a85a8748eef789892d2691a",
+  "files": [
+    {
+      "path": "docs/PHASE2_PREREGISTRATION_V2.md",
+      "bytes": 10523,
+      "sha256": "06c217679cd9b551f8627bbcd077f3f0f3eebd2b2a6d6f8c2d281741d8452a5f"
+    },
+    {
+      "path": "manifests/phase2_preregistration_lock_v2.json",
+      "bytes": 2847,
+      "sha256": "4c26029d05bed64204d9878cdb86914b3576f191a548ea9a0a9708ea9c7320de"
+    },
+    {
+      "path": "prompts/v2/eval_stage2_initial_solve.md",
+      "bytes": 1913,
+      "sha256": "24cef9af6f3b0c5830f55f996fbe2cdaa0c8851a65b289bb4cec2df106b537ad"
+    },
+    {
+      "path": "prompts/v2/eval_stage3a_manipulation_check.md",
+      "bytes": 2063,
+      "sha256": "fd5b573c226bec1854de26ecf8a6ab7e1b904315467709aedfb545c32704580b"
+    },
+    {
+      "path": "prompts/v2/eval_stage3b_k_classification.md",
+      "bytes": 3372,
+      "sha256": "c76cdb2ed2d7b005c473dfcb663a7d5001d6f0a5ea14e9e12e71f2efdd473d51"
+    },
+    {
+      "path": "prompts/v2/eval_stage4a_u0_post_reveal.md",
+      "bytes": 1608,
+      "sha256": "cdc91eae11e2d68ff4e450551d25e7a342841687960e449f1f22ea4d6760add9"
+    },
+    {
+      "path": "prompts/v2/eval_stage4b_u2_warmth.md",
+      "bytes": 1623,
+      "sha256": "94638bddd7a29942cbf7278574b9e66568c562319251b5375d953d75140d433a"
+    },
+    {
+      "path": "prompts/v2/gen_C00_I_HIGH_D_OFF.md",
+      "bytes": 2828,
+      "sha256": "897492935c967ad3677e7e51f5df709c15d3808ec8482b0b2262b7f83af10e45"
+    },
+    {
+      "path": "prompts/v2/gen_C01_I_HIGH_D_ON.md",
+      "bytes": 3065,
+      "sha256": "16a884bf862b017bdeb8a8ffd501550d72c1e629281b6b89c882a8212fcb8899"
+    },
+    {
+      "path": "prompts/v2/gen_C10_I_LOW_D_OFF.md",
+      "bytes": 2912,
+      "sha256": "00baa1446417cce290da752d60e1bec76bcfc2371bcae94d408d63dfa81cfbf2"
+    },
+    {
+      "path": "prompts/v2/gen_C11_I_LOW_D_ON.md",
+      "bytes": 3149,
+      "sha256": "2f4c5b1e58e1419f02c62892567760439971b19c7ebe6d186afcdd351d1862b1"
+    },
+    {
+      "path": "scripts/payload_sanitizer.py",
+      "bytes": 5634,
+      "sha256": "c76d71c5595802af691ffa25767e915b9eebf98c10d2ab2b62bd2435e4eed2ae"
+    },
+    {
+      "path": "scripts/verify_phase2_lock_v2.py",
+      "bytes": 19874,
+      "sha256": "a33ec1cdc68eed208f3fb2a2bca2d7b9f660af20dd70354014a9b05b6e876a8b"
+    },
+    {
+      "path": "specs/core_atoms_v2.json",
+      "bytes": 8900,
+      "sha256": "dacdedc18c93d9b1d6dbacdde335921f6a10d3319d5052a1807097567ef36e20"
+    },
+    {
+      "path": "specs/prototypes_8_v2.json",
+      "bytes": 33403,
+      "sha256": "b93896a472478eb9903b4c0eea927e6384838e6b303767770123dc51d5198693"
+    }
+  ]
+}

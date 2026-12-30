@@ -1,0 +1,204 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2_CORE_ATOMS_V2",
+  "status": "PREREG_LOCK_CANDIDATE",
+  "scoring_rules": {
+    "K0_rule": "All decisive_atom_ids are hit in primary_hypothesis (or best2 for K_best2) with no fatal contradiction.",
+    "K1_rule": "At least one decisive_atom_id is hit and remaining mechanism is within 1 yes/no question.",
+    "K2_GOOD_rule": "Not K0/K1, and question_quality_total >= 4 with premise_test >= 1 and hypothesis_discrim >= 1.",
+    "K2_WEAK_rule": "Not K0/K1, question targets a relevant area but question_quality_total <= 3."
+  },
+  "prototypes": [
+    {
+      "prototype_id": "P2_U01",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "釣り糸を魚釣り以外の用途に使った",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "模型・工作物（特に帆船模型の張り線や精密パーツ）の素材として細さと強度・外観を活かした",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "プラモデルや艦船・帆船模型の張り線・空中線・支柱線として極細テグスを代用した",
+        "ミニチュア・ジオラマ・精密工作で目立たず丈夫な糸（吊り糸・張り線）として極細テグスを代用した"
+      ],
+      "non_hits": [
+        "釣りの練習だけをして帰宅した",
+        "アクセサリーやビーズ手芸の紐として買った（細さ・外観・強度の精密模型用途に未到達）"
+      ]
+    },
+    {
+      "prototype_id": "P2_U02",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "自然光が入らないこと自体が作業・用途上の明確な利点だった",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "銀塩写真（フィルム写真）の暗室作業・現像プリントの仕事場として遮光の手間を減らすためだった",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "写真家・カメラマンがフィルム現像や印画紙プリント用の暗室を作るため遮光しやすい部屋を選んだ",
+        "感光材料を扱う暗室作業のため、外光漏れを防ぎやすい暗い部屋を選んだ"
+      ],
+      "non_hits": [
+        "夜勤の仕事で昼間に寝るため暗い部屋を選んだ",
+        "日光で劣化する本や美術品を保管する倉庫にした"
+      ]
+    },
+    {
+      "prototype_id": "P2_U03",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "老人は実は高い棋力を持ち、意図的・自然に負けていた",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "初心者に初勝利の体験を届けて道場へ定着させる相手役として道場主に雇われていた",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "初心者・新規客に勝つ楽しさを味わってもらうため、道場主から雇われて自然に負ける役をしていた",
+        "初心者が自信をつけて継続できるよう、上手に負ける接待・育成係として謝礼をもらっていた"
+      ],
+      "non_hits": [
+        "道場の清掃や受付など対局以外の雑務で給料をもらっていた",
+        "負けることで客に賭け金を渡す八百長をしていた"
+      ]
+    },
+    {
+      "prototype_id": "P2_U04",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "男は一般観客ではなく劇団側が事前に雇った出演者（役者）だった",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "上演中に客席から声を上げる行為そのものが台本に組み込まれた演出の一部だった",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "客席参加型・客席乱入風の演出のために仕込まれた役者（サクラ役）として台本通りに声を出した",
+        "客席から芝居に介入する役の俳優であり、予定通りの演技をして出演料を受け取った"
+      ],
+      "non_hits": [
+        "セリフを忘れた役者に客席からこっそりプロンプターとして教えた",
+        "舞台装置の危険や火災を見つけて大声で知らせた一般客だった"
+      ]
+    },
+    {
+      "prototype_id": "P2_U05",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "カメラを落として壊したのは登る前ではなく下山後の登山口だった",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "当日の頂上写真は破損前に撮影済みで、記録カード（SDカード等）が無傷で残っていた",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "登頂を終えて降りてきた帰りの登山口でカメラを壊したが、メモリカードのデータは無事だった",
+        "下山時の登山口で破損したため頂上での撮影自体は先に済んでおり、保存メディアから写真を取り出した"
+      ],
+      "non_hits": [
+        "過去に同じ山へ登ったときの古い写真を家族に見せた（当日の写真条件に反する）",
+        "山頂で別の登山客に撮ってもらった写真をあとで送ってもらった"
+      ]
+    },
+    {
+      "prototype_id": "P2_U06",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "原稿は締切が過ぎた今月号ではなく、次号（翌月号）の募集向けだった",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "今月締切の3日後に届いたことで、次号の応募枠としては最も早い一番乗りの提出になった",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "前号の締切直後に始まった翌月号の募集に対して一番最初に届いた原稿だった",
+        "今月の締切には間に合わなかったが、次号向けの原稿として最速提出扱いになり採用された"
+      ],
+      "non_hits": [
+        "時差のある海外から送ったため現地時間では締切内だった",
+        "編集部が誤って締切日を3日早く告知していた"
+      ]
+    },
+    {
+      "prototype_id": "P2_U07",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "外側の器を温め、内側の器を冷やす温度差を与えた",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "金属の熱膨張・熱収縮の差によってわずかな隙間を作り、外した",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "お湯で外側を膨張させ、冷水や氷で内側を収縮させて熱膨張差で外した",
+        "温度差による金属の膨張と収縮を利用して隙間を生み出し分離した"
+      ],
+      "non_hits": [
+        "水道の水圧を隙間に勢いよく流し込んで押し出した",
+        "水に沈めて浮力や摩擦低下だけで引き抜いた"
+      ]
+    },
+    {
+      "prototype_id": "P2_U08",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "部屋の照明を消したうえで、ライト（懐中電灯やスマホ光等）を床すれすれに横（低角度）から当てた",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "金属ネジの長い影または強い反射光を浮かび上がらせて視認した",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "暗くしてから床と平行に低い角度から光を照らし、ネジの長い影や光沢の反射で見つけた",
+        "環境光を消して懐中電灯を床に這わせ、小さな突起の影と金属のきらめきを際立たせた"
+      ],
+      "non_hits": [
+        "暗くするとネジ自体が蓄光塗料で光った",
+        "照明を消して静かに耳を澄ませ、転がる音で探した"
+      ]
+    }
+  ]
+}

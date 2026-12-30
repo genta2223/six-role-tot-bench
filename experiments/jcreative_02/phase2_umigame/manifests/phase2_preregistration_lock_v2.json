@@ -1,0 +1,92 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V2",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V1",
+  "status": "LOCK_CANDIDATE_READY_FOR_AUDIT",
+  "architecture_id": "SHARED_WORKS_DUAL_SOLVER_BLIND_EVAL_256",
+  "d_definition": "D-B",
+  "design": {
+    "prototypes_count": 8,
+    "categories": {
+      "misrecognition": 2,
+      "role_reversal": 2,
+      "time_lag": 2,
+      "physical_constraint": 2
+    },
+    "conditions": ["C00_I_HIGH_D_OFF", "C01_I_HIGH_D_ON", "C10_I_LOW_D_OFF", "C11_I_LOW_D_ON"],
+    "total_works": 32,
+    "puzzle_length_target_chars": [190, 250],
+    "within_prototype_puzzle_len_diff_target_max": 20,
+    "within_prototype_puzzle_len_diff_hard_max": 35,
+    "shared_truth_byte_exact": true
+  },
+  "api_budget": {
+    "stage1_controlled_generation": {
+      "model": "gemini-3.5-flash",
+      "calls": 32
+    },
+    "stage3a_work_lock_manipulation_check": {
+      "model": "gemini-4-helium",
+      "calls": 32
+    },
+    "stage2a_solver_primary": {
+      "model": "gemini-3.5-flash",
+      "calls": 32
+    },
+    "stage2b_solver_frontier": {
+      "model": "gemini-4-helium",
+      "calls": 32
+    },
+    "stage3b_blind_k_classification": {
+      "model": "gemini-4-helium",
+      "calls": 64
+    },
+    "stage4a_u0_post_reveal": {
+      "model": "gemini-4-helium",
+      "calls": 32
+    },
+    "stage4b_u2_warmth": {
+      "model": "gemini-4-helium",
+      "calls": 32
+    },
+    "total_api_calls": 256
+  },
+  "work_lock_gate": {
+    "position": "AFTER_STAGE1_BEFORE_STAGE2",
+    "max_regenerations_per_cell": 2,
+    "post_hoc_prototype_substitution_allowed": false,
+    "max_hold_prototypes_before_stop": 1
+  },
+  "human_spot_audit": {
+    "sample_size": 16,
+    "extraction_seed": 20261230,
+    "stratification": "2_per_prototype_x_8_prototypes_balanced_4_per_condition",
+    "blind_to_condition_and_ai_scores": true
+  },
+  "statistics": {
+    "unit_of_inference": "prototype_n8",
+    "primary_endpoints": {
+      "factor_I": "instant_kill_rate_K0_plus_K1_primary",
+      "factor_D": "aha_satisfaction_1to5_stage4a"
+    },
+    "key_secondary_endpoints": [
+      "PER_K2_GOOD_plus_K3",
+      "K5_insufficient_info_rate",
+      "question_quality_total_0to6",
+      "emotional_warmth_1to5_stage4b"
+    ],
+    "multiplicity_correction": "Holm-Bonferroni (alpha=0.05, two-sided across 2 primary endpoints)",
+    "primary_test": "exact_sign_flip_randomization_256_permutations",
+    "sensitivity_analyses": [
+      "leave_one_prototype_out_LOPO",
+      "K_best2_sensitivity",
+      "per_solver_model_stratification"
+    ]
+  },
+  "decision_patterns": ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"],
+  "withdrawal_rules": {
+    "work_lock_hold_prototypes_gte": 2,
+    "manipulation_check_inversion": true,
+    "d_on_emotion_causal_leak_rate_gte": 0.25,
+    "i_low_k5_rate_gte": 0.375
+  }
+}
