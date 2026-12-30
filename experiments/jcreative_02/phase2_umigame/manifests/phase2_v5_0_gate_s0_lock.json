@@ -1,0 +1,181 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_0_GATE_S0",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-V4.2-HALT-AND-V5.0-REDESIGN-REVIEW",
+  "experiment_id": "JCREATIVE_02_PHASE2C_V5_0",
+  "revision": "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION",
+  "gate": "GATE_S0_PRE_STIMULUS_DESIGN_LOCK",
+  "status": "GATE_S0_DESIGN_LOCK_CANDIDATE",
+  "architecture_id": "FIXED_STIMULUS_DUAL_SOLVER_BLIND_EVAL_192",
+  "d_definition": "D-B_COMPOSITE_PUZZLE_AND_TRUTH",
+  "d_scope_disclaimer": "Dは問題文と真相文の複合操作（D-B）であり、問題文単独効果とは主張しない。I_HIGHとI_LOWの間で真相文は完全共通とする。",
+  "free_generation_closure": {
+    "v4_free_generation_series_officially_closed": true,
+    "reuse_v3_9_or_v4_2_works_allowed": false,
+    "post_hoc_det_whitelist_allowed": false,
+    "phase2a_v3_9": {
+      "experiment_id": "JCREATIVE_02_PHASE2_UMIGAME_V3_9",
+      "experiment_instance_id": "INST_E9E312DDCA825E2F",
+      "commit_sha": "ba9c228017dcae0197844bbd12891b46c00e49de",
+      "bundle_sha256": "c0f9e0cb8c81354f63e31b056834ecd84ba590ec927cedc425215231574b7e70",
+      "api_calls_executed": 64,
+      "cells_passed": 10,
+      "cells_total": 32,
+      "valid_prototypes": 0,
+      "decision": "STOP_INSUFFICIENT_PROTOTYPES",
+      "remaining_192_api_permanently_unused": true,
+      "confirmatory_analysis_executed": false
+    },
+    "phase2b_v4_2": {
+      "experiment_id": "JCREATIVE_02_PHASE2_UMIGAME_V4_2",
+      "experiment_instance_id": "INST_020B34CD50FCEC34",
+      "commit_sha": "3b13e3e0c81fd26a5461f8525a41f17566acd647",
+      "bundle_sha256": "3c8eb290616705ff2c4fec0fc67075952c2537e4d5bd207447739929f4f40e96",
+      "api_calls_executed": 64,
+      "cells_passed": 18,
+      "cells_total": 32,
+      "valid_prototypes": 1,
+      "valid_prototype_ids": ["P2_U03"],
+      "decision": "P7_OPERATION_FAILED",
+      "sealed_manifest_filename": "V4_2_SEALED_MANIFEST.json",
+      "sealed_manifest_sha256": "f2bad027b1ad4515e3f934c882a156649d8bd4ca80e24ed2f66794a7e6365e7f",
+      "remaining_192_api_permanently_unused": true,
+      "confirmatory_analysis_executed": false
+    }
+  },
+  "rejected_legacy_experiment_ids": [
+    "JCREATIVE_02_PHASE2_UMIGAME_V3_9",
+    "JCREATIVE_02_PHASE2_UMIGAME_V4_0",
+    "JCREATIVE_02_PHASE2_UMIGAME_V4_1",
+    "JCREATIVE_02_PHASE2_UMIGAME_V4_2"
+  ],
+  "immutable_inherited_assets": {
+    "specs/prototypes_8_v3.json": "10f175f2b5ce58b41a73c40eae86668a6b4c7c335aa5c05c9eaa52407caf017c",
+    "specs/core_atoms_v3.json": "e0c95778ffb6f0d2dd6ca2eb531456dd87de32af46caf3bc17bd328fee8e1529",
+    "specs/public_fact_scope_v4_1.json": "553bbc5ef4485bb27a35f840c8160af811212f306d0cfc1eab416ed620346c91",
+    "prompts/v3/eval_stage2_initial_solve.md": "1bccb0c3d0301a28b3edec593ed27c6c41e538aaea5827fd0675222a1f4b8cb6",
+    "prompts/v3/eval_stage3b_k_classification.md": "b7d5c85181700fa4fb774dcb088637ed8df2ca20403706c5450dade2d5da0e6f",
+    "prompts/v3/eval_stage4a_u0_post_reveal.md": "7b8a1e36452d2fd01eed5b66091c7825d6e147555b0939bad37b81f50aefd673",
+    "prompts/v3/eval_stage4b_u2_warmth.md": "8d0ee7f3d0b133d3d1ebfdd427b80e7115091f06144ff8680a33a61fe60573ee",
+    "prompts/v4/eval_stage3a_manipulation_check.md": "6baeedc56a2af0fc285479ed078fcc6c7bcc0734f330abb6c0f62fad0071f879",
+    "scripts/k_classifier_v3.py": "a8160ee5fdb2466e833f27646287e8b9881cad281a2c6aad26efca00cb1288ae",
+    "scripts/stats_analyzer_v3.py": "b887cbb488cc4b34c7a2fcf495006f413a3f1f6b5bdac1fba9905231ddfda077"
+  },
+  "wp_ab_skeleton_design": {
+    "required_prototype_fields": [
+      "prototype_id",
+      "base_segments",
+      "information_slots",
+      "emotion_slots",
+      "fixed_question",
+      "truth_variants",
+      "clause_to_approved_fact_mapping"
+    ],
+    "information_slot_keys": ["HIGH", "LOW"],
+    "emotion_slot_keys": ["ON", "OFF"],
+    "truth_variant_keys": ["ON", "OFF"],
+    "ixd_dedicated_diff_allowed": false,
+    "deterministic_python_assembly_required": true,
+    "truth_shared_within_d_level": true
+  },
+  "wp_ac_length_control": {
+    "char_count_rule": "unicode_codepoints_after_strip_and_lf_normalize",
+    "puzzle_length_min": 160,
+    "puzzle_length_max": 240,
+    "puzzle_length_recommended_center": 200,
+    "within_prototype_max_diff": 10,
+    "matched_i_pair_max_diff": 5,
+    "matched_d_pair_max_diff": 5,
+    "population_abs_mean_delta_i_max": 5.0,
+    "population_abs_mean_delta_d_max": 5.0,
+    "length_interaction_delta_id_exact": 0
+  },
+  "wp_ad_fact_proposition_mapping": {
+    "det_allowed_max": 0,
+    "causal_allowed_max": 0,
+    "decisive_atom_disclosed_must_be": false,
+    "emotion_causal_leak_must_be": false,
+    "high_info_condition_rule": {"high_info_elements_present_count": 1, "low_info_omissions_all_absent": false},
+    "low_info_condition_rule": {"high_info_elements_present_count": 0, "low_info_omissions_all_absent": true},
+    "mapping_required_fields": [
+      "clause_id",
+      "source_fact_id",
+      "scope",
+      "condition",
+      "exact_span",
+      "semantic_change",
+      "causal_hint_risk",
+      "reviewer_decision"
+    ],
+    "mapping_allowed_scopes": ["COMMON", "HIGH_ONLY", "STYLE_ONLY"],
+    "mapping_required_semantic_change": false,
+    "mapping_required_causal_hint_risk": false,
+    "mapping_required_reviewer_decision": "PASS",
+    "post_hoc_det_whitelist_prohibited": true
+  },
+  "dual_preregistration_gates": {
+    "gate_s0": {
+      "description": "Design, schema, deterministic builder, verifier, and 192-slot runner lock before stimulus authoring",
+      "final_32_stimuli_present": false,
+      "api_calls_budget": 0
+    },
+    "gate_s1": {
+      "description": "Initial 1 stimulus set + up to 2 revisions with full revision history; Stage 3A independent audit only",
+      "max_revisions": 2,
+      "max_rounds_total": 3,
+      "stage3a_audit_api_cap": 96,
+      "solver_or_k_or_stage4_selection_allowed": false
+    },
+    "gate_s2": {
+      "description": "Complete 8/8 prototypes and 32/32 works lock with per-work, skeleton, and bundle SHA-256",
+      "required_valid_prototypes": 8,
+      "required_valid_works": 32,
+      "n7_fallback_allowed": false
+    },
+    "gate_e": {
+      "description": "Dedicated 192-slot confirmatory evaluation runner reading locked 32 works read-only",
+      "formal_stage_order": ["stage2a", "stage2b", "stage3b", "stage4a", "stage4b"],
+      "stage1_and_stage3a_removed": true,
+      "api_budget": {
+        "stage2a_solver_primary": {"model": "gemini-3.5-flash", "calls": 32},
+        "stage2b_solver_frontier": {"model": "gemini-4-helium", "calls": 32},
+        "stage3b_blind_k_classification": {"model": "gemini-4-helium", "calls": 64},
+        "stage4a_u0_post_reveal": {"model": "gemini-4-helium", "calls": 32},
+        "stage4b_u2_warmth": {"model": "gemini-4-helium", "calls": 32},
+        "regenerations_allowed": 0,
+        "total_api_calls": 192
+      },
+      "max_api_calls_hard_cap": 192,
+      "stimulus_tamper_error_code": "STIMULUS_LOCK_SHA256_MISMATCH"
+    }
+  },
+  "runtime_config": {
+    "temperature": 0.3,
+    "max_output_tokens": 4096,
+    "thinking_budget": 2048,
+    "sdk_auto_retry_enabled": false,
+    "interleave_seed": 20261230,
+    "max_api_calls_hard_cap": 192,
+    "single_fd_os_exclusive_lock": true,
+    "st_nlink_eq_1_enforced": true,
+    "external_budget_checkpoint_non_destructive_all_modes": true,
+    "four_way_slot_run_id_match_required": true,
+    "pre_send_expected_request_verification_required": true,
+    "two_stage_anonymous_id_validation_required": true,
+    "retry_unknown_on_resume": false
+  },
+  "statistics": {
+    "unit_of_inference": "prototype_n_valid",
+    "primary_endpoints": {
+      "factor_I": "instant_kill_rate_K0_plus_K1_primary",
+      "factor_D": "aha_satisfaction_1to5_stage4a"
+    },
+    "primary_D_delta_bounds": [-4.0, 4.0],
+    "multiplicity_correction": "Holm-Bonferroni (alpha=0.05, two-sided across 2 primary endpoints)",
+    "primary_test": "dynamic_exact_sign_flip_2_pow_n_valid_sign_symmetry_assumption",
+    "bootstrap": {
+      "method": "prototype_block_percentile",
+      "n_resamples": 100000,
+      "seed": 20261230
+    }
+  }
+}
