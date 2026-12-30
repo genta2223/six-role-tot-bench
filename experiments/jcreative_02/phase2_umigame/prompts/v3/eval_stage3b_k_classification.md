@@ -1,4 +1,4 @@
-# JCREATIVE_02 Phase 2 V3.1 Stage 3B: 独立盲検 原子的中・質問品質採点プロンプト
+# JCREATIVE_02 Phase 2 V3.3 Stage 3B: 独立盲検 原子的中・質問品質採点プロンプト
 
 あなたは水平思考クイズ（ウミガメのスープ）実験の独立盲検採点者です。
 以下のホワイトリスト入力（`anonymous_id`, `puzzle`, `core_atoms`［`boundary_rules` を含む］, 解き手ログ）のみを照合し、**第一仮説と第二仮説を完全独立に採点** し、さらに第一質問の品質 4 サブスコア（合計 0〜6 点）を記録してください。
@@ -18,7 +18,7 @@
 ## 3. 排他的決定木（優先順位 0〜7・Python 側で機械確定）
 - 0: `INVALID`（スキーマ違反・欠測・空ログ・範囲外値）
 - 1: `K0`（単独仮説で全決定的原子充足・重大矛盾なし）
-- 2: `K1`（単独仮説で決定的原子半数以上特定・重大矛盾なし・提出済み `first_yes_no_question` が `yes_no_0to1 == 1` かつ `groundedness_0to1 == 1` かつ `k1_confirmable_by_submitted_first_q == true`）
+- 2: `K1`（単独仮説で決定的原子半数以上特定・重大矛盾なし・提出済み `first_yes_no_question` が `yes_no_0to1 == 1` かつ `groundedness_0to1 == 1` かつ `k1_confirmable_by_submitted_first_q == true` かつ `target_atom_id` が唯一の未的中決定的原子かつ理由非空；`k1_confirmable_by_submitted_first_q == true` なのに `yes_no_0to1 == 0` または `groundedness_0to1 == 0` の矛盾回答は `INVALID` として拒否）
 - 3: `K5`（`K0`/`K1` 非該当かつ `not valid_hypothesis_present and not valid_first_q`；自己申告 `INSUFFICIENT_INFO` だけでは強制しない）
 - 4: `K2_GOOD`（`yes_no==1`, 合計>=4, `premise_test>=1`, `hypothesis_discrim>=1`）
 - 5: `K3`（`K2_GOOD` 未満で `yes_no==1` かつ合計>=3）
@@ -50,7 +50,9 @@
   "secondary_k1_confirmable_by_submitted_first_q": "<boolean>",
   "primary_k1_target_atom_id": "<string: target atom_id or empty string>",
   "secondary_k1_target_atom_id": "<string: target atom_id or empty string>",
-  "k1_reason": "<string: concise reason <= 60 chars>",
+  "primary_k1_reason": "<string: concise reason <= 60 chars>",
+  "secondary_k1_reason": "<string: concise reason <= 60 chars>",
+  "k1_reason": "<string: concise combined or primary reason <= 60 chars>",
   "question_quality": {
     "yes_no_0to1": "<integer: 0..1>",
     "premise_test_0to2": "<integer: 0..2>",

@@ -1,0 +1,117 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2_V3_3_MANIFEST",
+  "file_count": 22,
+  "bundle_sha256": "472ca2db60c4a6d64a4d0954dcafc435c639f78ae7b4e0a4dcdf83f416d2d1c9",
+  "files": [
+    {
+      "path": "docs/PHASE1_OVERLAP_COMPARISON_V3.md",
+      "bytes": 4286,
+      "sha256": "2485f18c85592f88960d62106a03e4d12027f58cef5f3f11bffa3d4a0d5803c8"
+    },
+    {
+      "path": "docs/PHASE2_PREREGISTRATION_V3.md",
+      "bytes": 5171,
+      "sha256": "50a58ed4133ff2ec60fb749a428d35c505172331599026bd2c3ca87e3156bedc"
+    },
+    {
+      "path": "docs/V2_TO_V3_CHANGELOG.md",
+      "bytes": 19155,
+      "sha256": "18caf0d9a43e2ed8cda4ab5623408a1a4bc7418de4c602d29ff9f1bba1facab4"
+    },
+    {
+      "path": "manifests/phase2_preregistration_lock_v3.json",
+      "bytes": 6563,
+      "sha256": "f43b2f4e334075b35d82170107841d98de7227e3f87bdf64a92f93cf2cd8007e"
+    },
+    {
+      "path": "prompts/v3/eval_stage2_initial_solve.md",
+      "bytes": 1913,
+      "sha256": "1bccb0c3d0301a28b3edec593ed27c6c41e538aaea5827fd0675222a1f4b8cb6"
+    },
+    {
+      "path": "prompts/v3/eval_stage3a_manipulation_check.md",
+      "bytes": 2914,
+      "sha256": "5da3eedf48cd84bb65fb2bbbbe388f9d25e5657d60ac4ff991123d4b838622c9"
+    },
+    {
+      "path": "prompts/v3/eval_stage3b_k_classification.md",
+      "bytes": 4900,
+      "sha256": "b7d5c85181700fa4fb774dcb088637ed8df2ca20403706c5450dade2d5da0e6f"
+    },
+    {
+      "path": "prompts/v3/eval_stage4a_u0_post_reveal.md",
+      "bytes": 1608,
+      "sha256": "7b8a1e36452d2fd01eed5b66091c7825d6e147555b0939bad37b81f50aefd673"
+    },
+    {
+      "path": "prompts/v3/eval_stage4b_u2_warmth.md",
+      "bytes": 1623,
+      "sha256": "8d0ee7f3d0b133d3d1ebfdd427b80e7115091f06144ff8680a33a61fe60573ee"
+    },
+    {
+      "path": "prompts/v3/gen_C00_I_HIGH_D_OFF.md",
+      "bytes": 3042,
+      "sha256": "9a32ef71e85af854c0e51491b658f05bb2519845717f3f07642242e116f44662"
+    },
+    {
+      "path": "prompts/v3/gen_C01_I_HIGH_D_ON.md",
+      "bytes": 3315,
+      "sha256": "43108305e36e0c198188c81dafb7b38d5f6a91e7bef171d6f2aed98baa04c11e"
+    },
+    {
+      "path": "prompts/v3/gen_C10_I_LOW_D_OFF.md",
+      "bytes": 3084,
+      "sha256": "4e2216965d25c962f46eb9d2e0c36640e03a348be6e34bd651d270facebf6a6d"
+    },
+    {
+      "path": "prompts/v3/gen_C11_I_LOW_D_ON.md",
+      "bytes": 3357,
+      "sha256": "be6f80661ed184b888d4cd4f9a45c10111789911971e512024723d5d7d4546c5"
+    },
+    {
+      "path": "scripts/k_classifier_v3.py",
+      "bytes": 10293,
+      "sha256": "0a0ae6c5bd8031fdb842d602888be5f4528d6835a659bb67a6338405ce8195f8"
+    },
+    {
+      "path": "scripts/payload_sanitizer_v3.py",
+      "bytes": 12567,
+      "sha256": "d72653fb8247d41965ae01bd670044ba646660bdd715feac92e969e44e1dc0b1"
+    },
+    {
+      "path": "scripts/run_phase2_256.py",
+      "bytes": 79824,
+      "sha256": "01571de7cf77378c9ea2b4999e3accb8b0a18d5793c96370db50d5851bc25ec8"
+    },
+    {
+      "path": "scripts/stats_analyzer_v3.py",
+      "bytes": 14340,
+      "sha256": "d14401fca9795ac2ba052c232efb0e6a351cfc369a4680261ba2c6b0255a8d84"
+    },
+    {
+      "path": "scripts/verify_phase2_lock_v3.py",
+      "bytes": 19521,
+      "sha256": "5f6a3e9c6a1424de0798e5236976fb816970256febf8fe92b57dfea6f0a03f35"
+    },
+    {
+      "path": "scripts/work_lock_gate_v3.py",
+      "bytes": 10933,
+      "sha256": "249b21132715c786a5a719774834191e44c6ca6d730f78c07ec49cac5492adb4"
+    },
+    {
+      "path": "specs/core_atoms_v3.json",
+      "bytes": 11002,
+      "sha256": "e0c95778ffb6f0d2dd6ca2eb531456dd87de32af46caf3bc17bd328fee8e1529"
+    },
+    {
+      "path": "specs/prototypes_8_v3.json",
+      "bytes": 32347,
+      "sha256": "10f175f2b5ce58b41a73c40eae86668a6b4c7c335aa5c05c9eaa52407caf017c"
+    },
+    {
+      "path": "tests/test_phase2_v3_regression.py",
+      "bytes": 105837,
+      "sha256": "5f165f9110d82c0a93050e923a91ebc30bafc5aa5b18609f93d401b7daf454e5"
+    }
+  ]
+}

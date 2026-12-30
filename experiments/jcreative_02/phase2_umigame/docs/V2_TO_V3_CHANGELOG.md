@@ -113,3 +113,30 @@
 - `V3.1-M-08`: 自己申告情報不足率の分母を「有効 Stage 2 回答数（技術欠測除外）」として明示計算。
 - `V3.1-M-10`: `work_lock_gate_v3.py` で 32 セル直積（8 原型 × 4 条件・無重複）を厳密検証。
 - `V3-m-04`: `prompts/v3/gen_C*.md` 全 4 本の `{{PROTOTYPE_JSON}}`・`{{SHARED_TRUTH_TEXT}}` 重複出現を各 1 回へ整理。
+
+---
+
+# V3.2 → V3.3 最終監査指摘全件対応表（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V3.2`）
+
+## BLOCKER（V3.2-B-01〜V3.2-B-07）
+
+| ID | 指摘概要 | V3.3 解消内容 |
+|---|---|---|
+| `V3.2-B-01` | 本番 `analyze` で `--expected-bundle-sha256` と検証済みスナップショットが未強制 | 本番 `analyze` で `--expected-bundle-sha256` を必須化し、`load_verified_snapshot()` 経由のメモリ内スナップショットのみを使用 |
+| `V3.2-B-02` | `slot_id` と記録属性（`stage`, `work_key`, `prototype_id`, `condition_id`, `model_requested`, `anonymous_id`）の照合不足 | 256 正式スロットレジストリを再構築し、全結果・全台帳行の属性完全一致と評価用 `anonymous_id` 形式・一意性を強制 |
+| `V3.2-B-03` | `validate_stage_response()` が未知 Stage を黙過・レコード側 `stage` を信頼 | 正式 7 Stage 列挙に限定して未知 Stage を無条件拒否、再検証はレジストリ由来 Stage を使用＋Primary D 差 `[-4.0,+4.0]` 検証 |
+| `V3.2-B-04` | 台帳全行のメタデータ・遷移規則・結果ログとの双方向 1 対 1 整合不足 | 台帳全行メタデータ、ATTEMPTED→終端遷移、重複禁止、台帳⇔結果ステータス一致、正式結果ステータス集合を完全強制 |
+| `V3.2-B-05` | 未終端試行（`ATTEMPTED` のみ）残存時に確定解析へ進むリスク | `attempted` と `terminal` を分離集計し、未終端残存時は `PENDING_RECOVERY`・`confirmatory_analysis_executed=false` を強制 |
+| `V3.2-B-06` | Stage 1 失敗等の親失敗時に子スロットが未試行扱いになり永久 `IN_PROGRESS` 化 | 親失敗子スロットを明示 `SKIPPED`（API 試行数非算入）として管理し、正式 7 状態で終了可能性を保証 |
+| `V3.2-B-07` | `precheck_live_environment()` と `live_api_call()` の SDK 構築経路乖離 | 共通ヘルパー `build_live_client_and_config()` で `HttpRetryOptions`/`HttpOptions`/`Client`/`ThinkingConfig`/`GenerateContentConfig` を台帳書込前に完全検証 |
+
+## MAJOR（V3.2-M-01〜M-08）＆ MINOR（V3.2-m-01〜m-05）
+
+- `V3.2-M-01`: `P2_U03` HIGH から情緒表現（「明るい表情で」）除去、`P2_U02` `d_emotion_seed` から対話行為誘発表現除去。
+- `V3.2-M-02`: K1 矛盾回答（`k1_confirmable==true` なのに `yes_no==0` または `groundedness==0`）を `INVALID` 拒否へ固定、`primary_k1_reason` / `secondary_k1_reason` 分離。
+- `V3.2-M-03` / `V3.2-M-08`: `analyze_logs()` 通常レポートおよび標準出力から `human_spot_audit_private_key` を完全除外（`--export-human-audit-dir` のみで分離出力）、欠測解き手回答は `[TECHNICAL_MISSING: <status>]` 明示。
+- `V3.2-M-04`: `registered_schedule_sha256` / `effective_schedule_sha256` / `attempted_schedule_sha256` / `skipped_slot_ids` / `skip_reasons` 分離記録。
+- `V3.2-M-05`: `google_genai_sdk_version` を来歴メタデータへ記録。
+- `V3.2-M-06`: `P1` 解釈文言を「温かさ上昇・納得感への有意な影響を検出せず（同等性・非劣性は未証明）」へ限定。
+- `V3.2-M-07`: CLI `main()` 終了コードを状態連動化（`0` / `1` / `2`）。
+- `V3.2-m-01`〜`m-05`: `total_unique_slots_completed` / `total_unique_slots_recorded` 分離、V3.3 継承表記整理、R-106（Stage 3B 順序変更検証）・R-110（有効 63 件分母検証）補強、`phase2_v3_3_sha256.json` 封印。

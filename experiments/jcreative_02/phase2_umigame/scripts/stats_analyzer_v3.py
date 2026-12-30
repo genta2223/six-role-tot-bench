@@ -242,10 +242,16 @@ def classify_decision_pattern(
     else:
         op_rec = "HOLD_FOR_REVIEW"
 
+    p1_interp = (
+        "温かさ上昇・納得感への有意な影響を検出せず（同等性・非劣性は未証明）"
+        if scientific == "P1"
+        else ""
+    )
     return {
         "primary_pattern": scientific,
         "scientific_pattern": scientific,
         "operational_recommendation": op_rec,
+        "pattern_interpretation": p1_interp,
         "matched_patterns": matched if matched else ["INCONCLUSIVE"],
         "withdraw_low_due_to_absolute_k5": i_low_absolute_k5_withdraw,
         "pattern_P5_relative_deterioration": i_low_relative_k5_increase,
@@ -292,8 +298,9 @@ def build_human_audit_package(
     solver_logs: dict[str, dict[str, dict[str, Any]]],
     atoms_by_id: dict[str, dict[str, Any]],
     seed: int = DEFAULT_SEED,
+    solver_statuses: dict[str, dict[str, str]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Build deterministic fixed-ID human blind package + separate private key map (V3.1-M-05)."""
+    """Build deterministic fixed-ID human blind package + separate private key map (V3.2-M-03, M-08)."""
     public_package: list[dict[str, Any]] = []
     private_key_map: list[dict[str, Any]] = []
     for idx, item in enumerate(sampled_works, 1):
@@ -304,13 +311,41 @@ def build_human_audit_package(
         anon_id = f"ANON_{digest}"
         w = works_by_key.get(wk, {})
         atom_entry = atoms_by_id.get(pid, {})
-        s_a = solver_logs.get("stage2a", {}).get(wk, {})
-        s_b = solver_logs.get("stage2b", {}).get(wk, {})
+
+        solver_entries = []
+        scorable_cnt = 0
+        for label, s_key in (("SOLVER_1", "stage2a"), ("SOLVER_2", "stage2b")):
+            slog = solver_logs.get(s_key, {}).get(wk)
+            st = (solver_statuses or {}).get(s_key, {}).get(wk, "MISSING")
+            if isinstance(slog, dict) and slog.get("primary_hypothesis"):
+                scorable_cnt += 1
+                solver_entries.append(
+                    {
+                        "solver_slot": label,
+                        "scorable": True,
+                        "primary_hypothesis": slog["primary_hypothesis"],
+                        "secondary_hypothesis": slog.get("secondary_hypothesis", ""),
+                        "first_yes_no_question": slog.get("first_yes_no_question", ""),
+                    }
+                )
+            else:
+                marker = f"[TECHNICAL_MISSING: {st}]"
+                solver_entries.append(
+                    {
+                        "solver_slot": label,
+                        "scorable": False,
+                        "primary_hypothesis": marker,
+                        "secondary_hypothesis": marker,
+                        "first_yes_no_question": marker,
+                    }
+                )
+
         public_package.append(
             {
                 "anonymous_id": anon_id,
                 "puzzle": w.get("puzzle", ""),
                 "truth": w.get("truth", ""),
+                "scorable_solver_responses_count": scorable_cnt,
                 "core_atoms": {
                     "required_atoms": atom_entry.get("required_atoms", []),
                     "decisive_atom_ids": atom_entry.get("decisive_atom_ids", []),
@@ -318,20 +353,7 @@ def build_human_audit_package(
                     "boundary_rules": atom_entry.get("boundary_rules", ""),
                     "non_hits": atom_entry.get("non_hits", []),
                 },
-                "solver_responses": [
-                    {
-                        "solver_slot": "SOLVER_1",
-                        "primary_hypothesis": s_a.get("primary_hypothesis", ""),
-                        "secondary_hypothesis": s_a.get("secondary_hypothesis", ""),
-                        "first_yes_no_question": s_a.get("first_yes_no_question", ""),
-                    },
-                    {
-                        "solver_slot": "SOLVER_2",
-                        "primary_hypothesis": s_b.get("primary_hypothesis", ""),
-                        "secondary_hypothesis": s_b.get("secondary_hypothesis", ""),
-                        "first_yes_no_question": s_b.get("first_yes_no_question", ""),
-                    },
-                ],
+                "solver_responses": solver_entries,
             }
         )
         private_key_map.append(

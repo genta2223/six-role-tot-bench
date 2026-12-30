@@ -49,11 +49,17 @@ def validate_k1_target_consistency(
     k1_confirmable: Any,
     target_atom_id: Any,
     k1_reason: Any,
+    q_clean: dict[str, int] | None = None,
 ) -> tuple[bool, list[str]]:
-    """Strictly verify K1 target atom consistency (V3.1-B-01)."""
+    """Strictly verify K1 target atom & question-quality consistency (V3.1-B-01, V3.2-M-02)."""
     if k1_confirmable is not True:
         return True, []
     errs: list[str] = []
+    if q_clean is not None:
+        if q_clean.get("yes_no_0to1") != 1:
+            errs.append("k1_contradictory_yes_no_0")
+        if q_clean.get("groundedness_0to1") != 1:
+            errs.append("k1_contradictory_groundedness_0")
     if not isinstance(target_atom_id, str) or target_atom_id not in decisive_atom_ids:
         errs.append(f"k1_target_atom_not_in_decisive:{target_atom_id!r}")
     else:
@@ -96,6 +102,7 @@ def classify_single_hypothesis(
         k1_confirmable=k1_confirmable_by_submitted_first_q,
         target_atom_id=k1_target_atom_id,
         k1_reason=k1_reason,
+        q_clean=q_clean,
     )
     if not k1_ok:
         return "INVALID"
@@ -186,6 +193,9 @@ def classify_stage3b_record(
             "question_quality": {},
         }
 
+    p_reason = stage3b_raw.get("primary_k1_reason") or stage3b_raw.get("k1_reason", "")
+    s_reason = stage3b_raw.get("secondary_k1_reason") or stage3b_raw.get("k1_reason", "")
+
     k_primary = classify_single_hypothesis(
         atom_hits=stage3b_raw.get("atom_hits_primary"),
         decisive_atom_ids=decisive_atom_ids,
@@ -196,7 +206,7 @@ def classify_stage3b_record(
         valid_hypothesis_present=stage3b_raw.get("primary_valid_hypothesis_present"),
         q_clean=q_clean,
         k1_target_atom_id=stage3b_raw.get("primary_k1_target_atom_id"),
-        k1_reason=stage3b_raw.get("k1_reason"),
+        k1_reason=p_reason,
     )
 
     if has_secondary_hypothesis:
@@ -210,7 +220,7 @@ def classify_stage3b_record(
             valid_hypothesis_present=stage3b_raw.get("secondary_valid_hypothesis_present"),
             q_clean=q_clean,
             k1_target_atom_id=stage3b_raw.get("secondary_k1_target_atom_id"),
-            k1_reason=stage3b_raw.get("k1_reason"),
+            k1_reason=s_reason,
         )
     else:
         k_secondary = "INVALID"
@@ -235,7 +245,9 @@ def classify_stage3b_record(
         "self_reported_insufficient_info": self_reported_insuff,
         "primary_k1_target_atom_id": str(stage3b_raw.get("primary_k1_target_atom_id", "")),
         "secondary_k1_target_atom_id": str(stage3b_raw.get("secondary_k1_target_atom_id", "")),
-        "k1_reason": str(stage3b_raw.get("k1_reason", "")),
+        "primary_k1_reason": str(p_reason),
+        "secondary_k1_reason": str(s_reason),
+        "k1_reason": str(stage3b_raw.get("k1_reason", p_reason)),
         "question_quality": q_clean,
     }
 

@@ -21,8 +21,8 @@ import sys
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
-MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v3_2_sha256.json"
-MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V3_2_MANIFEST"
+MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v3_3_sha256.json"
+MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V3_3_MANIFEST"
 
 V3_2_TARGET_REL_PATHS = [
     "docs/PHASE1_OVERLAP_COMPARISON_V3.md",
@@ -167,7 +167,7 @@ def check_v3_lock_json(errors: list[str], summary: dict, snapshot: dict[str, byt
         errors.append("Missing manifests/phase2_preregistration_lock_v3.json")
         return
     data = json.loads(raw.decode("utf-8"))
-    if data.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_2":
+    if data.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V3_3":
         errors.append("Invalid schema_version in phase2_preregistration_lock_v3.json")
     if data.get("budget_mode") != "A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER":
         errors.append("budget_mode must be A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER")
@@ -388,7 +388,7 @@ def load_verified_snapshot(
     if not re.fullmatch(r"[0-9a-f]{64}", exp):
         errors.append("--expected-bundle-sha256 must be a 64-char lowercase hex string")
     if not MANIFEST_PATH.is_file():
-        errors.append("Missing manifests/phase2_v3_2_sha256.json")
+        errors.append("Missing manifests/phase2_v3_3_sha256.json")
     else:
         stored = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         if stored.get("schema_version") != MANIFEST_SCHEMA_VERSION:
@@ -445,7 +445,7 @@ def main() -> int:
         ok = len(errors) == 0
 
     status = "PASS" if ok else "FAIL"
-    print(f"PHASE2_V3_2_LOCK_VERIFICATION: {status}")
+    print(f"PHASE2_V3_3_LOCK_VERIFICATION: {status}")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     if errors:
         print("ERRORS:")
