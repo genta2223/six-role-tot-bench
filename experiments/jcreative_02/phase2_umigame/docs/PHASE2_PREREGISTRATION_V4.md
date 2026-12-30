@@ -59,3 +59,13 @@
 
 - V3.9 で Gate B `GO` を獲得した実行安全基盤（単一 `fd` OS 排他ロック `fcntl.flock` / `msvcrt.locking`、`st_nlink == 1`、`(st_dev, st_ino)` 実体不変検証、外部予算チェックポイント非破壊保護、`experiment_instance_id`、`registered_run_ids`、4 者 `run_id` 照合、送信前期待要求独立再構築、Stage 間終端完了境界、空履歴 `resume` 拒否、`UNKNOWN` 再送禁止、全件通信障害の技術停止分離、人間監査 2 段階漏洩検査・`export_pair_id`・方式 A 運用前提）をすべて無傷で継承する。
 - `V3.9-OBS-01`（サブプロセスパイプ未クローズの `ResourceWarning`）を解消し、`-W default` 下で警告 0 件を維持する。
+
+---
+
+## 7. V4.1 改訂追補（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V4.0` / WP-U〜WP-X）
+
+- **識別子・系列隔離**: `experiment_id = JCREATIVE_02_PHASE2_UMIGAME_V4_1`（`V4_1_PUBLIC_FACT_SCOPE_AND_MANIPULATION_CONSISTENCY`）。V3.9 / V4.0 系列の再開・解析混入を機械拒否する。
+- **WP-U（公開事実範囲の明示分離 / `V4.0-B-01`）**: `specs/prototypes_8_v3.json` を 1 バイトも改変せず、全 8 原型の公開事実範囲表 `specs/public_fact_scope_v4_1.json` を新設し、`common_public_facts` / `high_only_facts` / `prohibited_solution_facts` / `world_reference_facts` を明示分離する。`world_state.facts` 全件自動承認を完全廃止し、禁止規則は常に承認規則より優先する。
+- **WP-V（情報量操作の決定論的整合性強制 / `V4.0-B-02`）**: `high_info_elements_present_count` の厳密整数型（`bool` 拒否）および `[0, len(high_info_elements)]` 範囲検証（違反時は `HIGH_INFO_COUNT_OUT_OF_SPEC`）を強制し、`I_LOW` 条件では `high_info_elements_present_count == 0` かつ `low_info_omissions_all_absent is True` の同時成立を必須化（矛盾時は `LOW_HIGH_INFO_PRESENT` および `INCONSISTENT_INFO_MANIPULATION_FIELDS` で即 HOLD）。`run`・`resume`・`analyze-only` 全経路で 100% 一致させる。
+- **WP-W（V3.9 再現テスト実測厳密化 / `V4.0-M-01`）**: `R-268`・`R-269`・`R-287` で V3.9 本番実測 32 作品の正確な文字数・`det` 表を定数埋め込みし、厳格規則（文字数違反 14・`det` 違反 10・重複 2・和集合 22 HOLD・有効 0・`P2_U02: 62`, `P2_U03: 52`, `P2_U06: 34`）および単純緩和反実仮想（セル違反 0・35 超過 2 原型 HOLD・有効 6 → `STOP_INSUFFICIENT_PROTOTYPES`）を機械再現する。
+- **WP-X（初期文字数診断の欠損母集団明示 / `V4.0-m-01`）**: 既存の 7 原型許容ルールを維持しつつ、Stage 1 欠損発生時は初期文字数診断が部分集団に基づく旨を `initial_planned_prototypes`, `initial_length_evaluable_prototypes`, `initial_length_excluded_prototypes`, `initial_missing_cells`, `initial_length_diagnostic_complete` の 5 項目で明示開示する。

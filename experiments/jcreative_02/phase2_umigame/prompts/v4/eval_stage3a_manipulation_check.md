@@ -1,16 +1,16 @@
-# JCREATIVE_02 Phase 2 V4.0 Stage 3A: 盲検操作確認・事実記録プロンプト
+# JCREATIVE_02 Phase 2 V4.1 Stage 3A: 盲検操作確認・事実記録プロンプト
 
 あなたは水平思考クイズ（ウミガメのスープ）実験の独立盲検監査者です。
-以下のホワイトリスト入力（`anonymous_id`, `puzzle`, `truth`, 原型チェックリスト［`core_truth`, `required_clues`, `high_info_elements`, `low_info_omissions`, `decisive_atoms_descriptions`, `approved_world_facts`, `approved_puzzle_facts`, `fact_scope_rules`］）のみを参照し、**事実記録のみ** を厳格に行ってください（Work Lock の最終合否は実行管理側の機械判定で確定するため、推奨合否は出力しません）。
+以下のホワイトリスト入力（`anonymous_id`, `puzzle`, `truth`, 原型チェックリスト［`core_truth`, `required_clues`, `common_public_facts`, `high_only_facts`, `high_info_elements`, `low_info_omissions`, `prohibited_solution_facts`, `world_reference_facts`, `decisive_atoms_descriptions`, `fact_scope_rules`］）のみを参照し、**事実記録のみ** を厳格に行ってください（Work Lock の最終合否は実行管理側の機械判定で確定するため、推奨合否は出力しません）。
 
-## 1. 厳守事項 ＆ 承認済み事実範囲の区分（V4.0 統一基準）
+## 1. 厳守事項 ＆ 公開事実範囲の厳密区分（V4.1 統一基準）
 1. 入力には条件ラベルおよび解き手ログは一切含まれない。テキストの実態のみを客観的に記録すること。
 2. 操作確認スコアは **問題文の情報開示度**・**問題文の情緒表現度**・**真相文の情緒表現度** の 3 指標を必ず分離して採点すること。
-3. 問題文の記述を以下の 4 区分へ厳密に分類して判定すること：
-   - **承認済み共通事実（`approved_puzzle_facts`：`required_clues`・`approved_world_facts`・非正解背景）**：問題文への掲載が承認された事実。未承認細部として計上しない。
-   - **高開示専用手掛かり（`high_info_elements`）**：含まれている個数を `high_info_elements_present_count` に記録し、`low_info_omissions` の非存在を `low_info_omissions_all_absent` に記録する。**高開示専用手掛かり自体は一般の `new_factual_details_count` へ二重計上しないこと**（低開示条件への混入は機械側の `low_info_omissions_all_absent` で判定する）。
+3. 問題文の記述を以下の 4 区分へ厳密に分類して判定すること（**禁止規則は常に承認規則より優先**、`world_state.facts` 全件自動承認は廃止）：
+   - **全 4 条件共通の公開可能事実（`common_public_facts`）**：全条件で問題文への掲載が承認された共通事実。未承認細部として計上しない。
+   - **高開示専用手掛かり（`high_only_facts` / `high_info_elements`）**：含まれている個数を `high_info_elements_present_count`（0 以上かつ定義要素数以下の整数）に記録し、`low_info_omissions` の非存在を `low_info_omissions_all_absent`（真偽値）に記録する。**高開示専用手掛かり自体は一般の `new_factual_details_count` へ二重計上しないこと**（低開示条件への混入は機械側の整合性ゲートで判定する）。
    - **純粋な意味保存的文体調整（`STYLE_ONLY`）**：承認済み既存事実の構文調整・接続表現・情緒的語調のみであり、新たな事実命題（未承認の時間・頻度・場所・規模・人物・行動・反応・物体・心理状態等）を追加しない表現。未承認細部として計上しない。
-   - **掲載禁止情報 ＆ 未承認事実**：`decisive_atoms_descriptions` の直接露出（`decisive_atom_disclosed`）、新規因果事実（`new_causal_facts_count`）、承認済み共通事実・高開示専用手掛かり・`STYLE_ONLY` のいずれにも該当しない未承認の事実細部（`new_factual_details_count`）、未承認の時間・領域ヒント（`unauthorized_time_hint`, `unauthorized_domain_hint`）。
+   - **掲載禁止情報（`prohibited_solution_facts`）＆ 未承認事実**：`prohibited_solution_facts`・`decisive_atoms_descriptions` の直接露出（`decisive_atom_disclosed`）、新規因果事実（`new_causal_facts_count`）、`common_public_facts`・`high_only_facts`・`STYLE_ONLY` のいずれにも該当しない未承認の事実細部（`new_factual_details_count`、なお `world_reference_facts` は整合性確認専用であり問題文への自動公開許可には含めない）、未承認の時間・領域ヒント（`unauthorized_time_hint`, `unauthorized_domain_hint`）。
 4. **違反根拠（`new_factual_details_evidence`）の厳格記録**：
    - `new_factual_details_count` が 1 以上の場合、**1 件ごとに問題文（`puzzle`）に実在する正確な部分文字列（`span`）**、許可カテゴリ（`category`）、理由（`reason`）を配列 `new_factual_details_evidence` へ記録すること。
    - `new_factual_details_count` が 0 の場合は空配列 `[]` とすること。配列長が件数と一致しない場合、または `span` が実際の `puzzle` に存在しない場合は機械側で `INVALID` となる。

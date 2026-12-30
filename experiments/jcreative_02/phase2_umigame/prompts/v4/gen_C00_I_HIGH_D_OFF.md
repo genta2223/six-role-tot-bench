@@ -1,12 +1,12 @@
-# JCREATIVE_02 Phase 2 V4.0 Stage 1: 制御改稿プロンプト
+# JCREATIVE_02 Phase 2 V4.1 Stage 1: 制御改稿プロンプト
 
 - 条件 ID: <!-- SLOT:CONDITION_ID_START -->C00_I_HIGH_D_OFF<!-- SLOT:CONDITION_ID_END -->
 
 あなたは日本語の水平思考クイズ（ウミガメのスープ）の制御執筆者です。
-以下の原型仕様に基づき、指定された 2 要因（情報開示量 I・情緒表現 D-B）の操作条件を厳密に満たす「問題文」を作成し、事前固定された共通真相文と合わせて出力してください。
+以下の原型仕様および公開事実範囲表（`public_fact_scope`）に基づき、指定された 2 要因（情報開示量 I・情緒表現 D-B）の操作条件を厳密に満たす「問題文」を作成し、事前固定された共通真相文と合わせて出力してください。
 
 ## 1. 全 4 条件共通の不変制約（厳守）
-1. 原型仕様の `core_truth`・`world_state`・`world_state.causal_links`・行為者・目的・人物関係を一切改変せず、**新規因果事実および未承認の事実細部を追加しない**こと。問題文に掲載できる事実は、`required_clues`・`world_state.facts`・正解に直結しない承認済み背景（および高開示条件での `high_info_elements`）のみとする。
+1. 原型仕様の `core_truth`・`world_state`・`world_state.causal_links`・行為者・目的・人物関係を一切改変せず、**新規因果事実および未承認の事実細部を追加しない**こと。問題文に掲載できる事実は、`public_fact_scope.common_public_facts`（全 4 条件共通）および高開示条件限定での `public_fact_scope.high_only_facts` のみとする。**`world_state.facts` 全件の自動公開は禁止**し、`public_fact_scope.prohibited_solution_facts` は全 4 条件で掲載禁止とする（**禁止規則は常に承認規則より優先**）。`public_fact_scope.world_reference_facts` は整合性確認専用であり問題文へ自動追加しないこと。
 2. `required_clues` に含まれる必須事実をすべて自然に含め、問いの焦点と論理的フェアネスを保つこと。
 3. **共通文字数制御（全 4 条件同一基準）**：
    - 問題文の **中心目標は 200 文字、推奨範囲は 190〜210 文字** とする（前後空白を除去し改行を LF `\n` に正規化した後の Unicode コードポイント数）。

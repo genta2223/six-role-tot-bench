@@ -1,10 +1,10 @@
 {
-  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_0",
-  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-PILOT-HALT-V3.9-AND-V4.0-DESIGN-REVIEW",
-  "version_lineage": ["V3", "V3.1", "V3.2", "V3.3", "V3.4", "V3.5", "V3.6", "V3.7", "V3.8", "V3.9", "V4.0"],
-  "release_tag": "V4_0_LENGTH_CONTROL_AND_FACT_SCOPE_ALIGNMENT",
-  "status": "FINAL_LOCK_CANDIDATE_V4_0",
-  "experiment_id": "JCREATIVE_02_PHASE2_UMIGAME_V4_0",
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_1",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V4.0",
+  "version_lineage": ["V3", "V3.1", "V3.2", "V3.3", "V3.4", "V3.5", "V3.6", "V3.7", "V3.8", "V3.9", "V4.0", "V4.1"],
+  "release_tag": "V4_1_PUBLIC_FACT_SCOPE_AND_MANIPULATION_CONSISTENCY",
+  "status": "FINAL_LOCK_CANDIDATE_V4_1",
+  "experiment_id": "JCREATIVE_02_PHASE2_UMIGAME_V4_1",
   "architecture_id": "SHARED_WORKS_DUAL_SOLVER_BLIND_EVAL_256",
   "budget_mode": "A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER",
   "d_definition": "D-B_STRICT",
@@ -54,6 +54,19 @@
     "known_mechanism_tagged_prototypes": ["P2_U07", "P2_U08"]
   },
   "stage3a_fact_scope_policy": {
+    "public_fact_scope_spec": "specs/public_fact_scope_v4_1.json",
+    "world_state_facts_auto_approval_disabled": true,
+    "prohibition_overrides_approval": true,
+    "deterministic_info_manipulation_consistency_enforced": true,
+    "low_condition_requires_high_info_count_zero_and_omissions_absent_true": true,
+    "high_info_count_strict_int_not_bool_and_bounded_by_prototype_spec": true,
+    "initial_length_missing_population_disclosure_fields": [
+      "initial_planned_prototypes",
+      "initial_length_evaluable_prototypes",
+      "initial_length_excluded_prototypes",
+      "initial_missing_cells",
+      "initial_length_diagnostic_complete"
+    ],
     "new_factual_details_count_allowed_max": 0,
     "new_causal_facts_count_allowed_max": 0,
     "require_new_factual_details_evidence": true,

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""V4.0 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2.
+"""V4.1 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2.
 
 Modes:
   --build-manifest
-      Runs all V4.0 validations and writes manifests/phase2_v4_0_sha256.json.
+      Runs all V4.1 validations and writes manifests/phase2_v4_1_sha256.json.
   --verify-manifest --expected-bundle-sha256 <64-hex>
-      Strictly read-only verification (zero writes) against manifests/phase2_v4_0_sha256.json.
+      Strictly read-only verification (zero writes) against manifests/phase2_v4_1_sha256.json.
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ import sys
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
-MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v4_0_sha256.json"
-MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V4_0_MANIFEST"
+MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v4_1_sha256.json"
+MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V4_1_MANIFEST"
 
-V4_0_TARGET_REL_PATHS = [
+V4_1_TARGET_REL_PATHS = [
     "docs/PHASE1_OVERLAP_COMPARISON_V3.md",
     "docs/PHASE2_PREREGISTRATION_V4.md",
     "docs/V3_TO_V4_CHANGELOG.md",
@@ -46,10 +46,12 @@ V4_0_TARGET_REL_PATHS = [
     "scripts/work_lock_gate_v4.py",
     "specs/core_atoms_v3.json",
     "specs/prototypes_8_v3.json",
+    "specs/public_fact_scope_v4_1.json",
     "tests/test_phase2_v4_regression.py",
 ]
+V4_0_TARGET_REL_PATHS = V4_1_TARGET_REL_PATHS
 
-# Six immutable scientific assets pinned to V3.9 commit ba9c228017dcae0197844bbd12891b46c00e49de
+# Six immutable scientific assets pinned to V3.9/V4.0
 IMMUTABLE_V3_9_SCIENTIFIC_SHA256 = {
     "specs/prototypes_8_v3.json": "10f175f2b5ce58b41a73c40eae86668a6b4c7c335aa5c05c9eaa52407caf017c",
     "specs/core_atoms_v3.json": "e0c95778ffb6f0d2dd6ca2eb531456dd87de32af46caf3bc17bd328fee8e1529",
@@ -57,6 +59,10 @@ IMMUTABLE_V3_9_SCIENTIFIC_SHA256 = {
     "prompts/v3/eval_stage3b_k_classification.md": "b7d5c85181700fa4fb774dcb088637ed8df2ca20403706c5450dade2d5da0e6f",
     "prompts/v3/eval_stage4a_u0_post_reveal.md": "7b8a1e36452d2fd01eed5b66091c7825d6e147555b0939bad37b81f50aefd673",
     "prompts/v3/eval_stage4b_u2_warmth.md": "8d0ee7f3d0b133d3d1ebfdd427b80e7115091f06144ff8680a33a61fe60573ee",
+}
+IMMUTABLE_V3_9_ANALYSIS_SHA256 = {
+    "scripts/k_classifier_v3.py": "a8160ee5fdb2466e833f27646287e8b9881cad281a2c6aad26efca00cb1288ae",
+    "scripts/stats_analyzer_v3.py": "b887cbb488cc4b34c7a2fcf495006f413a3f1f6b5bdac1fba9905231ddfda077",
 }
 
 VALID_OVERLAP_STATUS = {
@@ -96,12 +102,36 @@ def check_v4_prototypes_and_atoms(errors: list[str], summary: dict, snapshot: di
         errors.append("Missing prototypes or core_atoms JSON")
         return
 
-    for rel, exp_sha in IMMUTABLE_V3_9_SCIENTIFIC_SHA256.items():
+    for rel, exp_sha in {**IMMUTABLE_V3_9_SCIENTIFIC_SHA256, **IMMUTABLE_V3_9_ANALYSIS_SHA256}.items():
         raw = snapshot.get(rel)
         if raw is None:
-            errors.append(f"Missing immutable V3.9 scientific asset: {rel}")
+            errors.append(f"Missing immutable V3.9/V4.0 asset: {rel}")
         elif sha256_bytes(raw) != exp_sha:
-            errors.append(f"Immutable V3.9 scientific asset modified: {rel}")
+            errors.append(f"Immutable V3.9/V4.0 asset modified: {rel}")
+
+    s_bytes = snapshot.get("specs/public_fact_scope_v4_1.json")
+    if s_bytes is None:
+        errors.append("Missing specs/public_fact_scope_v4_1.json")
+    else:
+        sdata = json.loads(s_bytes.decode("utf-8"))
+        if sdata.get("schema_version") != "JCREATIVE_02_PHASE2_PUBLIC_FACT_SCOPE_V4_1":
+            errors.append("Invalid schema_version in public_fact_scope_v4_1.json")
+        s_protos = sdata.get("prototypes", [])
+        if [x.get("prototype_id") for x in s_protos] != [f"P2_U0{i}" for i in range(1, 9)]:
+            errors.append("public_fact_scope_v4_1.json prototype_ids mismatch")
+        for se in s_protos:
+            spid = se.get("prototype_id", "UNKNOWN")
+            for k in ("common_public_facts", "high_only_facts", "prohibited_solution_facts", "world_reference_facts"):
+                val = se.get(k)
+                if not isinstance(val, list) or not val:
+                    errors.append(f"public_fact_scope_v4_1:{spid}:{k} must be non-empty list")
+            cset = set(se.get("common_public_facts", []))
+            hset = set(se.get("high_only_facts", []))
+            pset = set(se.get("prohibited_solution_facts", []))
+            if cset & pset:
+                errors.append(f"public_fact_scope_v4_1:{spid}:common intersects prohibited")
+            if cset & hset:
+                errors.append(f"public_fact_scope_v4_1:{spid}:common intersects high_only")
 
     pdata = json.loads(p_bytes.decode("utf-8"))
     adata = json.loads(a_bytes.decode("utf-8"))
@@ -141,6 +171,8 @@ def check_v4_prototypes_and_atoms(errors: list[str], summary: dict, snapshot: di
     summary["v4_truth_len_diffs"] = truth_diffs
     summary["v4_d_on_odayaka_count"] = odayaka_count
     summary["immutable_v3_9_scientific_assets_verified"] = len(IMMUTABLE_V3_9_SCIENTIFIC_SHA256)
+    summary["immutable_v3_9_analysis_modules_verified"] = len(IMMUTABLE_V3_9_ANALYSIS_SHA256)
+    summary["public_fact_scope_v4_1_verified"] = True
 
 
 def check_v4_lock_json(errors: list[str], summary: dict, snapshot: dict[str, bytes]) -> None:
@@ -149,9 +181,9 @@ def check_v4_lock_json(errors: list[str], summary: dict, snapshot: dict[str, byt
         errors.append("Missing manifests/phase2_preregistration_lock_v4.json")
         return
     data = json.loads(raw.decode("utf-8"))
-    if data.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_0":
+    if data.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_1":
         errors.append("Invalid schema_version in phase2_preregistration_lock_v4.json")
-    if data.get("experiment_id") != "JCREATIVE_02_PHASE2_UMIGAME_V4_0":
+    if data.get("experiment_id") != "JCREATIVE_02_PHASE2_UMIGAME_V4_1":
         errors.append("Invalid experiment_id in phase2_preregistration_lock_v4.json")
     if data.get("budget_mode") != "A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER":
         errors.append("budget_mode must be A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER")
@@ -239,7 +271,10 @@ def check_v4_prompts(errors: list[str], summary: dict, snapshot: dict[str, bytes
         if rel.endswith("eval_stage3a_manipulation_check.md"):
             for req in (
                 "new_factual_details_evidence",
-                "approved_puzzle_facts",
+                "common_public_facts",
+                "high_only_facts",
+                "prohibited_solution_facts",
+                "world_reference_facts",
                 "fact_scope_rules",
                 "STYLE_ONLY",
                 "TIME_OR_FREQUENCY",
@@ -350,7 +385,7 @@ def load_verified_snapshot(
     if not re.fullmatch(r"[0-9a-f]{64}", exp):
         errors.append("--expected-bundle-sha256 must be a 64-char lowercase hex string")
     if not MANIFEST_PATH.is_file():
-        errors.append("Missing manifests/phase2_v4_0_sha256.json")
+        errors.append("Missing manifests/phase2_v4_1_sha256.json")
     else:
         stored = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         if stored.get("schema_version") != MANIFEST_SCHEMA_VERSION:
@@ -407,7 +442,7 @@ def main() -> int:
         ok = len(errors) == 0
 
     status = "PASS" if ok else "FAIL"
-    print(f"PHASE2_V4_0_LOCK_VERIFICATION: {status}")
+    print(f"PHASE2_V4_1_LOCK_VERIFICATION: {status}")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     if errors:
         print("ERRORS:")

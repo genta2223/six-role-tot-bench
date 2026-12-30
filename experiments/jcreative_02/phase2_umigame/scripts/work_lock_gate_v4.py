@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Work Lock gate, length diagnostics, and factor length balance gate (V4.0)."""
+"""Deterministic Work Lock gate, manipulation consistency, and length diagnostics (V4.1)."""
 
 from __future__ import annotations
 
@@ -87,14 +87,24 @@ def evaluate_cell_work_lock(
     if type(new_details) is not int or new_details != 0:
         reasons.append(f"new_factual_details_count:{new_details}")
 
+    hi_present = stage3a_record.get("high_info_elements_present_count")
+    low_absent = stage3a_record.get("low_info_omissions_all_absent")
+    if type(hi_present) is not int or hi_present < 0 or hi_present > expected_high_info_count:
+        reasons.append("HIGH_INFO_COUNT_OUT_OF_SPEC")
+    if type(low_absent) is not bool:
+        reasons.append("invalid_bool:low_info_omissions_all_absent")
+
     if is_high:
-        hi_present = stage3a_record.get("high_info_elements_present_count")
         if type(hi_present) is not int or hi_present != expected_high_info_count:
             reasons.append(
                 f"high_info_count_mismatch:{hi_present}!={expected_high_info_count}"
             )
     if is_low:
-        if stage3a_record.get("low_info_omissions_all_absent") is not True:
+        if type(hi_present) is int and hi_present > 0:
+            reasons.append("LOW_HIGH_INFO_PRESENT")
+            if low_absent is True:
+                reasons.append("INCONSISTENT_INFO_MANIPULATION_FIELDS")
+        if low_absent is not True:
             reasons.append("low_info_omissions_not_all_absent")
 
     return {
@@ -156,13 +166,19 @@ def _compute_manipulation_means(cells: list[dict[str, Any]]) -> dict[str, Any]:
 def compute_population_length_diagnostics(
     by_proto: dict[str, list[dict[str, Any]]],
     target_pids: list[str],
+    include_missing_disclosure: bool = False,
 ) -> dict[str, Any]:
-    """Compute factor-level mean length deltas (Delta_L_I, Delta_L_D, Delta_L_ID) on a prototype set (WP-R)."""
+    """Compute factor-level mean length deltas (Delta_L_I, Delta_L_D, Delta_L_ID) on a prototype set (WP-R & WP-X)."""
+    sorted_targets = sorted(target_pids)
     per_proto: dict[str, dict[str, float]] = {}
-    for pid in sorted(target_pids):
+    excluded_protos: list[str] = []
+    missing_cells = 0
+    for pid in sorted_targets:
         items = by_proto.get(pid, [])
         cmap = {it["condition_id"]: float(it["puzzle_len"]) for it in items}
-        if all(c in cmap and cmap[c] > 0.0 for c in EXPECTED_CONDITIONS):
+        miss_here = sum(1 for c in EXPECTED_CONDITIONS if c not in cmap or cmap[c] <= 0.0)
+        missing_cells += miss_here
+        if miss_here == 0:
             l00 = cmap["C00_I_HIGH_D_OFF"]
             l01 = cmap["C01_I_HIGH_D_ON"]
             l10 = cmap["C10_I_LOW_D_OFF"]
@@ -172,8 +188,20 @@ def compute_population_length_diagnostics(
                 "Delta_L_D": ((l01 + l11) / 2.0) - ((l00 + l10) / 2.0),
                 "Delta_L_ID": (l01 - l00) - (l11 - l10),
             }
+        else:
+            excluded_protos.append(pid)
 
     n = len(per_proto)
+    extra_disclosure: dict[str, Any] = {}
+    if include_missing_disclosure:
+        extra_disclosure = {
+            "initial_planned_prototypes": len(sorted_targets),
+            "initial_length_evaluable_prototypes": n,
+            "initial_length_excluded_prototypes": excluded_protos,
+            "initial_missing_cells": missing_cells,
+            "initial_length_diagnostic_complete": (n == len(sorted_targets) and missing_cells == 0),
+        }
+
     if n == 0:
         return {
             "n_prototypes": 0,
@@ -185,6 +213,7 @@ def compute_population_length_diagnostics(
             "imbalance_i": False,
             "imbalance_d": False,
             "per_prototype": {},
+            **extra_disclosure,
         }
 
     mean_i = sum(v["Delta_L_I"] for v in per_proto.values()) / n
@@ -200,6 +229,7 @@ def compute_population_length_diagnostics(
         "imbalance_i": abs(mean_i) > MAX_ABS_MEAN_LENGTH_DELTA_I,
         "imbalance_d": abs(mean_d) > MAX_ABS_MEAN_LENGTH_DELTA_D,
         "per_prototype": per_proto,
+        **extra_disclosure,
     }
 
 
@@ -254,9 +284,11 @@ def evaluate_batch_work_lock(
     valid_prototypes = sorted(p for p in by_proto if p not in hold_prototypes)
     n_valid = len(valid_prototypes)
 
-    # 1. Initial 32-work population manipulation & length balance diagnostics
+    # 1. Initial 32-work population manipulation & length balance diagnostics (WP-X explicit missing disclosure)
     init_means = _compute_manipulation_means(cell_results)
-    length_diag_init = compute_population_length_diagnostics(by_proto, sorted(by_proto.keys()))
+    length_diag_init = compute_population_length_diagnostics(
+        by_proto, sorted(by_proto.keys()), include_missing_disclosure=True
+    )
 
     # 2. Post-HOLD valid population manipulation & length balance diagnostics
     valid_cells = [c for c in cell_results if c["prototype_id"] in valid_prototypes]

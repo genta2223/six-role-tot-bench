@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Strict whitelist payload builders and Stage 3A fact-scope alignment for JCREATIVE_02 Phase 2 V4.0."""
+"""Strict whitelist payload builders and Stage 3A fact-scope separation for JCREATIVE_02 Phase 2 V4.1."""
 
 from __future__ import annotations
 
+import json
+import pathlib
 import re
 import secrets
 from typing import Any
+
+BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
+PUBLIC_FACT_SCOPE_PATH = BASE_DIR / "specs" / "public_fact_scope_v4_1.json"
 
 ANON_ID_PREFIX = "ANON_"
 ANON_ID_RE = re.compile(r"^ANON_[0-9A-F]{12}$")
@@ -72,11 +77,14 @@ FORBIDDEN_VALUE_PATTERNS = [
 VALID_SOLVABILITY_FLAGS = {"SOLVABLE", "INSUFFICIENT_INFO"}
 
 STAGE3A_FACT_SCOPE_RULES = (
-    "4区分: (1) approved_puzzle_facts は問題文掲載承認済み共通事実（未承認細部に非計上）, "
-    "(2) high_info_elements は高開示専用手掛かり（high_info_elements_present_count のみ計上し "
+    "V4.1 厳密4区分（禁止優先・world_state.facts全件自動承認廃止）: "
+    "(1) common_public_facts は全4条件共通の公開可能事実（未承認細部に非計上）, "
+    "(2) high_only_facts / high_info_elements は高開示専用手掛かり（high_info_elements_present_count のみ計上し "
     "new_factual_details_count へ二重計上しない）, "
-    "(3) STYLE_ONLY（既存事実の構文・接続・情緒的語調のみ）は未承認細部に非計上, "
-    "(4) 上記いずれにも該当しない未承認細部のみ new_factual_details_count と "
+    "(3) STYLE_ONLY（承認済み既存事実の構文・接続・情緒的語調のみ）は未承認細部に非計上, "
+    "(4) prohibited_solution_facts（正解・核心機構）は全条件で掲載禁止（禁止規則は承認規則より常に優先）。"
+    "world_reference_facts は整合性確認専用であり問題文への自動公開許可に含めない。"
+    "上記(1)-(3)に該当しない未承認細部のみ new_factual_details_count と "
     "new_factual_details_evidence（puzzle 実在 span 必須）へ計上する。"
 )
 
@@ -206,29 +214,44 @@ def build_stage2_payload(anonymous_id: str, work: dict[str, Any]) -> dict[str, A
     return payload
 
 
+def _load_default_public_fact_scope(prototype_id: str) -> dict[str, Any]:
+    data = json.loads(PUBLIC_FACT_SCOPE_PATH.read_text(encoding="utf-8"))
+    for entry in data.get("prototypes", []):
+        if entry.get("prototype_id") == prototype_id:
+            return entry
+    raise PayloadSanitizationError(f"Missing public_fact_scope entry for {prototype_id!r}")
+
+
 def build_stage3a_payload(
     anonymous_id: str,
     work: dict[str, Any],
     prototype_spec: dict[str, Any],
     core_atoms_entry: dict[str, Any] | None = None,
+    public_fact_scope: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Stage 3A (Work Lock, V4.0): aligned approved_puzzle_facts + fact_scope_rules, strictly blind."""
+    """Stage 3A (Work Lock, V4.1): explicit public_fact_scope separation (no world_state.facts auto-approval), strictly blind."""
     if not isinstance(work, dict) or not isinstance(prototype_spec, dict):
         raise PayloadSanitizationError("work and prototype_spec must be dict")
 
-    ws = prototype_spec.get("world_state")
-    if not isinstance(ws, dict):
-        raise PayloadSanitizationError("prototype_spec.world_state must be dict")
-    approved_facts = _require_str_list(ws.get("facts"), "world_state.facts")
     req_clues = _require_str_list(prototype_spec.get("required_clues"), "required_clues")
 
-    # Unified common puzzle-publishable facts (deduplicated, preserving order)
-    approved_puzzle_facts: list[str] = []
-    seen_f: set[str] = set()
-    for f in req_clues + approved_facts:
-        if f not in seen_f:
-            seen_f.add(f)
-            approved_puzzle_facts.append(f)
+    scope = public_fact_scope if public_fact_scope is not None else prototype_spec.get("public_fact_scope")
+    if scope is None:
+        pid = prototype_spec.get("prototype_id")
+        if not isinstance(pid, str) or not pid.strip():
+            raise PayloadSanitizationError("public_fact_scope is required when prototype_id is absent")
+        scope = _load_default_public_fact_scope(pid)
+    if not isinstance(scope, dict):
+        raise PayloadSanitizationError("public_fact_scope must be dict")
+
+    common_public_facts = _require_str_list(scope.get("common_public_facts"), "common_public_facts")
+    high_only_facts = _require_str_list(scope.get("high_only_facts"), "high_only_facts")
+    prohibited_solution_facts = _require_str_list(
+        scope.get("prohibited_solution_facts"), "prohibited_solution_facts"
+    )
+    world_reference_facts = _require_str_list(
+        scope.get("world_reference_facts"), "world_reference_facts"
+    )
 
     decisive_descs: list[str] = []
     if core_atoms_entry is not None:
@@ -252,15 +275,17 @@ def build_stage3a_payload(
         "prototype_checklist": {
             "core_truth": _require_str(prototype_spec.get("core_truth"), "core_truth"),
             "required_clues": req_clues,
+            "common_public_facts": common_public_facts,
+            "high_only_facts": high_only_facts,
             "high_info_elements": _require_str_list(
                 prototype_spec.get("high_info_elements"), "high_info_elements"
             ),
             "low_info_omissions": _require_str_list(
                 prototype_spec.get("low_info_omissions"), "low_info_omissions"
             ),
+            "prohibited_solution_facts": prohibited_solution_facts,
+            "world_reference_facts": world_reference_facts,
             "decisive_atoms_descriptions": decisive_descs,
-            "approved_world_facts": approved_facts,
-            "approved_puzzle_facts": approved_puzzle_facts,
             "fact_scope_rules": STAGE3A_FACT_SCOPE_RULES,
         },
     }

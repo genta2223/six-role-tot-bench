@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Production 256-API runner for JCREATIVE_02 Phase 2 V4.0 (Budget Mode A: 0 regen).
+"""Production 256-API runner for JCREATIVE_02 Phase 2 V4.1 (Budget Mode A: 0 regen).
 
-Strict V4.0 guarantees (WP-P..WP-T):
+Strict V4.1 guarantees (WP-P..WP-X):
   - Full inheritance of V3.9 Gate B GO safety layer (single-FD OS exclusive lock, st_nlink==1,
     non-destructive external budget guard, experiment_instance_id, 4-way run_id match,
     pre-send expected payload/prompt reconstruction, inter-stage terminal completion barrier).
-  - Isolated experiment_id (JCREATIVE_02_PHASE2_UMIGAME_V4_0), rejecting V3.9 store mixing.
-  - V4.0 length control (160..240 gate, prototype_length_diagnostics, factor mean length balance).
-  - Stage 3A fact-scope alignment + mechanical validation of new_factual_details_evidence
+  - Isolated experiment_id (JCREATIVE_02_PHASE2_UMIGAME_V4_1), rejecting V3.9/V4.0 store mixing.
+  - WP-U explicit public_fact_scope_v4_1.json separation (no world_state.facts auto-approval).
+  - WP-V deterministic info-manipulation consistency (HIGH/LOW bounds, bool rejection, LOW count==0 & absent==True).
+  - WP-X explicit missing-population disclosure on initial length diagnostics.
     (length == new_factual_details_count, allowed category, exact substring span in puzzle).
 """
 
@@ -53,7 +54,7 @@ import stats_analyzer_v3  # noqa: E402
 import verify_phase2_lock_v4 as verify_phase2_lock_v3  # noqa: E402
 import work_lock_gate_v4 as work_lock_gate_v3  # noqa: E402
 
-EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V4_0"
+EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V4_1"
 MAX_API_CALLS = 256
 INTERLEAVE_SEED = 20261230
 SUPPORTED_MODES = {"dry-run", "mock-run", "run", "analyze"}
@@ -417,7 +418,14 @@ def load_specs_and_prompts(
 
     protos_data = json.loads(read_text("specs/prototypes_8_v3.json"))
     atoms_data = json.loads(read_text("specs/core_atoms_v3.json"))
-    protos = {p["prototype_id"]: p for p in protos_data["prototypes"]}
+    scope_data = json.loads(read_text("specs/public_fact_scope_v4_1.json"))
+    scopes = {s["prototype_id"]: s for s in scope_data["prototypes"]}
+    protos = {}
+    for p in protos_data["prototypes"]:
+        pid = p["prototype_id"]
+        p_copy = dict(p)
+        p_copy["public_fact_scope"] = scopes[pid]
+        protos[pid] = p_copy
     atoms = {a["prototype_id"]: a for a in atoms_data["prototypes"]}
 
     prompt_rels = [
@@ -519,8 +527,9 @@ def validate_stage_response(
     atom_ids: list[str] | None = None,
     decisive_atom_ids: list[str] | None = None,
     puzzle_text: str | None = None,
+    max_high_info_count: int | None = None,
 ) -> tuple[bool, list[str]]:
-    """Strict response schema validation for official 7 stages ONLY (V4.0 incl. Stage 3A evidence)."""
+    """Strict response schema validation for official 7 stages ONLY (V4.1 incl. Stage 3A evidence & HI bounds)."""
     if stage not in VALID_STAGES:
         return False, [f"unknown_stage:{stage}"]
     errs: list[str] = []
@@ -561,8 +570,9 @@ def validate_stage_response(
         ):
             if not _is_int_in_range(parsed.get(sf), 1, 5):
                 errs.append(f"out_of_range_1to5:{sf}")
-        if not _is_int_in_range(parsed.get("high_info_elements_present_count"), 0, 2):
-            errs.append("out_of_range_0to2:high_info_elements_present_count")
+        hi_max = max_high_info_count if max_high_info_count is not None else 2
+        if not _is_int_in_range(parsed.get("high_info_elements_present_count"), 0, hi_max):
+            errs.append("HIGH_INFO_COUNT_OUT_OF_SPEC")
         for cf in ("new_causal_facts_count", "new_factual_details_count"):
             if not _is_int_in_range(parsed.get(cf), 0, 20):
                 errs.append(f"out_of_range_0to20:{cf}")
@@ -1062,7 +1072,13 @@ def validate_experiment_store(
                 if s1_parent and s1_parent.get("slot_status") == "COMPLETED" and isinstance(s1_parent.get("parsed"), dict):
                     p_txt = s1_parent["parsed"].get("puzzle")
             v_ok, v_errs = validate_stage_response(
-                reg_stage, parsed, exp_ids, a_ids, dec_ids, puzzle_text=p_txt
+                reg_stage,
+                parsed,
+                exp_ids,
+                a_ids,
+                dec_ids,
+                puzzle_text=p_txt,
+                max_high_info_count=len(protos[pid]["high_info_elements"]),
             )
             if not v_ok:
                 errors.append(f"revalidation_failed:{sid}:{';'.join(v_errs)}")
@@ -1914,6 +1930,11 @@ def analyze_logs(
             "prototype_length_diagnostics": wl_summary["prototype_length_diagnostics"],
             "length_diagnostics_initial_population": wl_summary["length_diagnostics_initial_population"],
             "length_diagnostics_valid_population": wl_summary["length_diagnostics_valid_population"],
+            "initial_planned_prototypes": wl_summary["length_diagnostics_initial_population"]["initial_planned_prototypes"],
+            "initial_length_evaluable_prototypes": wl_summary["length_diagnostics_initial_population"]["initial_length_evaluable_prototypes"],
+            "initial_length_excluded_prototypes": wl_summary["length_diagnostics_initial_population"]["initial_length_excluded_prototypes"],
+            "initial_missing_cells": wl_summary["length_diagnostics_initial_population"]["initial_missing_cells"],
+            "initial_length_diagnostic_complete": wl_summary["length_diagnostics_initial_population"]["initial_length_diagnostic_complete"],
             "manipulation_means": wl_summary["manipulation_means"],
             "manipulation_means_valid_population": wl_summary["manipulation_means_valid_population"],
             "max_tokens_accepted_count": max_tokens_accepted,
@@ -2130,6 +2151,11 @@ def analyze_logs(
         "prototype_length_diagnostics": wl_summary["prototype_length_diagnostics"],
         "length_diagnostics_initial_population": wl_summary["length_diagnostics_initial_population"],
         "length_diagnostics_valid_population": wl_summary["length_diagnostics_valid_population"],
+        "initial_planned_prototypes": wl_summary["length_diagnostics_initial_population"]["initial_planned_prototypes"],
+        "initial_length_evaluable_prototypes": wl_summary["length_diagnostics_initial_population"]["initial_length_evaluable_prototypes"],
+        "initial_length_excluded_prototypes": wl_summary["length_diagnostics_initial_population"]["initial_length_excluded_prototypes"],
+        "initial_missing_cells": wl_summary["length_diagnostics_initial_population"]["initial_missing_cells"],
+        "initial_length_diagnostic_complete": wl_summary["length_diagnostics_initial_population"]["initial_length_diagnostic_complete"],
         "n_valid_prototypes": len(valid_protos),
         "n_valid_primary_I": len(ik_cells),
         "n_valid_primary_D": len(aha_cells),
@@ -2583,7 +2609,13 @@ def run_pipeline(
                         slot_status = "INVALID"
                     else:
                         v_ok, v_errs = validate_stage_response(
-                            stage, parsed, expected_ids, atom_ids, decisive_atom_ids, puzzle_text=puzzle_text
+                            stage,
+                            parsed,
+                            expected_ids,
+                            atom_ids,
+                            decisive_atom_ids,
+                            puzzle_text=puzzle_text,
+                            max_high_info_count=len(protos[reg["prototype_id"]]["high_info_elements"]),
                         )
                         if not v_ok:
                             slot_status = "INVALID"

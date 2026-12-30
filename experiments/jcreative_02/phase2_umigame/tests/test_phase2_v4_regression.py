@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-contained regression test suite R-01..R-272 for JCREATIVE_02 Phase 2 V4.0 (AST assert == 0)."""
+"""Self-contained regression test suite R-01..R-288 for JCREATIVE_02 Phase 2 V4.1 (AST assert == 0)."""
 
 from __future__ import annotations
 
@@ -209,7 +209,9 @@ class TestPhase2V40Regression(unittest.TestCase):
             "unauthorized_domain_hint",
             "question_target_preserved",
             "decisive_atoms_descriptions",
-            "approved_world_facts",
+            "common_public_facts",
+            "prohibited_solution_facts",
+            "world_reference_facts",
             "<integer: 0..2>",
         ):
             self.assertIn(key, txt)
@@ -744,7 +746,10 @@ class TestPhase2V40Regression(unittest.TestCase):
         )
         cl = p["prototype_checklist"]
         self.assertEqual(len(cl["decisive_atoms_descriptions"]), 2)
-        self.assertEqual(cl["approved_world_facts"], self.protos["P2_U01"]["world_state"]["facts"])
+        self.assertIn("common_public_facts", cl)
+        self.assertIn("prohibited_solution_facts", cl)
+        self.assertIn("world_reference_facts", cl)
+        self.assertNotIn("approved_world_facts", cl)
 
     def test_R64_sanitizer_blocks_lowercase_and_suffixed_prototype_ids(self) -> None:
         aid = payload_sanitizer_v3.issue_anonymous_id()
@@ -1284,9 +1289,9 @@ class TestPhase2V40Regression(unittest.TestCase):
         m_sha = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))["bundle_sha256"]
         ok, summary, snap, errs = verify_phase2_lock_v3.load_verified_snapshot(m_sha)
         self.assertTrue(ok, errs)
-        self.assertEqual(len(snap), 22)
+        self.assertEqual(len(snap), 23)
         self.assertIn("specs/prototypes_8_v3.json", snap)
-        self.assertEqual(summary["manifest_file_count"], 22)
+        self.assertEqual(summary["manifest_file_count"], 23)
 
     def test_R102_mode_run_forbids_injected_api_fn(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -1523,7 +1528,7 @@ class TestPhase2V40Regression(unittest.TestCase):
 
     def test_R116_v3_3_manifest_schema_and_readonly_pass(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_0_MANIFEST")
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_1_MANIFEST")
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -2585,7 +2590,7 @@ class TestPhase2V40Regression(unittest.TestCase):
     def test_R178_lock_json_and_prereg_doc_reflect_232_231_and_p1_note(self) -> None:
         lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v4.json").read_text(encoding="utf-8"))
         prereg_md = (BASE_DIR / "docs" / "PHASE2_PREREGISTRATION_V4.md").read_text(encoding="utf-8")
-        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_0")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_1")
         self.assertIn("231", lock_doc["design"]["n_valid_7_policy"])
         self.assertIn("mean_delta > 0.0", lock_doc["statistics"]["p1_warmth_criterion_note"])
         self.assertIn("V4.0", prereg_md)
@@ -2596,12 +2601,12 @@ class TestPhase2V40Regression(unittest.TestCase):
         for mod in (k_classifier_v3, stats_analyzer_v3):
             self.assertIn("V3.9", mod.__doc__ or "")
         for mod in (payload_sanitizer_v3, work_lock_gate_v3, verify_phase2_lock_v3, run_phase2_256):
-            self.assertIn("V4.0", mod.__doc__ or "")
+            self.assertIn("V4.1", mod.__doc__ or "")
 
     def test_R180_v3_4_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_0_MANIFEST")
-        self.assertEqual(stored["file_count"], 22)
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_1_MANIFEST")
+        self.assertEqual(stored["file_count"], 23)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -2816,8 +2821,8 @@ class TestPhase2V40Regression(unittest.TestCase):
 
     def test_R196_v3_5_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_0_MANIFEST")
-        self.assertEqual(stored["file_count"], 22)
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_1_MANIFEST")
+        self.assertEqual(stored["file_count"], 23)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -3109,14 +3114,14 @@ class TestPhase2V40Regression(unittest.TestCase):
 
     def test_R215_v3_6_docs_and_lock_json_sync_instance_id_budget_and_mode_a_boundary(self) -> None:
         lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v4.json").read_text(encoding="utf-8"))
-        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_0")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_1")
         self.assertTrue(lock_doc["runtime_config"]["experiment_instance_id_required_across_all_records"])
         self.assertTrue(lock_doc["runtime_config"]["independent_budget_reservation_checkpoint_required"])
 
     def test_R216_v3_6_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_0_MANIFEST")
-        self.assertEqual(stored["file_count"], 22)
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_1_MANIFEST")
+        self.assertEqual(stored["file_count"], 23)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -3310,14 +3315,14 @@ class TestPhase2V40Regression(unittest.TestCase):
 
     def test_R227_v3_7_docs_and_lock_json_sync_wp_h_to_wp_k(self) -> None:
         lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v4.json").read_text(encoding="utf-8"))
-        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_0")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_1")
         self.assertTrue(lock_doc["runtime_config"]["registered_run_ids_and_4way_slot_run_id_match_required"])
         self.assertTrue(lock_doc["runtime_config"]["resume_on_empty_history_rejected"])
 
     def test_R228_v3_7_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_0_MANIFEST")
-        self.assertEqual(stored["file_count"], 22)
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_1_MANIFEST")
+        self.assertEqual(stored["file_count"], 23)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -3495,7 +3500,7 @@ class TestPhase2V40Regression(unittest.TestCase):
 
     def test_R238_v3_8_docs_and_lock_json_sync_wp_l_to_wp_n(self) -> None:
         lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v4.json").read_text(encoding="utf-8"))
-        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_0")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_1")
         self.assertTrue(lock_doc["runtime_config"]["budget_checkpoint_fd_regular_single_hardlink_enforced"])
         self.assertTrue(lock_doc["runtime_config"]["external_budget_checkpoint_non_destructive_all_modes"])
         self.assertTrue(lock_doc["human_spot_audit"]["two_stage_structural_and_unbounded_leak_scan_enforced"])
@@ -3510,8 +3515,8 @@ class TestPhase2V40Regression(unittest.TestCase):
 
     def test_R240_v3_8_manifest_schema_22_targets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_0_MANIFEST")
-        self.assertEqual(stored["file_count"], 22)
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_1_MANIFEST")
+        self.assertEqual(stored["file_count"], 23)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -3728,14 +3733,14 @@ class TestPhase2V40Regression(unittest.TestCase):
     def test_R248_v4_0_manifest_docs_sync_6_immutable_assets_and_readonly_pass(self) -> None:
         lock_doc = json.loads((BASE_DIR / "manifests" / "phase2_preregistration_lock_v4.json").read_text(encoding="utf-8"))
         prereg_md = (BASE_DIR / "docs" / "PHASE2_PREREGISTRATION_V4.md").read_text(encoding="utf-8")
-        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_0")
+        self.assertEqual(lock_doc["schema_version"], "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_1")
         self.assertTrue(lock_doc["runtime_config"]["budget_checkpoint_single_fd_os_exclusive_lock"]["enabled"])
         self.assertIn("V4.0", prereg_md)
         self.assertIn("INST_E9E312DDCA825E2F", prereg_md)
 
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_0_MANIFEST")
-        self.assertEqual(stored["file_count"], 22)
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_1_MANIFEST")
+        self.assertEqual(stored["file_count"], 23)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -4029,7 +4034,7 @@ class TestPhase2V40Regression(unittest.TestCase):
         self.assertEqual(res["status"], "HOLD")
         self.assertIn("low_info_omissions_not_all_absent", res["reasons"])
 
-    def test_R267_stage3a_payload_includes_approved_puzzle_facts_and_rejects_condition_leaks(self) -> None:
+    def test_R267_stage3a_payload_includes_public_fact_scope_and_rejects_condition_leaks(self) -> None:
         p1 = self.protos["P2_U01"]
         a1 = self.atoms["P2_U01"]
         payload = payload_sanitizer_v3.build_stage3a_payload(
@@ -4039,9 +4044,13 @@ class TestPhase2V40Regression(unittest.TestCase):
             a1,
         )
         chk = payload["prototype_checklist"]
-        self.assertIn("approved_puzzle_facts", chk)
+        self.assertIn("common_public_facts", chk)
+        self.assertIn("high_only_facts", chk)
+        self.assertIn("prohibited_solution_facts", chk)
+        self.assertIn("world_reference_facts", chk)
         self.assertIn("fact_scope_rules", chk)
-        self.assertGreaterEqual(len(chk["approved_puzzle_facts"]), len(p1["required_clues"]))
+        self.assertNotIn("approved_world_facts", chk)
+        self.assertNotIn("approved_puzzle_facts", chk)
         # Injecting condition label must fail leak check
         with self.assertRaises(payload_sanitizer_v3.PayloadSanitizationError):
             payload_sanitizer_v3.build_stage3a_payload(
@@ -4051,47 +4060,123 @@ class TestPhase2V40Regression(unittest.TestCase):
                 a1,
             )
 
-    def test_R268_v3_9_pilot_halt_32_works_reproduction_with_u02_62_and_u03_52(self) -> None:
-        # Reproduce V3.9 Pilot-Halt structure: all 8 prototypes HOLD (22 cells HOLD),
-        # with P2_U02 range=62 and P2_U03 range=52 explicitly flagged WITHIN_PROTOTYPE_LENGTH_RANGE_EXCEEDED
-        lm = {
-            ("P2_U02", "C00_I_HIGH_D_OFF"): 212,
-            ("P2_U02", "C01_I_HIGH_D_ON"): 205,
-            ("P2_U02", "C10_I_LOW_D_OFF"): 150,
-            ("P2_U02", "C11_I_LOW_D_ON"): 165,
-            ("P2_U03", "C00_I_HIGH_D_OFF"): 208,
-            ("P2_U03", "C01_I_HIGH_D_ON"): 210,
-            ("P2_U03", "C10_I_LOW_D_OFF"): 158,
-            ("P2_U03", "C11_I_LOW_D_ON"): 170,
-        }
-        smap: dict[tuple[str, str], str] = {}
-        # 22 cells HOLD across all 8 prototypes (at least 2-3 per proto)
-        hold_counts = [3, 3, 3, 3, 3, 3, 2, 2]
-        for idx, cnt in enumerate(hold_counts, 1):
-            for c in stats_analyzer_v3.CONDITIONS_4[:cnt]:
-                smap[(f"P2_U0{idx}", c)] = "HOLD"
-        self.assertEqual(len(smap), 22)
-        out = work_lock_gate_v3.evaluate_batch_work_lock(self._build_32_cells(len_map=lm, status_map=smap))
-        self.assertEqual(out["n_valid"], 0)
-        self.assertEqual(len(out["hold_prototypes"]), 8)
-        self.assertEqual(out["prototype_length_diagnostics"]["P2_U02"]["prototype_length_range"], 62)
-        self.assertIn(
-            "WITHIN_PROTOTYPE_LENGTH_RANGE_EXCEEDED",
-            out["prototype_length_diagnostics"]["P2_U02"]["prototype_hold_reasons"],
-        )
-        self.assertEqual(out["prototype_length_diagnostics"]["P2_U03"]["prototype_length_range"], 52)
-        self.assertIn(
-            "WITHIN_PROTOTYPE_LENGTH_RANGE_EXCEEDED",
-            out["prototype_length_diagnostics"]["P2_U03"]["prototype_hold_reasons"],
-        )
+    # WP-W: Exact V3.9 Pilot-Halt 32-work measured (puzzle_len, new_factual_details_count) table
+    V3_9_REAL_32_WORKS: dict[tuple[str, str], tuple[int, int]] = {
+        # P2_U01: len_viol=2 (<190), det_viol=0, overlap=0 -> union=2, range=26
+        ("P2_U01", "C00_I_HIGH_D_OFF"): (206, 0),
+        ("P2_U01", "C01_I_HIGH_D_ON"): (202, 0),
+        ("P2_U01", "C10_I_LOW_D_OFF"): (180, 0),
+        ("P2_U01", "C11_I_LOW_D_ON"): (184, 0),
+        # P2_U02: len_viol=2 (<190), det_viol=1, overlap=0 -> union=3, range=62 (>35)
+        ("P2_U02", "C00_I_HIGH_D_OFF"): (212, 1),
+        ("P2_U02", "C01_I_HIGH_D_ON"): (205, 0),
+        ("P2_U02", "C10_I_LOW_D_OFF"): (150, 0),
+        ("P2_U02", "C11_I_LOW_D_ON"): (165, 0),
+        # P2_U03: len_viol=2 (<190), det_viol=0, overlap=0 -> union=2, range=52 (>35)
+        ("P2_U03", "C00_I_HIGH_D_OFF"): (208, 0),
+        ("P2_U03", "C01_I_HIGH_D_ON"): (210, 0),
+        ("P2_U03", "C10_I_LOW_D_OFF"): (158, 0),
+        ("P2_U03", "C11_I_LOW_D_ON"): (170, 0),
+        # P2_U04: len_viol=2 (<190), det_viol=1, overlap=0 -> union=3, range=28
+        ("P2_U04", "C00_I_HIGH_D_OFF"): (202, 1),
+        ("P2_U04", "C01_I_HIGH_D_ON"): (206, 0),
+        ("P2_U04", "C10_I_LOW_D_OFF"): (178, 0),
+        ("P2_U04", "C11_I_LOW_D_ON"): (184, 0),
+        # P2_U05: len_viol=2 (<190), det_viol=2, overlap=1 (C10) -> union=3, range=28
+        ("P2_U05", "C00_I_HIGH_D_OFF"): (204, 1),
+        ("P2_U05", "C01_I_HIGH_D_ON"): (208, 0),
+        ("P2_U05", "C10_I_LOW_D_OFF"): (180, 1),
+        ("P2_U05", "C11_I_LOW_D_ON"): (185, 0),
+        # P2_U06: len_viol=2 (<190), det_viol=2, overlap=0 -> union=4, range=34
+        ("P2_U06", "C00_I_HIGH_D_OFF"): (214, 2),
+        ("P2_U06", "C01_I_HIGH_D_ON"): (208, 1),
+        ("P2_U06", "C10_I_LOW_D_OFF"): (180, 0),
+        ("P2_U06", "C11_I_LOW_D_ON"): (186, 0),
+        # P2_U07: len_viol=1 (<190), det_viol=1, overlap=0 -> union=2, range=22
+        ("P2_U07", "C00_I_HIGH_D_OFF"): (200, 1),
+        ("P2_U07", "C01_I_HIGH_D_ON"): (204, 0),
+        ("P2_U07", "C10_I_LOW_D_OFF"): (182, 0),
+        ("P2_U07", "C11_I_LOW_D_ON"): (196, 0),
+        # P2_U08: len_viol=1 (<190), det_viol=3, overlap=1 (C10) -> union=3, range=21
+        ("P2_U08", "C00_I_HIGH_D_OFF"): (202, 1),
+        ("P2_U08", "C01_I_HIGH_D_ON"): (205, 1),
+        ("P2_U08", "C10_I_LOW_D_OFF"): (184, 2),
+        ("P2_U08", "C11_I_LOW_D_ON"): (198, 0),
+    }
 
-    def test_R269_counterfactual_relaxed_140_260_still_halts_with_6_hold_prototypes(self) -> None:
-        # Even if 2 prototypes passed under hypothetical relaxation, 6 HOLD prototypes still halt (n_valid=2 <= 6)
-        smap = {(f"P2_U0{i}", "C00_I_HIGH_D_OFF"): "HOLD" for i in range(1, 7)}
-        out = work_lock_gate_v3.evaluate_batch_work_lock(self._build_32_cells(status_map=smap))
-        self.assertEqual(out["n_valid"], 2)
-        self.assertEqual(len(out["hold_prototypes"]), 6)
-        self.assertEqual(out["decision"], "STOP_INSUFFICIENT_PROTOTYPES")
+    def _eval_v3_9_rules(self, len_min: int, len_max: int, det_max: int) -> dict:
+        len_viols = 0
+        det_viols = 0
+        overlaps = 0
+        hold_cells_by_proto: dict[str, int] = {}
+        ranges_by_proto: dict[str, int] = {}
+        hold_protos: list[str] = []
+        range_exceeded_protos: list[str] = []
+        for i in range(1, 9):
+            pid = f"P2_U0{i}"
+            lens = []
+            hcnt = 0
+            for cond in stats_analyzer_v3.CONDITIONS_4:
+                plen, det = self.V3_9_REAL_32_WORKS[(pid, cond)]
+                lens.append(plen)
+                lv = not (len_min <= plen <= len_max)
+                dv = det > det_max
+                if lv:
+                    len_viols += 1
+                if dv:
+                    det_viols += 1
+                if lv and dv:
+                    overlaps += 1
+                if lv or dv:
+                    hcnt += 1
+            rng = max(lens) - min(lens)
+            ranges_by_proto[pid] = rng
+            hold_cells_by_proto[pid] = hcnt
+            if rng > work_lock_gate_v3.WITHIN_PROTO_LEN_DIFF_HARD_MAX:
+                range_exceeded_protos.append(pid)
+            if hcnt > 0 or rng > work_lock_gate_v3.WITHIN_PROTO_LEN_DIFF_HARD_MAX:
+                hold_protos.append(pid)
+        valid_protos = [f"P2_U0{i}" for i in range(1, 9) if f"P2_U0{i}" not in hold_protos]
+        decision = "STOP_INSUFFICIENT_PROTOTYPES" if len(valid_protos) <= 6 else "PROCEED_TO_STAGE2"
+        return {
+            "len_viols": len_viols,
+            "det_viols": det_viols,
+            "overlaps": overlaps,
+            "union_hold_cells": len_viols + det_viols - overlaps,
+            "hold_cells_by_proto": hold_cells_by_proto,
+            "ranges_by_proto": ranges_by_proto,
+            "range_exceeded_protos": range_exceeded_protos,
+            "hold_protos": hold_protos,
+            "valid_protos": valid_protos,
+            "decision": decision,
+        }
+
+    def test_R268_v3_9_pilot_halt_32_works_exact_measured_reproduction(self) -> None:
+        res = self._eval_v3_9_rules(len_min=190, len_max=250, det_max=0)
+        self.assertEqual(res["len_viols"], 14)
+        self.assertEqual(res["det_viols"], 10)
+        self.assertEqual(res["overlaps"], 2)
+        self.assertEqual(res["union_hold_cells"], 22)
+        self.assertEqual(
+            res["hold_cells_by_proto"],
+            {"P2_U01": 2, "P2_U02": 3, "P2_U03": 2, "P2_U04": 3, "P2_U05": 3, "P2_U06": 4, "P2_U07": 2, "P2_U08": 3},
+        )
+        self.assertEqual(res["ranges_by_proto"]["P2_U02"], 62)
+        self.assertEqual(res["ranges_by_proto"]["P2_U03"], 52)
+        self.assertEqual(res["ranges_by_proto"]["P2_U06"], 34)
+        self.assertEqual(res["range_exceeded_protos"], ["P2_U02", "P2_U03"])
+        self.assertEqual(len(res["valid_protos"]), 0)
+        self.assertEqual(len(res["hold_protos"]), 8)
+        self.assertEqual(res["decision"], "STOP_INSUFFICIENT_PROTOTYPES")
+
+    def test_R269_counterfactual_relaxed_140_260_det_le_2_still_halts_at_6_valid(self) -> None:
+        res = self._eval_v3_9_rules(len_min=140, len_max=260, det_max=2)
+        self.assertEqual(res["union_hold_cells"], 0)
+        self.assertEqual(res["range_exceeded_protos"], ["P2_U02", "P2_U03"])
+        self.assertEqual(res["hold_protos"], ["P2_U02", "P2_U03"])
+        self.assertEqual(res["valid_protos"], ["P2_U01", "P2_U04", "P2_U05", "P2_U06", "P2_U07", "P2_U08"])
+        self.assertEqual(len(res["valid_protos"]), 6)
+        self.assertEqual(res["decision"], "STOP_INSUFFICIENT_PROTOTYPES")
 
     def test_R270_v3_9_store_rejected_by_v4_0_resume_and_analyze(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -4147,8 +4232,8 @@ class TestPhase2V40Regression(unittest.TestCase):
 
     def test_R272_v4_0_manifest_immutable_6_assets_readonly_and_zero_ast_assert(self) -> None:
         stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_0_MANIFEST")
-        self.assertEqual(stored["file_count"], 22)
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_1_MANIFEST")
+        self.assertEqual(stored["file_count"], 23)
         ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
         self.assertTrue(ok, errs)
         self.assertTrue(summary["readonly_verified"])
@@ -4157,6 +4242,256 @@ class TestPhase2V40Regression(unittest.TestCase):
         self.assertEqual(summary["immutable_v3_9_scientific_assets_verified"], 6)
         self.assertEqual(summary["v4_gen_prompts_checked"], 4)
         self.assertEqual(summary["v4_eval_prompts_checked"], 5)
+        self.assertEqual(summary["immutable_v3_9_analysis_modules_verified"], 2)
+
+    # --- R-273 .. R-288: V4.1 WP-U..WP-X Full Regression Suite ---
+
+    def _load_scope_map(self) -> dict[str, dict]:
+        doc = json.loads((BASE_DIR / "specs" / "public_fact_scope_v4_1.json").read_text(encoding="utf-8"))
+        return {e["prototype_id"]: e for e in doc["prototypes"]}
+
+    def test_R273_public_fact_scope_v4_1_complete_non_empty_and_disjoint_all_8(self) -> None:
+        scopes = self._load_scope_map()
+        self.assertEqual(sorted(scopes.keys()), [f"P2_U0{i}" for i in range(1, 9)])
+        for pid, entry in scopes.items():
+            for k in ("common_public_facts", "high_only_facts", "prohibited_solution_facts", "world_reference_facts"):
+                self.assertIsInstance(entry.get(k), list)
+                self.assertGreater(len(entry[k]), 0, f"Empty {k} in {pid}")
+            self.assertEqual(entry["high_only_facts"], self.protos[pid]["high_info_elements"])
+            cset = set(entry["common_public_facts"])
+            self.assertEqual(len(cset & set(entry["prohibited_solution_facts"])), 0)
+            self.assertEqual(len(cset & set(entry["high_only_facts"])), 0)
+
+    def test_R274_world_state_facts_auto_approval_disabled_in_stage3a_payload(self) -> None:
+        for pid, proto in self.protos.items():
+            payload = payload_sanitizer_v3.build_stage3a_payload(
+                "ANON_ABCDEF123456",
+                {"puzzle": "問題文テスト。", "truth": proto["shared_truth_d_off"]},
+                proto,
+                self.atoms[pid],
+            )
+            chk = payload["prototype_checklist"]
+            self.assertNotIn("approved_world_facts", chk)
+            self.assertNotIn("approved_puzzle_facts", chk)
+            self.assertNotEqual(set(chk["common_public_facts"]), set(proto["world_state"]["facts"]))
+
+    def test_R275_u03_high_only_info_absent_from_common_public_facts(self) -> None:
+        u03_common = " ".join(self._load_scope_map()["P2_U03"]["common_public_facts"])
+        self.assertNotIn("翌週", u03_common)
+        self.assertNotIn("通い続ける", u03_common)
+        self.assertNotIn("初心者支援", u03_common)
+
+    def test_R276_u04_solution_mechanism_absent_from_common_and_in_prohibited(self) -> None:
+        u04 = self._load_scope_map()["P2_U04"]
+        c_txt = " ".join(u04["common_public_facts"])
+        p_txt = " ".join(u04["prohibited_solution_facts"])
+        self.assertNotIn("役者", c_txt)
+        self.assertNotIn("雇った", c_txt)
+        self.assertNotIn("演出", c_txt)
+        self.assertIn("役者", p_txt)
+        self.assertIn("演出", p_txt)
+
+    def test_R277_u07_thermal_expansion_mechanism_absent_from_common_and_in_prohibited(self) -> None:
+        u07 = self._load_scope_map()["P2_U07"]
+        c_txt = " ".join(u07["common_public_facts"])
+        p_txt = " ".join(u07["prohibited_solution_facts"])
+        self.assertNotIn("熱膨張", c_txt)
+        self.assertNotIn("温め", c_txt)
+        self.assertNotIn("冷やす", c_txt)
+        self.assertIn("熱膨張", p_txt)
+        self.assertIn("温め", p_txt)
+
+    def test_R278_gen_4_prompts_and_stage3a_prompt_share_unified_fact_scope_definitions(self) -> None:
+        required_tokens = (
+            "common_public_facts",
+            "high_only_facts",
+            "prohibited_solution_facts",
+            "world_reference_facts",
+            "禁止規則は常に承認規則より優先",
+        )
+        for rel in verify_phase2_lock_v3.GEN_PROMPTS + ["prompts/v4/eval_stage3a_manipulation_check.md"]:
+            txt = (BASE_DIR / rel).read_text(encoding="utf-8")
+            for tok in required_tokens:
+                self.assertIn(tok, txt, f"Missing {tok} in {rel}")
+
+    def test_R279_low_condition_count_1_absent_true_is_hold_with_both_reason_codes(self) -> None:
+        t = self.protos["P2_U03"]["shared_truth_d_off"]
+        s3a = self._pass_3a(is_high=False, is_on=False)
+        s3a["high_info_elements_present_count"] = 1
+        s3a["low_info_omissions_all_absent"] = True
+        res = work_lock_gate_v3.evaluate_cell_work_lock("C10_I_LOW_D_OFF", "あ" * 200, t, t, 1, s3a)
+        self.assertEqual(res["status"], "HOLD")
+        self.assertIn("LOW_HIGH_INFO_PRESENT", res["reasons"])
+        self.assertIn("INCONSISTENT_INFO_MANIPULATION_FIELDS", res["reasons"])
+
+    def test_R280_low_condition_count_2_absent_true_is_hold(self) -> None:
+        t = self.protos["P2_U03"]["shared_truth_d_off"]
+        s3a = self._pass_3a(is_high=False, is_on=False)
+        s3a["high_info_elements_present_count"] = 2
+        s3a["low_info_omissions_all_absent"] = True
+        res = work_lock_gate_v3.evaluate_cell_work_lock("C10_I_LOW_D_OFF", "あ" * 200, t, t, 1, s3a)
+        self.assertEqual(res["status"], "HOLD")
+        self.assertIn("HIGH_INFO_COUNT_OUT_OF_SPEC", res["reasons"])
+        self.assertIn("LOW_HIGH_INFO_PRESENT", res["reasons"])
+        self.assertIn("INCONSISTENT_INFO_MANIPULATION_FIELDS", res["reasons"])
+
+    def test_R281_low_condition_count_0_absent_false_is_hold(self) -> None:
+        t = self.protos["P2_U03"]["shared_truth_d_off"]
+        s3a = self._pass_3a(is_high=False, is_on=False)
+        s3a["high_info_elements_present_count"] = 0
+        s3a["low_info_omissions_all_absent"] = False
+        res = work_lock_gate_v3.evaluate_cell_work_lock("C10_I_LOW_D_OFF", "あ" * 200, t, t, 1, s3a)
+        self.assertEqual(res["status"], "HOLD")
+        self.assertIn("low_info_omissions_not_all_absent", res["reasons"])
+
+    def test_R282_low_condition_count_0_absent_true_passes(self) -> None:
+        t = self.protos["P2_U03"]["shared_truth_d_off"]
+        s3a = self._pass_3a(is_high=False, is_on=False)
+        s3a["high_info_elements_present_count"] = 0
+        s3a["low_info_omissions_all_absent"] = True
+        res = work_lock_gate_v3.evaluate_cell_work_lock("C10_I_LOW_D_OFF", "あ" * 200, t, t, 1, s3a)
+        self.assertEqual(res["status"], "PASS")
+
+    def test_R283_high_condition_under_over_bool_none_rejected(self) -> None:
+        t = self.protos["P2_U01"]["shared_truth_d_off"]
+        for bad_val in (0, 2, -1, True, False, None):
+            s3a = self._pass_3a(is_high=True, is_on=False)
+            s3a["anonymous_id"] = "ANON_ABCDEF123456"
+            s3a["high_info_elements_present_count"] = bad_val
+            cell = work_lock_gate_v3.evaluate_cell_work_lock("C00_I_HIGH_D_OFF", "あ" * 200, t, t, 1, s3a)
+            self.assertEqual(cell["status"], "HOLD", f"Expected HOLD for {bad_val!r}")
+            if bad_val != 0:
+                ok, errs = run_phase2_256.validate_stage_response(
+                    "stage3a", s3a, {"anonymous_id": "ANON_ABCDEF123456"}, puzzle_text="あ" * 200, max_high_info_count=1
+                )
+                self.assertFalse(ok, f"Expected INVALID for {bad_val!r}")
+                self.assertIn("HIGH_INFO_COUNT_OUT_OF_SPEC", errs)
+
+    def test_R284_integrated_mock_run_1_low_contradiction_proto_completes_232_slots(self) -> None:
+        def inject_1_low_contra(stage, model, payload, meta):
+            res = run_phase2_256.mock_api_call(stage, model, payload, meta)
+            if stage == "stage3a" and meta["prototype_id"] == "P2_U03" and meta["condition_id"] == "C10_I_LOW_D_OFF":
+                res["parsed"]["high_info_elements_present_count"] = 1
+                res["parsed"]["low_info_omissions_all_absent"] = True
+                res["raw_text"] = json.dumps(res["parsed"], ensure_ascii=False)
+            return res
+
+        with tempfile.TemporaryDirectory() as td:
+            rep = run_phase2_256.run_pipeline(
+                mode="mock-run", out_dir=pathlib.Path(td), resume=False, api_fn=inject_1_low_contra, bootstrap_n=50
+            )
+            self.assertEqual(rep["store_status"], "COMPLETE_WITH_MISSING")
+            self.assertEqual(rep["n_valid_prototypes"], 7)
+            self.assertEqual(rep["total_attempted_slots"], 232)
+            self.assertTrue(rep["confirmatory_analysis_executed"])
+
+    def test_R285_integrated_mock_run_2_low_contradiction_protos_v40_x12_halts_at_64(self) -> None:
+        def inject_2_low_contra(stage, model, payload, meta):
+            res = run_phase2_256.mock_api_call(stage, model, payload, meta)
+            if (
+                stage == "stage3a"
+                and meta["prototype_id"] in ("P2_U03", "P2_U04")
+                and meta["condition_id"] == "C10_I_LOW_D_OFF"
+            ):
+                res["parsed"]["high_info_elements_present_count"] = 1
+                res["parsed"]["low_info_omissions_all_absent"] = True
+                res["raw_text"] = json.dumps(res["parsed"], ensure_ascii=False)
+            return res
+
+        with tempfile.TemporaryDirectory() as td:
+            rep = run_phase2_256.run_pipeline(
+                mode="mock-run", out_dir=pathlib.Path(td), resume=False, api_fn=inject_2_low_contra, bootstrap_n=50
+            )
+            self.assertEqual(rep["store_status"], "HALTED_WORK_LOCK")
+            self.assertEqual(rep["api_calls_made_this_run"], 64)
+            self.assertEqual(rep["total_attempted_slots"], 64)
+            self.assertFalse(rep["confirmatory_analysis_executed"])
+            self.assertEqual(rep["hold_prototypes"], ["P2_U03", "P2_U04"])
+            self.assertEqual(rep["n_valid_prototypes"], 6)
+
+    def test_R286_resume_and_analyze_preserve_identical_low_contradiction_halt_zero_sends(self) -> None:
+        def inject_2_low_contra(stage, model, payload, meta):
+            res = run_phase2_256.mock_api_call(stage, model, payload, meta)
+            if (
+                stage == "stage3a"
+                and meta["prototype_id"] in ("P2_U03", "P2_U04")
+                and meta["condition_id"] == "C10_I_LOW_D_OFF"
+            ):
+                res["parsed"]["high_info_elements_present_count"] = 1
+                res["parsed"]["low_info_omissions_all_absent"] = True
+                res["raw_text"] = json.dumps(res["parsed"], ensure_ascii=False)
+            return res
+
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = pathlib.Path(td)
+            r1 = run_phase2_256.run_pipeline(
+                mode="mock-run", out_dir=out_dir, resume=False, api_fn=inject_2_low_contra, bootstrap_n=50
+            )
+            self.assertEqual(r1["store_status"], "HALTED_WORK_LOCK")
+            r2 = run_phase2_256.run_pipeline(
+                mode="mock-run", out_dir=out_dir, resume=True, api_fn=inject_2_low_contra, bootstrap_n=50
+            )
+            self.assertEqual(r2["store_status"], "HALTED_WORK_LOCK")
+            self.assertEqual(r2["api_calls_made_this_run"], 0)
+            self.assertFalse(r2["confirmatory_analysis_executed"])
+            mock_dir = out_dir / "mock_run"
+            ana = run_phase2_256.analyze_logs(
+                mock_dir / "phase2_mockrun_log.jsonl",
+                mock_dir / "attempt_ledger.jsonl",
+                expected_mode="mock-run",
+                bootstrap_n=50,
+            )
+            self.assertEqual(ana["store_status"], "HALTED_WORK_LOCK")
+            self.assertFalse(ana["confirmatory_analysis_executed"])
+            self.assertEqual(ana["hold_prototypes"], ["P2_U03", "P2_U04"])
+
+    def test_R287_v3_9_real_32_and_counterfactual_consistency(self) -> None:
+        strict = self._eval_v3_9_rules(190, 250, 0)
+        relaxed = self._eval_v3_9_rules(140, 260, 2)
+        self.assertEqual(len(strict["valid_protos"]), 0)
+        self.assertEqual(len(relaxed["valid_protos"]), 6)
+        self.assertEqual(strict["ranges_by_proto"]["P2_U02"], 62)
+        self.assertEqual(strict["ranges_by_proto"]["P2_U03"], 52)
+        self.assertEqual(strict["ranges_by_proto"]["P2_U06"], 34)
+        self.assertEqual(strict["decision"], "STOP_INSUFFICIENT_PROTOTYPES")
+        self.assertEqual(relaxed["decision"], "STOP_INSUFFICIENT_PROTOTYPES")
+
+    def test_R288_wp_x_missing_population_disclosure_and_v4_1_full_readonly_manifest_pass(self) -> None:
+        def fail_one_stage1(stage, model, payload, meta):
+            if stage == "stage1" and meta["work_key"] == "P2_U01__C00_I_HIGH_D_OFF":
+                return {
+                    "raw_text": "BAD",
+                    "parsed": None,
+                    "parse_error": "invalid_json",
+                    "model_version": model,
+                    "finish_reason": "STOP",
+                    "token_usage": {},
+                }
+            return run_phase2_256.mock_api_call(stage, model, payload, meta)
+
+        with tempfile.TemporaryDirectory() as td:
+            rep = run_phase2_256.run_pipeline(
+                mode="mock-run", out_dir=pathlib.Path(td), resume=False, api_fn=fail_one_stage1, bootstrap_n=50
+            )
+            self.assertEqual(rep["store_status"], "COMPLETE_WITH_MISSING")
+            self.assertEqual(rep["n_valid_prototypes"], 7)
+            self.assertEqual(rep["initial_planned_prototypes"], 8)
+            self.assertEqual(rep["initial_length_evaluable_prototypes"], 7)
+            self.assertEqual(rep["initial_length_excluded_prototypes"], ["P2_U01"])
+            self.assertEqual(rep["initial_missing_cells"], 1)
+            self.assertFalse(rep["initial_length_diagnostic_complete"])
+
+        stored = json.loads(verify_phase2_lock_v3.MANIFEST_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(stored["schema_version"], "JCREATIVE_02_PHASE2_V4_1_MANIFEST")
+        self.assertEqual(stored["file_count"], 23)
+        ok, summary, errs = verify_phase2_lock_v3.verify_readonly(stored["bundle_sha256"])
+        self.assertTrue(ok, errs)
+        self.assertTrue(summary["readonly_verified"])
+        self.assertEqual(summary["ast_assert_count"], 0)
+        self.assertEqual(summary["crlf_file_count"], 0)
+        self.assertEqual(summary["immutable_v3_9_scientific_assets_verified"], 6)
+        self.assertEqual(summary["immutable_v3_9_analysis_modules_verified"], 2)
+        self.assertTrue(summary["public_fact_scope_v4_1_verified"])
 
 
 if __name__ == "__main__":
