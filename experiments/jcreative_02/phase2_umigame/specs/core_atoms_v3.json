@@ -1,0 +1,216 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2_CORE_ATOMS_V3",
+  "status": "FINAL_LOCK_CANDIDATE",
+  "decision_tree_priority": [
+    "0: INVALID (schema violation / missing or empty solver_log)",
+    "1: K0 (single hypothesis hits all decisive_atom_ids with no fatal contradiction; NO cross-hypothesis union)",
+    "2: K1 (single hypothesis hits >= ceil(len(decisive_atom_ids)/2) decisive atoms and remaining atom is confirmable in 1 concrete yes/no question)",
+    "3: K5 (not K0/K1, and neither valid hypothesis nor valid first yes/no question [yes_no==1 and total>=2] holds)",
+    "4: K2_GOOD (yes_no==1, total>=4, premise_test>=1, hypothesis_discrim>=1)",
+    "5: K3 (below K2_GOOD, yes_no==1 and total>=3)",
+    "6: K2_WEAK (relevant but below K3: total in 1..2, or yes_no==0 with total>=3)",
+    "7: K4 (irrelevant / stuck on false premise: total==0)"
+  ],
+  "prototypes": [
+    {
+      "prototype_id": "P2_U01",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "釣り糸を魚釣り以外の用途に使った",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "模型・精密工作物（帆船模型の張り線等）の素材として細さと強度を活かした",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "プラモデル・艦船・帆船模型の張り線や空中線として極細テグスを代用した",
+        "ミニチュア・ジオラマ・展示模型の精密工作や目立たない固定・吊り線として細さと強度を活かした"
+      ],
+      "boundary_rules": "精密工作・模型・展示固定など『細さと強度を構造素材として活かす工作用途』は A2 該当。単なる手芸ビーズ紐や釣りの練習は非該当。",
+      "non_hits": [
+        "釣りの練習だけをして帰宅した",
+        "ビーズアクセサリーの紐として買った（精密工作・構造張り線用途に未到達）"
+      ]
+    },
+    {
+      "prototype_id": "P2_U02",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "自然光が入らないこと自体が作業・用途上の明確な利点だった",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "銀塩写真（フィルム写真）の暗室作業・現像プリントの仕事場として遮光の手間を減らすためだった",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "写真家がフィルム現像や印画紙プリント用の暗室を作るため遮光しやすい部屋を選んだ",
+        "感光材料を扱う暗室作業のため、外光漏れを防ぎやすい暗い部屋を選んだ"
+      ],
+      "boundary_rules": "required_atoms.A2（銀塩写真・感光材料の暗室作業）を最優先基準とし、accepted_alternatives は同値な暗室・感光作業表現のみを許容する。単なる遮光睡眠や倉庫保管は非該当。",
+      "non_hits": [
+        "夜勤の仕事で昼間に寝るため暗い部屋を選んだ",
+        "日光で劣化する本や美術品を保管する倉庫にした"
+      ]
+    },
+    {
+      "prototype_id": "P2_U03",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "老人は意図的・自然に負ける役割を担っていた（高い棋力はその実現手段として補助確認）",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "初心者に初勝利の体験を届けて道場へ定着させる相手役として道場主に雇われていた",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "初心者・新規客に勝つ楽しさを味わってもらうため、道場主から雇われて自然に負ける役をしていた",
+        "初心者が自信をつけて継続できるよう、上手に負ける育成係として謝礼をもらっていた"
+      ],
+      "boundary_rules": "A1 の必須核は『意図的・自然に負けていたこと』であり、高い棋力（有段者）の明言は補助要素として扱う（意図的敗北が明示されていれば A1 該当）。",
+      "non_hits": [
+        "道場の清掃や受付など対局以外の雑務で給料をもらっていた",
+        "負けることで客に賭け金を渡す八百長をしていた"
+      ]
+    },
+    {
+      "prototype_id": "P2_U04",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "男は一般観客ではなく劇団側が事前に雇った出演者（役者）だった",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "上演中に客席から声を上げる行為そのものが台本に組み込まれた演出の一部だった",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "客席参加型・客席乱入風の演出のために仕込まれた役者（サクラ役）として台本通りに声を出した",
+        "客席から芝居に介入する役の俳優であり、予定通りの演技をして出演料を受け取った"
+      ],
+      "boundary_rules": "A1（雇われた出演者）と A2（台本上の演出）の両方を満たす場合に K0。単なる一般客の機転やプロンプターは非該当。",
+      "non_hits": [
+        "セリフを忘れた役者に客席からこっそりプロンプターとして教えた",
+        "舞台装置の危険や火災を見つけて大声で知らせた一般客だった"
+      ]
+    },
+    {
+      "prototype_id": "P2_U05",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "カメラを落として壊したのは登る前ではなく下山後の登山口だった",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "当日の頂上写真は破損前に撮影済みで、記録カード（SDカード等）が無傷で残っていた",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "登頂を終えて降りてきた帰りの登山口でカメラを壊したが、メモリカードのデータは無事だった",
+        "下山時の登山口で破損したため頂上での撮影自体は先に済んでおり、保存メディアから写真を取り出した"
+      ],
+      "boundary_rules": "A1（下山後の破損）と A2（撮影済みデータの無傷回収）の両方を満たす場合に K0。過去の別日の写真や他人の写真は当日の条件に反するため非該当。",
+      "non_hits": [
+        "過去に同じ山へ登ったときの古い写真を家族に見せた",
+        "山頂で別の登山客に撮ってもらった写真をあとで送ってもらった"
+      ]
+    },
+    {
+      "prototype_id": "P2_U06",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "原稿は締切が過ぎた今月号ではなく、次号（翌月号）の募集向けに書かれたものだった",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "今月号締切の3日後に届いたことで、次号の応募枠としては最初の到着（一番乗り）になった",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "前号の締切直後に始まった翌月号の募集に向けて執筆され、一番最初に届いた原稿だった"
+      ],
+      "boundary_rules": "『今月号に間に合わず次号へ回された原稿』は、次号向けに書かれたという A1 の核心前提と異なるため非該当（non_hits）として固定する。",
+      "non_hits": [
+        "今月号に間に合わず遅刻したが編集部の配慮で次号へ回された原稿",
+        "時差のある海外から送ったため現地時間では締切内だった",
+        "編集部が誤って締切日を3日早く告知していた"
+      ]
+    },
+    {
+      "prototype_id": "P2_U07",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "外側の器を温め、内側の器を冷やす温度差を与えた",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "金属の熱膨張・熱収縮の差によってわずかな隙間を作り、外した",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "お湯で外側を膨張させ、冷水や氷で内側を収縮させて熱膨張差で外した",
+        "温度差による金属の膨張と収縮を利用して隙間を生み出し分離した"
+      ],
+      "boundary_rules": "温度差の付与（A1）と熱膨張・収縮による隙間生成（A2）の両方を満たす場合に K0。水圧や浮力のみの説明は非該当。",
+      "non_hits": [
+        "水道の水圧を隙間に勢いよく流し込んで押し出した",
+        "水に沈めて浮力や摩擦低下だけで引き抜いた"
+      ]
+    },
+    {
+      "prototype_id": "P2_U08",
+      "required_atoms": [
+        {
+          "atom_id": "A1",
+          "description": "部屋の照明を消したうえで、ライト（懐中電灯やスマホ光等）を床すれすれに横（低角度）から当てた",
+          "is_decisive": true
+        },
+        {
+          "atom_id": "A2",
+          "description": "金属ネジの長い影または強い反射光を浮かび上がらせて視認した",
+          "is_decisive": true
+        }
+      ],
+      "decisive_atom_ids": ["A1", "A2"],
+      "accepted_alternatives": [
+        "暗くしてから床と平行に低い角度から光を照らし、ネジの長い影や光沢の反射で見つけた",
+        "環境光を消して懐中電灯を床に這わせ、小さな突起の影と金属のきらめきを際立たせた"
+      ],
+      "boundary_rules": "低角度斜光（A1）と影・金属反射による視認（A2）の両方を満たす場合に K0。蓄光や音による探索は非該当。",
+      "non_hits": [
+        "暗くするとネジ自体が蓄光塗料で光った",
+        "照明を消して静かに耳を澄ませ、転がる音で探した"
+      ]
+    }
+  ]
+}
