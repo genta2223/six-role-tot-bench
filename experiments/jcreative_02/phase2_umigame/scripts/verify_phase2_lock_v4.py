@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""V4.1 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2.
+"""V4.2 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2.
 
 Modes:
   --build-manifest
-      Runs all V4.1 validations and writes manifests/phase2_v4_1_sha256.json.
+      Runs all V4.2 validations and writes manifests/phase2_v4_2_sha256.json.
   --verify-manifest --expected-bundle-sha256 <64-hex>
-      Strictly read-only verification (zero writes) against manifests/phase2_v4_1_sha256.json.
+      Strictly read-only verification (zero writes) against manifests/phase2_v4_2_sha256.json.
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ import sys
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
-MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v4_1_sha256.json"
-MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V4_1_MANIFEST"
+MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v4_2_sha256.json"
+MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V4_2_MANIFEST"
 
 V4_1_TARGET_REL_PATHS = [
     "docs/PHASE1_OVERLAP_COMPARISON_V3.md",
@@ -64,6 +64,14 @@ IMMUTABLE_V3_9_ANALYSIS_SHA256 = {
     "scripts/k_classifier_v3.py": "a8160ee5fdb2466e833f27646287e8b9881cad281a2c6aad26efca00cb1288ae",
     "scripts/stats_analyzer_v3.py": "b887cbb488cc4b34c7a2fcf495006f413a3f1f6b5bdac1fba9905231ddfda077",
 }
+IMMUTABLE_V4_1_SCIENTIFIC_SHA256 = {
+    "specs/public_fact_scope_v4_1.json": "553bbc5ef4485bb27a35f840c8160af811212f306d0cfc1eab416ed620346c91",
+    "prompts/v4/gen_C00_I_HIGH_D_OFF.md": "fcdad2d6682d723eee36da64d594919c4546ac8fb4f70f59e543746434d15c64",
+    "prompts/v4/gen_C01_I_HIGH_D_ON.md": "9147c5d279ca4ee7376af3333153a061db4ebf3fd0610553184cceff2b280de4",
+    "prompts/v4/gen_C10_I_LOW_D_OFF.md": "12152a3702e98656abbade78cc3b6e35ad763c629a3a20ae562f56378bce132b",
+    "prompts/v4/gen_C11_I_LOW_D_ON.md": "af5d942510f9caea9ee115b479880cedff02d87cb10ebbc7f8f8bccefcad8de5",
+    "prompts/v4/eval_stage3a_manipulation_check.md": "6baeedc56a2af0fc285479ed078fcc6c7bcc0734f330abb6c0f62fad0071f879",
+}
 
 VALID_OVERLAP_STATUS = {
     "EXACT_DUPLICATE",
@@ -102,12 +110,16 @@ def check_v4_prototypes_and_atoms(errors: list[str], summary: dict, snapshot: di
         errors.append("Missing prototypes or core_atoms JSON")
         return
 
-    for rel, exp_sha in {**IMMUTABLE_V3_9_SCIENTIFIC_SHA256, **IMMUTABLE_V3_9_ANALYSIS_SHA256}.items():
+    for rel, exp_sha in {
+        **IMMUTABLE_V3_9_SCIENTIFIC_SHA256,
+        **IMMUTABLE_V3_9_ANALYSIS_SHA256,
+        **IMMUTABLE_V4_1_SCIENTIFIC_SHA256,
+    }.items():
         raw = snapshot.get(rel)
         if raw is None:
-            errors.append(f"Missing immutable V3.9/V4.0 asset: {rel}")
+            errors.append(f"Missing immutable V3.9/V4.1 asset: {rel}")
         elif sha256_bytes(raw) != exp_sha:
-            errors.append(f"Immutable V3.9/V4.0 asset modified: {rel}")
+            errors.append(f"Immutable V3.9/V4.1 asset modified: {rel}")
 
     s_bytes = snapshot.get("specs/public_fact_scope_v4_1.json")
     if s_bytes is None:
@@ -158,6 +170,10 @@ def check_v4_prototypes_and_atoms(errors: list[str], summary: dict, snapshot: di
         truth_diffs[pid] = diff
         if abs(diff) > 6:
             errors.append(f"{pid}: truth char diff exceeds +-6 ({diff})")
+        if len(p.get("high_info_elements", [])) != 1:
+            errors.append(f"{pid}: expected len(high_info_elements) == 1")
+        if len(p.get("low_info_omissions", [])) < 1:
+            errors.append(f"{pid}: expected len(low_info_omissions) >= 1")
 
     if len(cat_counts) != 4 or any(v != 2 for v in cat_counts.values()):
         errors.append(f"Category balance must be 4x2, got {dict(cat_counts)}")
@@ -172,6 +188,12 @@ def check_v4_prototypes_and_atoms(errors: list[str], summary: dict, snapshot: di
     summary["v4_d_on_odayaka_count"] = odayaka_count
     summary["immutable_v3_9_scientific_assets_verified"] = len(IMMUTABLE_V3_9_SCIENTIFIC_SHA256)
     summary["immutable_v3_9_analysis_modules_verified"] = len(IMMUTABLE_V3_9_ANALYSIS_SHA256)
+    summary["immutable_v4_1_scientific_assets_verified"] = len(IMMUTABLE_V4_1_SCIENTIFIC_SHA256)
+    summary["immutable_14_assets_verified"] = (
+        len(IMMUTABLE_V3_9_SCIENTIFIC_SHA256)
+        + len(IMMUTABLE_V3_9_ANALYSIS_SHA256)
+        + len(IMMUTABLE_V4_1_SCIENTIFIC_SHA256)
+    )
     summary["public_fact_scope_v4_1_verified"] = True
 
 
@@ -181,9 +203,9 @@ def check_v4_lock_json(errors: list[str], summary: dict, snapshot: dict[str, byt
         errors.append("Missing manifests/phase2_preregistration_lock_v4.json")
         return
     data = json.loads(raw.decode("utf-8"))
-    if data.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_1":
+    if data.get("schema_version") != "JCREATIVE_02_PHASE2_PREREG_LOCK_V4_2":
         errors.append("Invalid schema_version in phase2_preregistration_lock_v4.json")
-    if data.get("experiment_id") != "JCREATIVE_02_PHASE2_UMIGAME_V4_1":
+    if data.get("experiment_id") != "JCREATIVE_02_PHASE2_UMIGAME_V4_2":
         errors.append("Invalid experiment_id in phase2_preregistration_lock_v4.json")
     if data.get("budget_mode") != "A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER":
         errors.append("budget_mode must be A_STRICT_256_ZERO_REGEN_PRE_SEND_LEDGER")
@@ -385,7 +407,7 @@ def load_verified_snapshot(
     if not re.fullmatch(r"[0-9a-f]{64}", exp):
         errors.append("--expected-bundle-sha256 must be a 64-char lowercase hex string")
     if not MANIFEST_PATH.is_file():
-        errors.append("Missing manifests/phase2_v4_1_sha256.json")
+        errors.append("Missing manifests/phase2_v4_2_sha256.json")
     else:
         stored = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         if stored.get("schema_version") != MANIFEST_SCHEMA_VERSION:
@@ -442,7 +464,7 @@ def main() -> int:
         ok = len(errors) == 0
 
     status = "PASS" if ok else "FAIL"
-    print(f"PHASE2_V4_1_LOCK_VERIFICATION: {status}")
+    print(f"PHASE2_V4_2_LOCK_VERIFICATION: {status}")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     if errors:
         print("ERRORS:")

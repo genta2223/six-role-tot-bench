@@ -29,3 +29,16 @@
 | `WP-V` | `V4.0-B-02` | `high_info_elements_present_count` の厳密整数型（`bool` 拒否）および `[0, len(high_info_elements)]` 検証（`HIGH_INFO_COUNT_OUT_OF_SPEC`）と、`I_LOW` 条件の `count==0 and absent is True` 同時成立（矛盾時 `LOW_HIGH_INFO_PRESENT` + `INCONSISTENT_INFO_MANIPULATION_FIELDS`）を `run` / `resume` / `analyze` 全経路で強制 |
 | `WP-W` | `V4.0-M-01` | `R-268`・`R-269`・`R-287` を V3.9 本番実測 32 作品の正確な文字数・`det` 表による再現テストへ厳密化 |
 | `WP-X` | `V4.0-m-01` | 初期文字数診断および最終レポートへ欠損母集団明示 5 項目（`initial_planned_prototypes`, `initial_length_evaluable_prototypes`, `initial_length_excluded_prototypes`, `initial_missing_cells`, `initial_length_diagnostic_complete`）を追加 |
+
+---
+
+## V4.1 → V4.2 改訂履歴（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V4.1` / WP-Y・WP-Z）
+
+- **V4.2 識別子**: `JCREATIVE_02_PHASE2_UMIGAME_V4_2`（`V4_2_HIGH_INFO_CONSISTENCY_AND_EXACT_HISTORICAL_REPLAY`）。
+- **マニフェスト**: `manifests/phase2_v4_2_sha256.json`（対象 23 ファイル＋マニフェスト本体 1 ファイル＝計 24 ファイル）。
+- **不変 14 ファイル**: V3.9 不変 8 ファイル＋V4.1 合格済み科学素材 6 ファイル（`specs/public_fact_scope_v4_1.json` ＆ V4 プロンプト 5 本）および `scripts/payload_sanitizer_v4.py` は一切変更せず SHA-256 完全一致を維持。
+
+| WP | 指摘 ID | V4.2 改訂内容 |
+|---|---|---|
+| `WP-Y` | `V4.1-B-01` | `work_lock_gate_v4.py` の `I_HIGH` 条件に `low_info_omissions_all_absent is False` 対称ガードを追加（違反時 `HIGH_OMISSION_FLAG_MISMATCH`、`count > 0 and absent is True` でさらに `INCONSISTENT_INFO_MANIPULATION_FIELDS`）。`verify_phase2_lock_v4.py` で全 8 原型の `len(high_info_elements) == 1` かつ `len(low_info_omissions) >= 1` を検証 |
+| `WP-Z` | `V4.0-M-01-R1` | `tests/test_phase2_v4_regression.py` の `V3_9_REAL_32_WORKS` を V3.9 本番実測（`INST_E9E312DDCA825E2F`）の正確な 32 作品値（総文字数 6108・最小 148・最大 222・最大差 `[25, 62, 52, 22, 21, 34, 26, 32]`・重複 `U03-C11`/`U08-C11`）へ完全一致置換し、`R-289`〜`R-300`（計 300 テスト）を追加 |

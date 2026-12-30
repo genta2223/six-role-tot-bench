@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Work Lock gate, manipulation consistency, and length diagnostics (V4.1)."""
+"""Deterministic Work Lock gate, symmetric manipulation consistency, and length diagnostics (V4.2)."""
 
 from __future__ import annotations
 
@@ -99,6 +99,10 @@ def evaluate_cell_work_lock(
             reasons.append(
                 f"high_info_count_mismatch:{hi_present}!={expected_high_info_count}"
             )
+        if low_absent is not False:
+            reasons.append("HIGH_OMISSION_FLAG_MISMATCH")
+        if type(hi_present) is int and hi_present > 0 and low_absent is True:
+            reasons.append("INCONSISTENT_INFO_MANIPULATION_FIELDS")
     if is_low:
         if type(hi_present) is int and hi_present > 0:
             reasons.append("LOW_HIGH_INFO_PRESENT")

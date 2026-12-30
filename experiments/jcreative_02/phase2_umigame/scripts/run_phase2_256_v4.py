@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Production 256-API runner for JCREATIVE_02 Phase 2 V4.1 (Budget Mode A: 0 regen).
+"""Production 256-API runner for JCREATIVE_02 Phase 2 V4.2 (Budget Mode A: 0 regen).
 
-Strict V4.1 guarantees (WP-P..WP-X):
+Strict V4.2 guarantees (WP-P..WP-Z):
   - Full inheritance of V3.9 Gate B GO safety layer (single-FD OS exclusive lock, st_nlink==1,
     non-destructive external budget guard, experiment_instance_id, 4-way run_id match,
     pre-send expected payload/prompt reconstruction, inter-stage terminal completion barrier).
-  - Isolated experiment_id (JCREATIVE_02_PHASE2_UMIGAME_V4_1), rejecting V3.9/V4.0 store mixing.
+  - Isolated experiment_id (JCREATIVE_02_PHASE2_UMIGAME_V4_2), rejecting V3.9/V4.0/V4.1 store mixing.
   - WP-U explicit public_fact_scope_v4_1.json separation (no world_state.facts auto-approval).
-  - WP-V deterministic info-manipulation consistency (HIGH/LOW bounds, bool rejection, LOW count==0 & absent==True).
+  - WP-V & WP-Y symmetric deterministic info-manipulation consistency (HIGH & LOW).
   - WP-X explicit missing-population disclosure on initial length diagnostics.
     (length == new_factual_details_count, allowed category, exact substring span in puzzle).
 """
@@ -54,7 +54,7 @@ import stats_analyzer_v3  # noqa: E402
 import verify_phase2_lock_v4 as verify_phase2_lock_v3  # noqa: E402
 import work_lock_gate_v4 as work_lock_gate_v3  # noqa: E402
 
-EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V4_1"
+EXPERIMENT_ID = "JCREATIVE_02_PHASE2_UMIGAME_V4_2"
 MAX_API_CALLS = 256
 INTERLEAVE_SEED = 20261230
 SUPPORTED_MODES = {"dry-run", "mock-run", "run", "analyze"}

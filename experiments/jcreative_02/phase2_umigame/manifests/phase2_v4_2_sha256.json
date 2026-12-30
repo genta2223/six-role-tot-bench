@@ -1,0 +1,122 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2_V4_2_MANIFEST",
+  "file_count": 23,
+  "bundle_sha256": "3c8eb290616705ff2c4fec0fc67075952c2537e4d5bd207447739929f4f40e96",
+  "files": [
+    {
+      "path": "docs/PHASE1_OVERLAP_COMPARISON_V3.md",
+      "bytes": 4478,
+      "sha256": "354e2d826f84f1abb3aa41639a9b4c7635c40827bc0e1f48eb002a41775926a9"
+    },
+    {
+      "path": "docs/PHASE2_PREREGISTRATION_V4.md",
+      "bytes": 10983,
+      "sha256": "87a4806ea4f26cdb766fb0be7473e1af9a3bee8c9326b73a2754b0842c866ed9"
+    },
+    {
+      "path": "docs/V3_TO_V4_CHANGELOG.md",
+      "bytes": 5760,
+      "sha256": "49306b0576e36003dc718aba5d7270300685197f1f47f07376989376149e3ace"
+    },
+    {
+      "path": "manifests/phase2_preregistration_lock_v4.json",
+      "bytes": 9480,
+      "sha256": "6f91c63ec1b3045ba7afd96febebd6981aac39b571aea8f6708df548df0b2cc2"
+    },
+    {
+      "path": "prompts/v3/eval_stage2_initial_solve.md",
+      "bytes": 1913,
+      "sha256": "1bccb0c3d0301a28b3edec593ed27c6c41e538aaea5827fd0675222a1f4b8cb6"
+    },
+    {
+      "path": "prompts/v3/eval_stage3b_k_classification.md",
+      "bytes": 4900,
+      "sha256": "b7d5c85181700fa4fb774dcb088637ed8df2ca20403706c5450dade2d5da0e6f"
+    },
+    {
+      "path": "prompts/v3/eval_stage4a_u0_post_reveal.md",
+      "bytes": 1608,
+      "sha256": "7b8a1e36452d2fd01eed5b66091c7825d6e147555b0939bad37b81f50aefd673"
+    },
+    {
+      "path": "prompts/v3/eval_stage4b_u2_warmth.md",
+      "bytes": 1623,
+      "sha256": "8d0ee7f3d0b133d3d1ebfdd427b80e7115091f06144ff8680a33a61fe60573ee"
+    },
+    {
+      "path": "prompts/v4/eval_stage3a_manipulation_check.md",
+      "bytes": 5574,
+      "sha256": "6baeedc56a2af0fc285479ed078fcc6c7bcc0734f330abb6c0f62fad0071f879"
+    },
+    {
+      "path": "prompts/v4/gen_C00_I_HIGH_D_OFF.md",
+      "bytes": 4763,
+      "sha256": "fcdad2d6682d723eee36da64d594919c4546ac8fb4f70f59e543746434d15c64"
+    },
+    {
+      "path": "prompts/v4/gen_C01_I_HIGH_D_ON.md",
+      "bytes": 5011,
+      "sha256": "9147c5d279ca4ee7376af3333153a061db4ebf3fd0610553184cceff2b280de4"
+    },
+    {
+      "path": "prompts/v4/gen_C10_I_LOW_D_OFF.md",
+      "bytes": 4760,
+      "sha256": "12152a3702e98656abbade78cc3b6e35ad763c629a3a20ae562f56378bce132b"
+    },
+    {
+      "path": "prompts/v4/gen_C11_I_LOW_D_ON.md",
+      "bytes": 5008,
+      "sha256": "af5d942510f9caea9ee115b479880cedff02d87cb10ebbc7f8f8bccefcad8de5"
+    },
+    {
+      "path": "scripts/k_classifier_v3.py",
+      "bytes": 10301,
+      "sha256": "a8160ee5fdb2466e833f27646287e8b9881cad281a2c6aad26efca00cb1288ae"
+    },
+    {
+      "path": "scripts/payload_sanitizer_v4.py",
+      "bytes": 14825,
+      "sha256": "42e0518737f1af44e4052ba1c80988ff31b2a9ccbae3763f5b14ce539896cf20"
+    },
+    {
+      "path": "scripts/run_phase2_256_v4.py",
+      "bytes": 135397,
+      "sha256": "a89b4641dd5b80f6f77a95a638439391281ad198ba9bd4ea371d967eaef268ed"
+    },
+    {
+      "path": "scripts/stats_analyzer_v3.py",
+      "bytes": 22778,
+      "sha256": "b887cbb488cc4b34c7a2fcf495006f413a3f1f6b5bdac1fba9905231ddfda077"
+    },
+    {
+      "path": "scripts/verify_phase2_lock_v4.py",
+      "bytes": 21107,
+      "sha256": "3d3488e9039b2fe2daef654642ade8042218f14b2ef39fb1e3583c7caaca38c4"
+    },
+    {
+      "path": "scripts/work_lock_gate_v4.py",
+      "bytes": 16410,
+      "sha256": "bef8f9ba935442c8b96a863c21df379d7cd46348a34835ae31184afea1806c54"
+    },
+    {
+      "path": "specs/core_atoms_v3.json",
+      "bytes": 11002,
+      "sha256": "e0c95778ffb6f0d2dd6ca2eb531456dd87de32af46caf3bc17bd328fee8e1529"
+    },
+    {
+      "path": "specs/prototypes_8_v3.json",
+      "bytes": 32347,
+      "sha256": "10f175f2b5ce58b41a73c40eae86668a6b4c7c335aa5c05c9eaa52407caf017c"
+    },
+    {
+      "path": "specs/public_fact_scope_v4_1.json",
+      "bytes": 9639,
+      "sha256": "553bbc5ef4485bb27a35f840c8160af811212f306d0cfc1eab416ed620346c91"
+    },
+    {
+      "path": "tests/test_phase2_v4_regression.py",
+      "bytes": 266022,
+      "sha256": "d99df128bc7a7a908f9012d8e3244f61d9834fee20b0784195144916fd0e4d0c"
+    }
+  ]
+}

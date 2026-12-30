@@ -69,3 +69,11 @@
 - **WP-V（情報量操作の決定論的整合性強制 / `V4.0-B-02`）**: `high_info_elements_present_count` の厳密整数型（`bool` 拒否）および `[0, len(high_info_elements)]` 範囲検証（違反時は `HIGH_INFO_COUNT_OUT_OF_SPEC`）を強制し、`I_LOW` 条件では `high_info_elements_present_count == 0` かつ `low_info_omissions_all_absent is True` の同時成立を必須化（矛盾時は `LOW_HIGH_INFO_PRESENT` および `INCONSISTENT_INFO_MANIPULATION_FIELDS` で即 HOLD）。`run`・`resume`・`analyze-only` 全経路で 100% 一致させる。
 - **WP-W（V3.9 再現テスト実測厳密化 / `V4.0-M-01`）**: `R-268`・`R-269`・`R-287` で V3.9 本番実測 32 作品の正確な文字数・`det` 表を定数埋め込みし、厳格規則（文字数違反 14・`det` 違反 10・重複 2・和集合 22 HOLD・有効 0・`P2_U02: 62`, `P2_U03: 52`, `P2_U06: 34`）および単純緩和反実仮想（セル違反 0・35 超過 2 原型 HOLD・有効 6 → `STOP_INSUFFICIENT_PROTOTYPES`）を機械再現する。
 - **WP-X（初期文字数診断の欠損母集団明示 / `V4.0-m-01`）**: 既存の 7 原型許容ルールを維持しつつ、Stage 1 欠損発生時は初期文字数診断が部分集団に基づく旨を `initial_planned_prototypes`, `initial_length_evaluable_prototypes`, `initial_length_excluded_prototypes`, `initial_missing_cells`, `initial_length_diagnostic_complete` の 5 項目で明示開示する。
+
+---
+
+## 8. V4.2 改訂追補（`INDEPENDENT-JCREATIVE02-PHASE2-UMIGAME-PRELOCK-V4.1` / WP-Y・WP-Z）
+
+- **識別子・系列隔離**: `experiment_id = JCREATIVE_02_PHASE2_UMIGAME_V4_2`（`V4_2_HIGH_INFO_CONSISTENCY_AND_EXACT_HISTORICAL_REPLAY`）。V3.9 / V4.0 / V4.1 系列の再開・解析混入を機械拒否する。
+- **WP-Y（HIGH 情報件数と省略フラグの対称整合性 / `V4.1-B-01`）**: 全 8 原型で `high_info_elements`（1 件）と `low_info_omissions`（1 件以上）が 1 対 1 対応している事実に基づき、`I_HIGH` 条件（`C00`, `C01`）でも `high_info_elements_present_count == len(high_info_elements)` かつ `low_info_omissions_all_absent is False` の同時成立を必須化。`low_info_omissions_all_absent is not False` の場合は `HIGH_OMISSION_FLAG_MISMATCH`、`count > 0 and absent is True` の矛盾応答にはさらに `INCONSISTENT_INFO_MANIPULATION_FIELDS` を記録して即 HOLD とする（初回 `run`・`resume`・`analyze-only` 全経路で一致）。
+- **WP-Z（V3.9 本番実測 32 作品定数の完全一致再現 / `V4.0-M-01-R1`）**: `R-268`・`R-269`・`R-287`・`R-298`・`R-299`・`R-300` において V3.9 本番実測（`INST_E9E312DDCA825E2F`）の正確な 32 作品文字数・`det` 表（総文字数 6108・最小 148・最大 222・全 8 原型最大差 `[25, 62, 52, 22, 21, 34, 26, 32]`・重複違反 `P2_U03__C11_I_LOW_D_ON` / `P2_U08__C11_I_LOW_D_ON`）を 1 件の誤差もなく照合する。
