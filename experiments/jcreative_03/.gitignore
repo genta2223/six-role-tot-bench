@@ -1,0 +1,12 @@
+# Physical 3-zone isolation guard (prevents V5.5-PROD-M-01 recurrence)
+**/PRIVATE_KEY/**
+**/*_private*.json
+**/*_private*.jsonl
+**/raw_restricted/**
+**/PRIVATE_SOURCE/**
+
+# Python & lock artifacts
+**/__pycache__/
+*.py[cod]
+*.lock
+.pytest_cache/
