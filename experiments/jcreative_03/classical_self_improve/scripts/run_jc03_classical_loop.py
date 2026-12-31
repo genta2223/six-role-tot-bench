@@ -1381,14 +1381,20 @@ def _bootstrap_ci_95(
     seed: int,
 ) -> dict[str, Any]:
     if not vals or reps <= 0:
-        return {"reps": reps, "ci_low": None, "ci_high": None}
+        return {"reps": reps, "ci_low": None, "ci_high": None, "quantile_method": "nearest_rank_0based_int(q*(reps-1))"}
     rng = random.Random(seed)
     n = len(vals)
     means = [sum(rng.choices(vals, k=n)) / n for _ in range(reps)]
     means.sort()
     lo_idx = int(0.025 * (reps - 1))
     hi_idx = int(0.975 * (reps - 1))
-    return {"reps": reps, "ci_low": round(means[lo_idx], 6), "ci_high": round(means[hi_idx], 6)}
+    return {
+        "reps": reps,
+        "seed": seed,
+        "ci_low": round(means[lo_idx], 6),
+        "ci_high": round(means[hi_idx], 6),
+        "quantile_method": "nearest_rank_0based_int(q*(reps-1))",
+    }
 
 
 def _stratified_bootstrap_ci_95(
@@ -1399,7 +1405,7 @@ def _stratified_bootstrap_ci_95(
     nonempty = [g for g in groups if g]
     total_n = sum(len(g) for g in nonempty)
     if total_n == 0 or reps <= 0:
-        return {"reps": reps, "ci_low": None, "ci_high": None}
+        return {"reps": reps, "ci_low": None, "ci_high": None, "quantile_method": "nearest_rank_0based_int(q*(reps-1))"}
     rng = random.Random(seed)
     means: list[float] = []
     for _ in range(reps):
@@ -1410,7 +1416,68 @@ def _stratified_bootstrap_ci_95(
     means.sort()
     lo_idx = int(0.025 * (reps - 1))
     hi_idx = int(0.975 * (reps - 1))
-    return {"reps": reps, "ci_low": round(means[lo_idx], 6), "ci_high": round(means[hi_idx], 6)}
+    return {
+        "reps": reps,
+        "seed": seed,
+        "ci_low": round(means[lo_idx], 6),
+        "ci_high": round(means[hi_idx], 6),
+        "quantile_method": "nearest_rank_0based_int(q*(reps-1))",
+    }
+
+
+def _convolve_int_dist(d1: dict[int, int], d2: dict[int, int]) -> dict[int, int]:
+    out: dict[int, int] = {}
+    for k1, w1 in d1.items():
+        for k2, w2 in d2.items():
+            s = k1 + k2
+            out[s] = out.get(s, 0) + w1 * w2
+    return out
+
+
+def _self_convolve_n(single_counts: dict[int, int], n: int) -> dict[int, int]:
+    """Exact discrete distribution of sum of n i.i.d. draws via binary exponentiation."""
+    result: dict[int, int] = {0: 1}
+    base = dict(single_counts)
+    exp = n
+    while exp > 0:
+        if exp & 1:
+            result = _convolve_int_dist(result, base)
+        exp >>= 1
+        if exp > 0:
+            base = _convolve_int_dist(base, base)
+    return result
+
+
+def _exact_empirical_percentile_ci_accuracy(
+    z_groups: list[list[int]],
+) -> dict[str, Any]:
+    """Exact discrete empirical bootstrap 95% percentile CI on accuracy scale (sum(Z)/(2*N))."""
+    nonempty = [g for g in z_groups if g]
+    total_n = sum(len(g) for g in nonempty)
+    if total_n == 0:
+        return {"ci_low": None, "ci_high": None, "quantile_method": "exact_discrete_empirical_cdf_ge_q"}
+    dist: dict[int, int] = {0: 1}
+    for g in nonempty:
+        counts = dict(collections.Counter(g))
+        g_dist = _self_convolve_n(counts, len(g))
+        dist = _convolve_int_dist(dist, g_dist)
+    total_weight = sum(dist.values())
+    cum = 0
+    lo_sum: int | None = None
+    hi_sum: int | None = None
+    for s_val in sorted(dist.keys()):
+        cum += dist[s_val]
+        if lo_sum is None and 1000 * cum >= 25 * total_weight:
+            lo_sum = s_val
+        if hi_sum is None and 1000 * cum >= 975 * total_weight:
+            hi_sum = s_val
+            break
+    denom = 2.0 * total_n
+    return {
+        "ci_low": round(lo_sum / denom, 6) if lo_sum is not None else None,
+        "ci_high": round(hi_sum / denom, 6) if hi_sum is not None else None,
+        "quantile_method": "exact_discrete_empirical_cdf_ge_q",
+    }
 
 
 def run_mode_holdout_interleaved(
@@ -1603,6 +1670,7 @@ def _summarize_version_on_holdout(
     per_proto_hits: dict[str, int] = {}
     per_proto_ab_hit: dict[str, int] = {}
     per_proto_ba_hit: dict[str, int] = {}
+    per_proto_consistent: dict[str, bool] = {}
     consistent_pairs = 0
     non_tie_total = 0
     non_tie_a = 0
@@ -1614,6 +1682,9 @@ def _summarize_version_on_holdout(
     decisive_total = 0
     revision_correct = 0
     uta_dec_correct = 0
+    decided_both_correct = 0
+    decided_one_correct = 0
+    decided_both_wrong = 0
 
     for pid, meta in sorted(holdout_entries.items()):
         ab_row = rows_by_pair[pid]["AB"]
@@ -1625,14 +1696,25 @@ def _summarize_version_on_holdout(
 
         c_ab = _resolve_chosen_role(ab_row["preference"], "AB", a_role, b_role)
         c_ba = _resolve_chosen_role(ba_row["preference"], "BA", a_role, b_role)
-        if c_ab is not None and c_ba is not None and c_ab == c_ba:
+        is_cons = c_ab is not None and c_ba is not None and c_ab == c_ba
+        per_proto_consistent[pid] = is_cons
+        if is_cons:
             consistent_pairs += 1
 
         h_ab = 1 if c_ab == gold_role else 0
         h_ba = 1 if c_ba == gold_role else 0
-        per_proto_hits[pid] = h_ab + h_ba
+        hits_pair = h_ab + h_ba
+        per_proto_hits[pid] = hits_pair
         per_proto_ab_hit[pid] = h_ab
         per_proto_ba_hit[pid] = h_ba
+
+        if not is_draw:
+            if hits_pair == 2:
+                decided_both_correct += 1
+            elif hits_pair == 1:
+                decided_one_correct += 1
+            else:
+                decided_both_wrong += 1
 
         for raw_pref, h in ((ab_row["preference"], h_ab), (ba_row["preference"], h_ba)):
             if raw_pref in ("A", "B"):
@@ -1654,12 +1736,17 @@ def _summarize_version_on_holdout(
                 elif st == "utaawase_decided":
                     uta_dec_correct += h
 
-    tie_precision = (hist_tie_correct / total_tie_preds) if total_tie_preds > 0 else None
-    tie_recall = (hist_tie_correct / hist_tie_total) if hist_tie_total > 0 else None
-    decisive_recall = (decisive_correct / decisive_total) if decisive_total > 0 else None
-    balanced_acc = (
-        (decisive_recall + tie_recall) / 2.0
-        if (decisive_recall is not None and tie_recall is not None)
+    # CLOSURE-02: True TIE confusion matrix & Balanced Accuracy = (recall + specificity) / 2
+    tp = hist_tie_correct
+    fn = hist_tie_total - hist_tie_correct
+    fp = false_tie_preds
+    tn = decisive_total - false_tie_preds
+    tie_recall = (tp / (tp + fn)) if (tp + fn) > 0 else None
+    tie_specificity = (tn / (tn + fp)) if (tn + fp) > 0 else None
+    tie_precision = (tp / (tp + fp)) if (tp + fp) > 0 else None
+    tie_balanced_acc = (
+        (tie_recall + tie_specificity) / 2.0
+        if (tie_recall is not None and tie_specificity is not None)
         else None
     )
     both_exact_count = sum(1 for h in per_proto_hits.values() if h == 2)
@@ -1668,6 +1755,7 @@ def _summarize_version_on_holdout(
         "per_proto_hits": per_proto_hits,
         "per_proto_ab_hit": per_proto_ab_hit,
         "per_proto_ba_hit": per_proto_ba_hit,
+        "per_proto_consistent": per_proto_consistent,
         "overall_correct": sum(per_proto_hits.values()),
         "decisive_correct": decisive_correct,
         "decisive_total": decisive_total,
@@ -1677,14 +1765,21 @@ def _summarize_version_on_holdout(
         "historical_tie_total": hist_tie_total,
         "total_tie_predictions": total_tie_preds,
         "false_tie_predictions": false_tie_preds,
-        "false_tie_rate": round(false_tie_preds / decisive_total, 6) if decisive_total else None,
-        "tie_precision": round(tie_precision, 6) if tie_precision is not None else None,
+        "false_tie_rate": round(fp / decisive_total, 6) if decisive_total else None,
+        "tie_confusion": {"tp": tp, "fp": fp, "fn": fn, "tn": tn},
         "tie_recall": round(tie_recall, 6) if tie_recall is not None else None,
-        "balanced_accuracy": round(balanced_acc, 6) if balanced_acc is not None else None,
+        "tie_specificity": round(tie_specificity, 6) if tie_specificity is not None else None,
+        "tie_precision": round(tie_precision, 6) if tie_precision is not None else None,
+        "tie_balanced_accuracy": round(tie_balanced_acc, 6) if tie_balanced_acc is not None else None,
         "position_consistent_pairs": consistent_pairs,
         "position_consistency_rate": round(consistent_pairs / len(holdout_entries), 6),
         "non_tie_a_side_rate": round(non_tie_a / non_tie_total, 6) if non_tie_total else None,
         "both_orders_exact_rate": round(both_exact_count / len(holdout_entries), 6),
+        "decided_24_outcome_breakdown": {
+            "both_correct": decided_both_correct,
+            "one_correct": decided_one_correct,
+            "both_wrong": decided_both_wrong,
+        },
     }
 
 
@@ -1756,18 +1851,22 @@ def run_mode_holdout_analyze(
     z_draw = [z_by_pid[p] for p in draw_pids]
     z_all = [z_by_pid[p] for p in all_pids]
 
-    # Primary: 24 decided prototypes (48 judgments)
+    # Primary: 24 decided prototypes (48 judgments) — CLOSURE-01 accuracy scale d_i = z_i / 2
     exact_sf_decided = exact_two_sided_sign_flip_p(z_decided)
     n_imp_d = sum(1 for z in z_decided if z > 0)
     n_wor_d = sum(1 for z in z_decided if z < 0)
     n_unc_d = sum(1 for z in z_decided if z == 0)
     sign_test_p_d = exact_two_sided_sign_test_p(n_imp_d, n_wor_d)
 
-    delta_d_mean = sum(z_decided) / len(z_decided) if z_decided else 0.0
-    delta_tie_mean = sum(z_draw) / len(z_draw) if z_draw else 0.0
-    delta_all_mean = sum(z_all) / len(z_all) if z_all else 0.0
-    decomp_rhs = (len(z_decided) / len(z_all)) * delta_d_mean + (len(z_draw) / len(z_all)) * delta_tie_mean
-    decomp_diff = abs(delta_all_mean - decomp_rhs)
+    d_decided = [z / 2.0 for z in z_decided]
+    d_draw = [z / 2.0 for z in z_draw]
+    d_all = [z / 2.0 for z in z_all]
+
+    delta_d_acc = sum(d_decided) / len(d_decided) if d_decided else 0.0  # == delta_decisive / 48
+    delta_tie_acc = sum(d_draw) / len(d_draw) if d_draw else 0.0  # == delta_tie / 10
+    delta_all_acc = sum(d_all) / len(d_all) if d_all else 0.0  # == delta_overall / 58
+    decomp_rhs = (len(d_decided) / len(d_all)) * delta_d_acc + (len(d_draw) / len(d_all)) * delta_tie_acc
+    decomp_diff = abs(delta_all_acc - decomp_rhs)
 
     # Stratum breakdown
     stratum_breakdown: dict[str, Any] = {}
@@ -1775,22 +1874,39 @@ def run_mode_holdout_analyze(
         spids = [p for p in all_pids if holdout_entries[p]["stratum"] == st]
         b_c = sum(base_sum["per_proto_hits"][p] for p in spids)
         c_c = sum(cand_sum["per_proto_hits"][p] for p in spids)
+        n_j = len(spids) * 2
         stratum_breakdown[st] = {
             "n_prototypes": len(spids),
-            "n_judgments": len(spids) * 2,
+            "n_judgments": n_j,
             "baseline_correct": b_c,
             "candidate_correct": c_c,
             "delta_correct": c_c - b_c,
-            "mean_z": round((c_c - b_c) / len(spids), 6) if spids else None,
+            "delta_accuracy": round((c_c - b_c) / n_j, 6) if n_j else None,
+            "delta_mean_correct_count_per_prototype": round((c_c - b_c) / len(spids), 6) if spids else None,
         }
 
-    # Bootstrap 95% CIs (decided prototypes & stratified)
-    proto_boot_ci = _bootstrap_ci_95([float(z) for z in z_decided], reps=bootstrap_reps, seed=seed)
-    strat_groups = [
-        [float(z_by_pid[p]) for p in all_pids if holdout_entries[p]["stratum"] == st]
+    # CLOSURE-01 / CLOSURE-04: Bootstrap 95% CIs on accuracy scale + exact discrete empirical convolution
+    proto_boot_ci_acc = _bootstrap_ci_95(d_decided, reps=bootstrap_reps, seed=seed)
+    strat_groups_acc = [
+        [z_by_pid[p] / 2.0 for p in all_pids if holdout_entries[p]["stratum"] == st]
         for st in ("rev_high_recognition", "rev_low_recognition", "utaawase_decided")
     ]
-    strat_boot_ci = _stratified_bootstrap_ci_95(strat_groups, reps=bootstrap_reps, seed=seed + 1)
+    strat_boot_ci_acc = _stratified_bootstrap_ci_95(strat_groups_acc, reps=bootstrap_reps, seed=seed + 1)
+    exact_proto_ci_acc = _exact_empirical_percentile_ci_accuracy([z_decided])
+    strat_z_groups = [
+        [z_by_pid[p] for p in all_pids if holdout_entries[p]["stratum"] == st]
+        for st in ("rev_high_recognition", "rev_low_recognition", "utaawase_decided")
+    ]
+    exact_strat_ci_acc = _exact_empirical_percentile_ci_accuracy(strat_z_groups)
+
+    # Fallback lookup from PRIVATE_SOURCE/normalized_main_records.json for contest metadata (holdout rids only)
+    norm_ho_by_rid: dict[str, dict[str, Any]] = {}
+    norm_path = zones["PRIVATE_SOURCE"] / "normalized_main_records.json"
+    if norm_path.is_file():
+        ho_rids = {m["record_id"] for m in holdout_entries.values()}
+        for rec in json.loads(norm_path.read_text(encoding="utf-8")).get("records", []):
+            if rec.get("record_id") in ho_rids:
+                norm_ho_by_rid[rec["record_id"]] = rec
 
     # Sensitivity analyses
     total_delta_decided = sum(z_decided)
@@ -1798,23 +1914,78 @@ def run_mode_holdout_analyze(
     lopo_min = min(lopo_deltas) if lopo_deltas else 0
     lopo_max = max(lopo_deltas) if lopo_deltas else 0
 
-    # Leave-one-author-out (revision 14 prototypes)
+    # CLOSURE-03 / F-15: Leave-one-author-out (revision 14 prototypes) with anonymized per-author table
     rev_pids = [p for p in all_pids if holdout_entries[p]["stratum"] in ("rev_high_recognition", "rev_low_recognition")]
     authors = sorted({holdout_entries[p]["author"] for p in rev_pids})
     rev_total_delta = sum(z_by_pid[p] for p in rev_pids)
-    loao_deltas = [
-        rev_total_delta - sum(z_by_pid[p] for p in rev_pids if holdout_entries[p]["author"] == auth)
-        for auth in authors
-    ]
+    loao_exclusions: list[dict[str, Any]] = []
+    for aidx, auth in enumerate(authors, start=1):
+        ex_pids = [p for p in rev_pids if holdout_entries[p]["author"] == auth]
+        rem_n = len(rev_pids) - len(ex_pids)
+        rem_j = rem_n * 2
+        rem_delta = rev_total_delta - sum(z_by_pid[p] for p in ex_pids)
+        loao_exclusions.append(
+            {
+                "author_label": f"AUTHOR_{aidx:02d}",
+                "excluded_prototypes": len(ex_pids),
+                "remaining_prototypes": rem_n,
+                "remaining_judgments": rem_j,
+                "delta_correct": rem_delta,
+                "delta_accuracy": round(rem_delta / rem_j, 6) if rem_j else None,
+            }
+        )
+    loao_deltas = [e["delta_correct"] for e in loao_exclusions]
 
-    # Leave-one-contest-out (utaawase decided 10 prototypes grouped by source)
+    # CLOSURE-03: Leave-one-contest-out (utaawase decided 10 prototypes) — never merge empty/UNKNOWN
     uta_dec_pids = [p for p in all_pids if holdout_entries[p]["stratum"] == "utaawase_decided"]
-    contests = sorted({holdout_entries[p]["source"] for p in uta_dec_pids})
+    contest_of_pid: dict[str, str] = {}
+    for p in uta_dec_pids:
+        meta = holdout_entries[p]
+        nrec = norm_ho_by_rid.get(meta["record_id"], {})
+        raw_c = ""
+        for cand_dict in (meta, nrec):
+            for ck in ("contest_name", "work_title", "source", "contest"):
+                v = str(cand_dict.get(ck) or "").strip()
+                if v and v.upper() != "UNKNOWN":
+                    raw_c = v
+                    break
+            if raw_c:
+                break
+        contest_of_pid[p] = raw_c if raw_c else f"UNSPECIFIED::{meta['record_id']}"
+
+    unique_contests = sorted(set(contest_of_pid.values()))
     uta_dec_total_delta = sum(z_by_pid[p] for p in uta_dec_pids)
-    loco_deltas = [
-        uta_dec_total_delta - sum(z_by_pid[p] for p in uta_dec_pids if holdout_entries[p]["source"] == src)
-        for src in contests
-    ]
+    loco_exclusions: list[dict[str, Any]] = []
+    if len(unique_contests) <= 1:
+        loco_status = "NOT_ESTIMABLE_SINGLE_OBSERVED_CONTEST"
+        loco_min_delta: int | None = None
+        loco_max_delta: int | None = None
+    else:
+        loco_status = "COMPLETED"
+        for cidx, cname in enumerate(unique_contests, start=1):
+            ex_pids = [p for p in uta_dec_pids if contest_of_pid[p] == cname]
+            rem_n = len(uta_dec_pids) - len(ex_pids)
+            rem_j = rem_n * 2
+            rem_delta = uta_dec_total_delta - sum(z_by_pid[p] for p in ex_pids)
+            loco_exclusions.append(
+                {
+                    "contest_label": f"CONTEST_{cidx:02d}",
+                    "excluded_prototypes": len(ex_pids),
+                    "remaining_prototypes": rem_n,
+                    "remaining_judgments": rem_j,
+                    "delta_correct": rem_delta,
+                    "delta_accuracy": round(rem_delta / rem_j, 6) if rem_j else None,
+                }
+            )
+        loco_deltas_list = [e["delta_correct"] for e in loco_exclusions]
+        loco_min_delta = min(loco_deltas_list)
+        loco_max_delta = max(loco_deltas_list)
+
+    # F-16: Position consistency transition table across all 29 Holdout prototypes
+    c2c = sum(1 for p in all_pids if base_sum["per_proto_consistent"][p] and cand_sum["per_proto_consistent"][p])
+    c2i = sum(1 for p in all_pids if base_sum["per_proto_consistent"][p] and not cand_sum["per_proto_consistent"][p])
+    i2c = sum(1 for p in all_pids if (not base_sum["per_proto_consistent"][p]) and cand_sum["per_proto_consistent"][p])
+    i2i = sum(1 for p in all_pids if (not base_sum["per_proto_consistent"][p]) and (not cand_sum["per_proto_consistent"][p]))
 
     # Exclude high-recognition Basho layer (decided 17 prototypes)
     non_high_dec_pids = [p for p in decided_pids if holdout_entries[p]["stratum"] != "rev_high_recognition"]
@@ -1866,7 +2037,7 @@ def run_mode_holdout_analyze(
         caveat_flags.append("HISTORICAL_TIE_RECOGNITION_UNRESOLVED")
 
     analysis_doc = {
-        "schema_version": "JC03_LAYER1_HOLDOUT_DIRECTIONAL_AMENDMENT_V1_RESULT",
+        "schema_version": "JC03_LAYER1_HOLDOUT_DIRECTIONAL_AMENDMENT_V1_CORRECTED_V1",
         "experiment_id": EXPERIMENT_ID,
         "baseline_rubric_version": baseline_rubric_version,
         "candidate_rubric_version": candidate_rubric_version,
@@ -1878,14 +2049,19 @@ def run_mode_holdout_analyze(
             "baseline_correct": base_sum["decisive_correct"],
             "candidate_correct": cand_sum["decisive_correct"],
             "delta_decisive": total_delta_decided,
-            "Delta_D": round(delta_d_mean, 6),
+            "Delta_D": round(delta_d_acc, 6),
+            "delta_accuracy": round(delta_d_acc, 6),
+            "delta_percentage_points": round(delta_d_acc * 100.0, 4),
+            "delta_mean_correct_count_per_prototype": round(delta_d_acc * 2.0, 6),
             "n_improved": n_imp_d,
             "n_worsened": n_wor_d,
             "n_unchanged": n_unc_d,
             "exact_sign_flip": exact_sf_decided,
             "exact_sign_test_p_two_sided": sign_test_p_d,
-            "bootstrap_95ci_Delta_D": proto_boot_ci,
-            "stratified_bootstrap_95ci_Delta_D": strat_boot_ci,
+            "bootstrap_ci_accuracy": proto_boot_ci_acc,
+            "stratified_bootstrap_ci_accuracy": strat_boot_ci_acc,
+            "exact_empirical_prototype_percentile_ci_accuracy": exact_proto_ci_acc,
+            "exact_empirical_stratified_percentile_ci_accuracy": exact_strat_ci_acc,
         },
         "key_secondary_all_29": {
             "n_prototypes": len(all_pids),
@@ -1893,24 +2069,31 @@ def run_mode_holdout_analyze(
             "baseline_correct": base_sum["overall_correct"],
             "candidate_correct": cand_sum["overall_correct"],
             "delta_overall": delta_overall,
-            "Delta_All": round(delta_all_mean, 6),
-            "Delta_Tie": round(delta_tie_mean, 6),
+            "Delta_All": round(delta_all_acc, 6),
+            "delta_accuracy": round(delta_all_acc, 6),
+            "delta_percentage_points": round(delta_all_acc * 100.0, 4),
+            "delta_mean_correct_count_per_prototype": round(delta_all_acc * 2.0, 6),
+            "Delta_Tie": round(delta_tie_acc, 6),
             "decomposition_check_abs_diff": decomp_diff,
             "decomposition_exact_match": decomp_diff < 1e-12,
         },
         "stratum_breakdown": stratum_breakdown,
         "negative_scope_draw_5": {
             "baseline": {
-                "tie_recall": base_sum["tie_recall"],
-                "tie_precision": base_sum["tie_precision"],
+                **base_sum["tie_confusion"],
+                "recall": base_sum["tie_recall"],
+                "specificity": base_sum["tie_specificity"],
+                "precision": base_sum["tie_precision"],
                 "false_tie_rate": base_sum["false_tie_rate"],
-                "balanced_accuracy": base_sum["balanced_accuracy"],
+                "tie_balanced_accuracy": base_sum["tie_balanced_accuracy"],
             },
             "candidate": {
-                "tie_recall": cand_sum["tie_recall"],
-                "tie_precision": cand_sum["tie_precision"],
+                **cand_sum["tie_confusion"],
+                "recall": cand_sum["tie_recall"],
+                "specificity": cand_sum["tie_specificity"],
+                "precision": cand_sum["tie_precision"],
                 "false_tie_rate": cand_sum["false_tie_rate"],
-                "balanced_accuracy": cand_sum["balanced_accuracy"],
+                "tie_balanced_accuracy": cand_sum["tie_balanced_accuracy"],
             },
         },
         "position_and_bias": {
@@ -1919,30 +2102,41 @@ def run_mode_holdout_analyze(
                 "position_consistency_rate": base_sum["position_consistency_rate"],
                 "non_tie_a_side_rate": base_sum["non_tie_a_side_rate"],
                 "both_orders_exact_rate": base_sum["both_orders_exact_rate"],
+                "decided_24_outcome_breakdown": base_sum["decided_24_outcome_breakdown"],
             },
             "candidate": {
                 "position_consistent_pairs": cand_sum["position_consistent_pairs"],
                 "position_consistency_rate": cand_sum["position_consistency_rate"],
                 "non_tie_a_side_rate": cand_sum["non_tie_a_side_rate"],
                 "both_orders_exact_rate": cand_sum["both_orders_exact_rate"],
+                "decided_24_outcome_breakdown": cand_sum["decided_24_outcome_breakdown"],
+            },
+            "consistency_transition_29": {
+                "consistent_to_consistent": c2c,
+                "consistent_to_inconsistent": c2i,
+                "inconsistent_to_consistent": i2c,
+                "inconsistent_to_inconsistent": i2i,
             },
         },
         "sensitivity_analyses": {
             "lopo_decided_24": {
                 "min_delta_decisive": lopo_min,
                 "max_delta_decisive": lopo_max,
-                "min_Delta_D": round(lopo_min / max(len(decided_pids) - 1, 1), 6),
-                "max_Delta_D": round(lopo_max / max(len(decided_pids) - 1, 1), 6),
+                "min_Delta_D_accuracy": round(lopo_min / max(2 * (len(decided_pids) - 1), 1), 6),
+                "max_Delta_D_accuracy": round(lopo_max / max(2 * (len(decided_pids) - 1), 1), 6),
             },
             "leave_one_author_out_revision_14": {
                 "n_authors": len(authors),
                 "min_delta_revision": min(loao_deltas) if loao_deltas else None,
                 "max_delta_revision": max(loao_deltas) if loao_deltas else None,
+                "per_author_exclusions": loao_exclusions,
             },
             "leave_one_contest_out_utaawase_decided_10": {
-                "n_contests": len(contests),
-                "min_delta_utaawase_decided": min(loco_deltas) if loco_deltas else None,
-                "max_delta_utaawase_decided": max(loco_deltas) if loco_deltas else None,
+                "loco_status": loco_status,
+                "n_contests": len(unique_contests),
+                "min_delta_utaawase_decided": loco_min_delta,
+                "max_delta_utaawase_decided": loco_max_delta,
+                "per_contest_exclusions": loco_exclusions,
             },
             "exclude_high_recognition_decided_17": {
                 "n_prototypes": len(non_high_dec_pids),
@@ -1963,59 +2157,73 @@ def run_mode_holdout_analyze(
         },
     }
 
-    out_json_path = zones["PRIVATE_KEY"] / f"holdout_final_analysis_{baseline_rubric_version}_vs_{candidate_rubric_version}.json"
-    _write_json_lf(out_json_path, analysis_doc)
-
     # Zero-leak public summary Markdown (NO poem texts, NO author names)
     md_lines = [
-        f"# Layer 1 古典短詩・歌合 Holdout 最終開封統計レポート（`{baseline_rubric_version}` vs `{candidate_rubric_version}`）",
+        f"# Layer 1 古典短詩・歌合 Holdout 最終開封統計レポート（`{baseline_rubric_version}` vs `{candidate_rubric_version}`・訂正版 v1）",
         "",
         f"- **最終判定**：**Level {level}**（`{verdict_code}`）",
         f"- **付記フラグ**：`{caveat_flags}`",
         f"- **有効スロット数**：{valid_slots_total} / 116（整合違反 {len(integrity_violations)} 件）",
         "",
-        "## 1. Primary 検定（決着 24 原型 = 48 回答）",
+        "## 1. Primary 検定（決着 24 原型 = 48 回答・正解率スケール）",
         "",
         "| 指標 | 値 |",
         "| :--- | :---: |",
         f"| Baseline 正解数 (`{baseline_rubric_version}`) | {base_sum['decisive_correct']} / 48 |",
         f"| Candidate 正解数 (`{candidate_rubric_version}`) | {cand_sum['decisive_correct']} / 48 |",
         f"| 決着正解数差 (`delta_decisive`) | {total_delta_decided:+d} / 48 |",
-        f"| 原型平均差 (`Delta_D`) | {delta_d_mean:+.6f} |",
+        f"| 正解率差 (`Delta_D = delta_decisive / 48`) | {delta_d_acc:+.6f} ({delta_d_acc * 100.0:+.2f} pp) |",
+        f"| 原型平均正解数差 (`2 * Delta_D`) | {delta_d_acc * 2.0:+.6f} |",
         f"| 改善 / 悪化 / 不変 原型数 | {n_imp_d} / {n_wor_d} / {n_unc_d} |",
         f"| 両側 Exact sign-flip p 値 | {exact_sf_decided['p_value_two_sided']:.6f}（理論最小 {exact_sf_decided['min_achievable_p']:.6f}） |",
         f"| 両側 Exact sign test p 値 | {sign_test_p_d:.6f} |",
-        f"| 原型 Bootstrap 95% CI (`Delta_D`) | [{proto_boot_ci['ci_low']}, {proto_boot_ci['ci_high']}] |",
-        f"| 層化 Bootstrap 95% CI (`Delta_D`) | [{strat_boot_ci['ci_low']}, {strat_boot_ci['ci_high']}] |",
+        f"| 原型 Bootstrap 95% CI（正解率スケール） | [{proto_boot_ci_acc['ci_low']}, {proto_boot_ci_acc['ci_high']}] (`{proto_boot_ci_acc['quantile_method']}`) |",
+        f"| 層化 Bootstrap 95% CI（正解率スケール） | [{strat_boot_ci_acc['ci_low']}, {strat_boot_ci_acc['ci_high']}] (`{strat_boot_ci_acc['quantile_method']}`) |",
+        f"| 厳密経験分布畳み込み 95% CI（原型） | [{exact_proto_ci_acc['ci_low']}, {exact_proto_ci_acc['ci_high']}] (`{exact_proto_ci_acc['quantile_method']}`) |",
+        f"| 厳密経験分布畳み込み 95% CI（層化） | [{exact_strat_ci_acc['ci_low']}, {exact_strat_ci_acc['ci_high']}] (`{exact_strat_ci_acc['quantile_method']}`) |",
         "",
         "## 2. Key Secondary（全 29 原型 = 58 回答）＆ 層別分解",
         "",
-        f"- 全体正解数：{base_sum['overall_correct']}/58 → {cand_sum['overall_correct']}/58（差 `{delta_overall:+d}`、`Delta_All = {delta_all_mean:+.6f}`、分解式誤差 `{decomp_diff:.2e}`）",
+        f"- 全体正解数：{base_sum['overall_correct']}/58 → {cand_sum['overall_correct']}/58（差 `{delta_overall:+d}`、`Delta_All = {delta_all_acc:+.6f}` [{delta_all_acc * 100.0:+.2f} pp]、分解式誤差 `{decomp_diff:.2e}`）",
         "",
-        "| 層 | 原型数 | Baseline | Candidate | 差 |",
-        "| :--- | :---: | :---: | :---: | :---: |",
+        "| 層 | 原型数 | Baseline | Candidate | 差 | 正解率差 |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: |",
     ]
     for st in STRATA_ORDER:
         sb = stratum_breakdown[st]
         md_lines.append(
-            f"| `{st}` | {sb['n_prototypes']} | {sb['baseline_correct']}/{sb['n_judgments']} | {sb['candidate_correct']}/{sb['n_judgments']} | {sb['delta_correct']:+d} |"
+            f"| `{st}` | {sb['n_prototypes']} | {sb['baseline_correct']}/{sb['n_judgments']} | {sb['candidate_correct']}/{sb['n_judgments']} | {sb['delta_correct']:+d} | {sb['delta_accuracy']:+.6f} |"
         )
 
     md_lines.extend(
         [
             "",
-            "## 3. Negative Scope（歌合・持 5 原型）＆ 位置整合",
+            "## 3. Negative Scope（歌合・持 5 原型：TIE 混同行列 ＆ Balanced Accuracy）",
             "",
             "| 指標 | Baseline | Candidate |",
             "| :--- | :---: | :---: |",
-            f"| TIE 再現率 (`tie_recall`) | {base_sum['tie_recall']} | {cand_sum['tie_recall']} |",
-            f"| TIE 適合率 (`tie_precision`) | {base_sum['tie_precision']} | {cand_sum['tie_precision']} |",
-            f"| False TIE 率 | {base_sum['false_tie_rate']} | {cand_sum['false_tie_rate']} |",
-            f"| Balanced Accuracy | {base_sum['balanced_accuracy']} | {cand_sum['balanced_accuracy']} |",
+            f"| TP / FP / FN / TN | {base_sum['tie_confusion']['tp']} / {base_sum['tie_confusion']['fp']} / {base_sum['tie_confusion']['fn']} / {base_sum['tie_confusion']['tn']} | {cand_sum['tie_confusion']['tp']} / {cand_sum['tie_confusion']['fp']} / {cand_sum['tie_confusion']['fn']} / {cand_sum['tie_confusion']['tn']} |",
+            f"| TIE Recall (`TP/(TP+FN)`) | {base_sum['tie_recall']} | {cand_sum['tie_recall']} |",
+            f"| TIE Specificity (`TN/(TN+FP)`) | {base_sum['tie_specificity']} | {cand_sum['tie_specificity']} |",
+            f"| TIE Precision (`TP/(TP+FP)`) | {base_sum['tie_precision']} | {cand_sum['tie_precision']} |",
+            f"| TIE Balanced Accuracy (`(Rec+Spec)/2`) | {base_sum['tie_balanced_accuracy']} | {cand_sum['tie_balanced_accuracy']} |",
+            f"| False TIE Rate (`FP/(TN+FP)`) | {base_sum['false_tie_rate']} | {cand_sum['false_tie_rate']} |",
+            "",
+            "## 4. 決着 24 原型内訳 ＆ 位置整合性遷移（29 原型）",
+            "",
+            "| 指標 | Baseline | Candidate |",
+            "| :--- | :---: | :---: |",
+            f"| 決着 24 原型（両順正解 / 片順正解 / 両順誤答） | {base_sum['decided_24_outcome_breakdown']['both_correct']} / {base_sum['decided_24_outcome_breakdown']['one_correct']} / {base_sum['decided_24_outcome_breakdown']['both_wrong']} | {cand_sum['decided_24_outcome_breakdown']['both_correct']} / {cand_sum['decided_24_outcome_breakdown']['one_correct']} / {cand_sum['decided_24_outcome_breakdown']['both_wrong']} |",
             f"| AB/BA 位置整合数 (/29) | {base_sum['position_consistent_pairs']}/29 | {cand_sum['position_consistent_pairs']}/29 |",
             f"| 非 TIE A 側選好率 | {base_sum['non_tie_a_side_rate']} | {cand_sum['non_tie_a_side_rate']} |",
             "",
-            "## 4. Level 2 ゲート判定一覧（L2-01〜L2-09）",
+            f"- 位置整合性遷移（`consistent→consistent` / `consistent→inconsistent` / `inconsistent→consistent` / `inconsistent→inconsistent`）：`{c2c}` / `{c2i}` / `{i2c}` / `{i2i}`",
+            "",
+            "## 5. 感度分析（LOCO / LOAO）",
+            "",
+            f"- LOCO 状態（歌合決着 10 原型）：`{loco_status}`（実観測歌合数 `{len(unique_contests)}`）",
+            "",
+            "## 6. Level 2 ゲート判定一覧（L2-01〜L2-09）",
             "",
             "| Gate | 実測値 | 閾値 | 判定 |",
             "| :--- | :---: | :---: | :---: |",
@@ -2026,20 +2234,106 @@ def run_mode_holdout_analyze(
             f"| `{gname}` | {ginfo['value']} | `{ginfo['threshold']}` | {'PASS' if ginfo['passed'] else 'FAIL'} |"
         )
     md_lines.append("")
+    report_md = "\n".join(md_lines)
 
-    out_md_path = zones["PUBLIC_BLIND"] / f"holdout_final_report_{baseline_rubric_version}_vs_{candidate_rubric_version}.md"
-    _write_text_lf(out_md_path, "\n".join(md_lines))
+    # CLOSURE-05: Preserve _original backups before overwriting, write _corrected_v1, errata, and closure manifest
+    stem = f"{baseline_rubric_version}_vs_{candidate_rubric_version}"
+    out_json_path = zones["PRIVATE_KEY"] / f"holdout_final_analysis_{stem}.json"
+    orig_json_path = zones["PRIVATE_KEY"] / f"holdout_final_analysis_{stem}_original.json"
+    corr_json_path = zones["PRIVATE_KEY"] / f"holdout_final_analysis_{stem}_corrected_v1.json"
+
+    out_md_path = zones["PUBLIC_BLIND"] / f"holdout_final_report_{stem}.md"
+    orig_md_path = zones["PUBLIC_BLIND"] / f"holdout_final_report_{stem}_original.md"
+    corr_md_path = zones["PUBLIC_BLIND"] / f"holdout_final_report_{stem}_corrected_v1.md"
+
+    if out_json_path.is_file() and not orig_json_path.is_file():
+        orig_json_path.write_bytes(out_json_path.read_bytes())
+    if out_md_path.is_file() and not orig_md_path.is_file():
+        orig_md_path.write_bytes(out_md_path.read_bytes())
+
+    orig_json_sha = hashlib.sha256(orig_json_path.read_bytes()).hexdigest() if orig_json_path.is_file() else None
+    orig_md_sha = hashlib.sha256(orig_md_path.read_bytes()).hexdigest() if orig_md_path.is_file() else None
+
+    orig_invariance_match: bool | None = None
+    if orig_json_path.is_file():
+        orig_doc = json.loads(orig_json_path.read_text(encoding="utf-8"))
+        orig_p = orig_doc.get("primary_decided_24", {}).get("exact_sign_flip", {}).get("p_value_two_sided")
+        orig_dd = orig_doc.get("primary_decided_24", {}).get("delta_decisive")
+        orig_lv = orig_doc.get("verdict", {}).get("level")
+        orig_invariance_match = (
+            orig_p == exact_sf_decided["p_value_two_sided"]
+            and orig_dd == total_delta_decided
+            and orig_lv == level
+        )
+
+    corr_json_sha = _write_json_lf(corr_json_path, analysis_doc)
+    _write_json_lf(out_json_path, analysis_doc)
+    corr_md_sha = _write_text_lf(corr_md_path, report_md)
+    _write_text_lf(out_md_path, report_md)
+
+    errata_doc = {
+        "schema_version": "JCREATIVE_03_HOLDOUT_ANALYSIS_ERRATA_V1",
+        "audit_reference": "INDEPENDENT-JC03-LAYER1-FINAL-CLOSURE-AUDIT-V1",
+        "closed_items": ["CLOSURE-01", "CLOSURE-02", "CLOSURE-03", "CLOSURE-04", "CLOSURE-05"],
+        "original_vs_corrected_sha256": {
+            "analysis_original_sha256": orig_json_sha,
+            "analysis_corrected_sha256": corr_json_sha,
+            "report_original_sha256": orig_md_sha,
+            "report_corrected_sha256": corr_md_sha,
+        },
+        "primary_invariance": {
+            "p_exact_two_sided": exact_sf_decided["p_value_two_sided"],
+            "delta_decisive": total_delta_decided,
+            "level": level,
+            "verdict_code": verdict_code,
+            "unchanged_from_original": orig_invariance_match,
+        },
+    }
+    errata_path = zones["PRIVATE_KEY"] / "holdout_analysis_errata_v1.json"
+    errata_sha = _write_json_lf(errata_path, errata_doc)
+
+    sealed_files: dict[str, str | None] = {}
+    for label, fp in (
+        (f"eval_log_{baseline_rubric_version}_holdout.jsonl", zones["PRIVATE_KEY"] / f"eval_log_{baseline_rubric_version}_holdout.jsonl"),
+        (f"eval_log_{candidate_rubric_version}_holdout.jsonl", zones["PRIVATE_KEY"] / f"eval_log_{candidate_rubric_version}_holdout.jsonl"),
+        ("split_and_key_private.json", zones["PRIVATE_KEY"] / "split_and_key_private.json"),
+        (f"holdout_interleave_schedule_{baseline_rubric_version}_{candidate_rubric_version}.json", zones["PUBLIC_BLIND"] / f"holdout_interleave_schedule_{baseline_rubric_version}_{candidate_rubric_version}.json"),
+        (orig_json_path.name, orig_json_path),
+        (orig_md_path.name, orig_md_path),
+        (corr_json_path.name, corr_json_path),
+        (corr_md_path.name, corr_md_path),
+        (errata_path.name, errata_path),
+    ):
+        sealed_files[label] = hashlib.sha256(fp.read_bytes()).hexdigest() if fp.is_file() else None
+
+    closure_manifest_doc = {
+        "schema_version": "JCREATIVE_03_HOLDOUT_CLOSURE_MANIFEST_V1",
+        "audit_reference": "INDEPENDENT-JC03-LAYER1-FINAL-CLOSURE-AUDIT-V1",
+        "experiment_id": EXPERIMENT_ID,
+        "baseline_rubric_version": baseline_rubric_version,
+        "candidate_rubric_version": candidate_rubric_version,
+        "primary_invariance": errata_doc["primary_invariance"],
+        "sealed_sha256": sealed_files,
+    }
+    closure_manifest_path = zones["PRIVATE_KEY"] / "holdout_closure_manifest_v1.json"
+    _write_json_lf(closure_manifest_path, closure_manifest_doc)
 
     return {
         "status": "PASS",
         "mode": "holdout-analyze",
         "analysis_path": str(out_json_path),
+        "corrected_analysis_path": str(corr_json_path),
         "report_path": str(out_md_path),
+        "corrected_report_path": str(corr_md_path),
+        "errata_path": str(errata_path),
+        "closure_manifest_path": str(closure_manifest_path),
         "level": level,
         "verdict_code": verdict_code,
         "caveat_flags": caveat_flags,
         "delta_decisive": total_delta_decided,
+        "Delta_D_accuracy": round(delta_d_acc, 6),
         "delta_overall": delta_overall,
+        "Delta_All_accuracy": round(delta_all_acc, 6),
         "p_exact_two_sided": exact_sf_decided["p_value_two_sided"],
     }
 

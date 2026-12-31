@@ -482,11 +482,123 @@ def test_10_exact_sign_flip_and_holdout_analyze_level3_and_tie_precision_none(tm
 
     adoc = json.loads(pathlib.Path(ares["analysis_path"]).read_text(encoding="utf-8"))
     assert adoc["key_secondary_all_29"]["decomposition_exact_match"] is True
-    assert adoc["negative_scope_draw_5"]["candidate"]["tie_precision"] is None
+    assert adoc["negative_scope_draw_5"]["candidate"]["precision"] is None
     assert adoc["verdict"]["all_l2_passed"] is True
     md_text = pathlib.Path(ares["report_path"]).read_text(encoding="utf-8")
     assert "松尾芭蕉" not in md_text
     assert "遠山の峰" not in md_text
+
+
+def test_11_closure_01_to_05_accuracy_scale_tie_ba_loco_and_original_errata(tmp_path: pathlib.Path) -> None:
+    inputs = _write_synthetic_60_inputs(tmp_path / "inputs")
+    out_root = tmp_path / "run_out"
+    cloop.run_mode_split(inputs, out_root, seed=20261231)
+    key_p = out_root / "PRIVATE_KEY" / "split_and_key_private.json"
+    key_doc = json.loads(key_p.read_text(encoding="utf-8"))
+    ho_entries = {pid: m for pid, m in key_doc["entries"].items() if m["split"] == "holdout"}
+    decided_pids = sorted(pid for pid, m in ho_entries.items() if m["stratum"] != "utaawase_draw")
+    flip_set = set(decided_pids[:6])  # v0 wrong on 6 decided pairs (12 judgments), plus 1 False TIE on v0!
+    false_tie_pid = decided_pids[0]
+
+    def api_fn(ver: str, pid: str, order: str, genre: str, ta: str, tb: str, model: str) -> dict:
+        m = ho_entries[pid]
+        gold = cloop._gold_winning_role(m["gold_label"])
+        shown_a, shown_b = (m["A_role"], m["B_role"]) if order == "AB" else (m["B_role"], m["A_role"])
+        if gold == "TIE":
+            pref = "A" if shown_a == "left" else "B"  # 0 TIE hits on both v0 and v1
+        elif ver == "v0" and pid == false_tie_pid and order == "AB":
+            pref = "TIE"  # 1 False TIE on v0 -> specificity=47/48, tie_balanced_accuracy=47/96!
+        else:
+            right_pref = "A" if shown_a == gold else "B"
+            wrong_pref = "B" if right_pref == "A" else "A"
+            pref = wrong_pref if (ver == "v0" and pid in flip_set) else right_pref
+        return {
+            "model_requested": model,
+            "model_version": f"{model}-mock",
+            "finish_reason": "STOP",
+            "usage_metadata": {"prompt_token_count": 200, "candidates_token_count": 60, "thoughts_token_count": 20},
+            "parsed": {
+                "pair_id": pid,
+                "preference": pref,
+                "scores_A": {"comprehension_1to7": 6, "naturalness_form_1to7": 6, "resonance_peak_1to7": 6},
+                "scores_B": {"comprehension_1to7": 5, "naturalness_form_1to7": 5, "resonance_peak_1to7": 5},
+                "reason": "CLOSURE検証応答。",
+            },
+        }
+
+    cloop.run_mode_holdout_interleaved(
+        out_root=out_root, rubric_a_path=RUBRIC_V0, rubric_b_path=RUBRIC_V1, seed=20270101, api_fn=api_fn
+    )
+
+    # Plant a pre-existing original analysis & report to verify CLOSURE-05 _original preservation & invariance check
+    orig_stub_json = out_root / "PRIVATE_KEY" / "holdout_final_analysis_v0_vs_v1.json"
+    orig_stub_md = out_root / "PUBLIC_BLIND" / "holdout_final_report_v0_vs_v1.md"
+    orig_stub_json.write_bytes(
+        json.dumps(
+            {
+                "primary_decided_24": {
+                    "delta_decisive": 12,
+                    "exact_sign_flip": {"p_value_two_sided": 2.0 / 64.0},
+                },
+                "verdict": {"level": 3},
+            }
+        ).encode("utf-8")
+    )
+    orig_stub_md.write_bytes(b"# Original stub report\n")
+
+    ares = cloop.run_mode_holdout_analyze(
+        out_root=out_root, baseline_rubric_version="v0", candidate_rubric_version="v1", bootstrap_reps=2000, seed=20270101
+    )
+    adoc = json.loads(pathlib.Path(ares["corrected_analysis_path"]).read_text(encoding="utf-8"))
+
+    # CLOSURE-01 / CLOSURE-04: Accuracy scale & exact convolution CI
+    p24 = adoc["primary_decided_24"]
+    assert p24["Delta_D"] == pytest.approx(12.0 / 48.0)
+    assert p24["delta_accuracy"] == pytest.approx(0.25)
+    assert p24["delta_percentage_points"] == pytest.approx(25.0)
+    assert p24["delta_mean_correct_count_per_prototype"] == pytest.approx(0.5)
+    assert p24["exact_empirical_prototype_percentile_ci_accuracy"]["ci_low"] <= 0.25
+    assert p24["exact_empirical_prototype_percentile_ci_accuracy"]["ci_high"] >= 0.25
+
+    # CLOSURE-02: True TIE Balanced Accuracy (v0 = 47/96, v1 = 0.5, precision = None)
+    neg_base = adoc["negative_scope_draw_5"]["baseline"]
+    neg_cand = adoc["negative_scope_draw_5"]["candidate"]
+    assert neg_base["tp"] == 0 and neg_base["fp"] == 1 and neg_base["fn"] == 10 and neg_base["tn"] == 47
+    assert neg_base["tie_balanced_accuracy"] == pytest.approx(47.0 / 96.0, abs=1e-6)
+    assert neg_cand["tp"] == 0 and neg_cand["fp"] == 0 and neg_cand["fn"] == 10 and neg_cand["tn"] == 48
+    assert neg_cand["tie_balanced_accuracy"] == pytest.approx(0.5)
+    assert neg_cand["precision"] is None
+
+    # CLOSURE-03 / F-15 / F-16: Multi-contest LOCO == COMPLETED, LOAO table, transition sum == 29
+    loco = adoc["sensitivity_analyses"]["leave_one_contest_out_utaawase_decided_10"]
+    assert loco["loco_status"] == "COMPLETED"
+    assert loco["n_contests"] == 10
+    assert len(loco["per_contest_exclusions"]) == 10
+    loao = adoc["sensitivity_analyses"]["leave_one_author_out_revision_14"]
+    assert len(loao["per_author_exclusions"]) == loao["n_authors"]
+    trans = adoc["position_and_bias"]["consistency_transition_29"]
+    assert sum(trans.values()) == 29
+
+    # CLOSURE-05: _original backups, errata, closure_manifest
+    assert (out_root / "PRIVATE_KEY" / "holdout_final_analysis_v0_vs_v1_original.json").is_file()
+    assert (out_root / "PUBLIC_BLIND" / "holdout_final_report_v0_vs_v1_original.md").is_file()
+    errata = json.loads(pathlib.Path(ares["errata_path"]).read_text(encoding="utf-8"))
+    assert errata["primary_invariance"]["unchanged_from_original"] is True
+    cman = json.loads(pathlib.Path(ares["closure_manifest_path"]).read_text(encoding="utf-8"))
+    assert cman["sealed_sha256"]["eval_log_v0_holdout.jsonl"] is not None
+    assert cman["sealed_sha256"]["holdout_final_analysis_v0_vs_v1_corrected_v1.json"] is not None
+
+    # Single-contest LOCO branch -> NOT_ESTIMABLE_SINGLE_OBSERVED_CONTEST
+    for m in key_doc["entries"].values():
+        if m["split"] == "holdout" and m["stratum"] == "utaawase_decided":
+            m["source"] = "単一歌合テスト"
+    key_p.write_bytes((json.dumps(key_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+    ares_single = cloop.run_mode_holdout_analyze(
+        out_root=out_root, baseline_rubric_version="v0", candidate_rubric_version="v1", bootstrap_reps=200, seed=20270101
+    )
+    adoc_single = json.loads(pathlib.Path(ares_single["corrected_analysis_path"]).read_text(encoding="utf-8"))
+    assert adoc_single["sensitivity_analyses"]["leave_one_contest_out_utaawase_decided_10"]["loco_status"] == "NOT_ESTIMABLE_SINGLE_OBSERVED_CONTEST"
+
 
 
 
