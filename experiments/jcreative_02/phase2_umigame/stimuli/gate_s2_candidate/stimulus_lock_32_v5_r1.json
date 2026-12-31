@@ -1,0 +1,3540 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2C_V5_0_STIMULUS_LOCK",
+  "experiment_id": "JCREATIVE_02_PHASE2C_V5_0",
+  "revision": "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION",
+  "approved_fact_index_sha256": "dc8172e0ef495be975da843189c93fd35e926bc4dd0408fc7d765920bcec4814",
+  "work_count": 32,
+  "skeleton_sha256": "d197c31a362f37f57f52770ecac270488acfaa142c7de679eff16f3ae4c9078e",
+  "bundle_sha256": "d33a9fcbdc1ae87b96c265183d2c1cb48c5f977fb3d54ef56bd79c9f2a188e15",
+  "work_sha256_map": {
+    "P2_U01__C00_I_HIGH_D_OFF": "c4c86eb2f16fc8cf482dc88ee0216bb2acf462f34f3a6e16298d46776f0026b6",
+    "P2_U01__C01_I_HIGH_D_ON": "9ae74a262c05e248200aeb5bea8944f37ef124e5b6ff4ebb44e1ceeafa7750e9",
+    "P2_U01__C10_I_LOW_D_OFF": "2e8cc73a7c25608c983f830b4e24139ada3aa2d5f1b681bfdbafbc26d8846923",
+    "P2_U01__C11_I_LOW_D_ON": "0d8f198652824450b288e17158b0809927f75b8c776f9b208499e0f609843673",
+    "P2_U02__C00_I_HIGH_D_OFF": "ff2882071f451bada49a53beccc86207afc5598d12159c100e62a0476751e823",
+    "P2_U02__C01_I_HIGH_D_ON": "aba26cbe9b3aa4ab7f23190271d05dc3db952fbd24a22d9ee4b3563107320595",
+    "P2_U02__C10_I_LOW_D_OFF": "282a40e102a9e8ab8618e53d480feaf538d584c973424d8e6fde73597956d3bf",
+    "P2_U02__C11_I_LOW_D_ON": "2ba572be86ff80a4201e6766948ce3216ee846f410c7f54a144f0d432bb11131",
+    "P2_U03__C00_I_HIGH_D_OFF": "eeb1988e619665cd7bb48173262a00aa89455bde79672bbd00fb6b7919bbe66b",
+    "P2_U03__C01_I_HIGH_D_ON": "71992b914e47f0b4286294ef6ed9d341eb35d371f3907984746d3ac506840d5f",
+    "P2_U03__C10_I_LOW_D_OFF": "0f8fc422a8f774e88a94df92a2e5d733fac9ccfbc505d5f7cc6a5d9c39a3c21c",
+    "P2_U03__C11_I_LOW_D_ON": "8c5f9be93f0bff0152ba7d4164c0b6131e6ce4ce81a500cebab19c7c5a906f72",
+    "P2_U04__C00_I_HIGH_D_OFF": "ad8ec5eaee87537c3e5bccf784721074c16d29565eaf749247ccce07bcae5d13",
+    "P2_U04__C01_I_HIGH_D_ON": "b4edb7839c49b1e8b2e6d886591db8ca1fcb7617d4391b2aee20328c6fef11dd",
+    "P2_U04__C10_I_LOW_D_OFF": "9fb11eb945ac74c1d7e58ed33a7490248f0fd048f839059ca5cff8e2d94518c2",
+    "P2_U04__C11_I_LOW_D_ON": "3374264874d3aada40c343d0a58fd7e662c8bc73f794779b1ddd0183257bc00d",
+    "P2_U05__C00_I_HIGH_D_OFF": "8238c9fd91f987fa2debf6280ba64d5fb2c09c06d9b7e64439e5f22b0bf9f506",
+    "P2_U05__C01_I_HIGH_D_ON": "d79130a30fc23000e16e3f2488257dd196df45ac5e029ffc88d7a78b8187ba91",
+    "P2_U05__C10_I_LOW_D_OFF": "bd912c66c49fc9bfecf0218955a2b3ef3ea5c3f0abba45e518ce77a7c5173f1a",
+    "P2_U05__C11_I_LOW_D_ON": "0ba8ae5f4158927b4fa507133e3e24cd23694eaee94b3cca7fcd877383ac30c5",
+    "P2_U06__C00_I_HIGH_D_OFF": "772c68c1f38c1e5b46574295270afb1284fd6b3e590e5499de3f2b8da68f2a5c",
+    "P2_U06__C01_I_HIGH_D_ON": "e079c8ef767603b2dd4a0895fca9f4daedc1351a2dda63cd6a1e728649222c87",
+    "P2_U06__C10_I_LOW_D_OFF": "6ea3deb08083adf079abb6b380df6a7c32979498555f057fb22038a891924cd3",
+    "P2_U06__C11_I_LOW_D_ON": "ffa04e9f98aceb25cf42b83e317d9f1dfbccef62a77d1cc86b6dd3ea3d9a2bad",
+    "P2_U07__C00_I_HIGH_D_OFF": "a9409b38ee4d9d1f0fee0755970e53b09f4850968697ca99deaadb753bed6069",
+    "P2_U07__C01_I_HIGH_D_ON": "ff27b6efb0b3c0b41d8981a552f488164f2e895229c99eb71120dc2615af19d5",
+    "P2_U07__C10_I_LOW_D_OFF": "c14809c54a0d97379e73033a3c409ec2309c7ecced09662780102a93159542b7",
+    "P2_U07__C11_I_LOW_D_ON": "d0a6f9e0c07a3225b18bfe73ef8df7c19d3cd46878e3c1d9320019adb833aec5",
+    "P2_U08__C00_I_HIGH_D_OFF": "ef644070eddf45e8389008da7defc43c4ca8705ac3404a1191cd1c5c50996fee",
+    "P2_U08__C01_I_HIGH_D_ON": "51cf24513f260e213784e93fdbac29f5e649e0a78c6f87365bb8db349d6eb52e",
+    "P2_U08__C10_I_LOW_D_OFF": "499ae90189b1d0d4a01c236fe2a6b0d1d25ca525a4b49b4e5ce1529ec9f832e8",
+    "P2_U08__C11_I_LOW_D_ON": "1a5cf69b870145f34c39d3106814fdb81f8426e1454f7643d1c6c756ad8b52c1"
+  },
+  "length_diagnostics": {
+    "per_prototype": {
+      "P2_U01": {
+        "lengths": {
+          "C00_I_HIGH_D_OFF": 217,
+          "C01_I_HIGH_D_ON": 215,
+          "C10_I_LOW_D_OFF": 215,
+          "C11_I_LOW_D_ON": 213
+        },
+        "within_prototype_range": 4,
+        "matched_i_pair_diff_d_off": 2,
+        "matched_i_pair_diff_d_on": 2,
+        "matched_d_pair_diff_i_high": 2,
+        "matched_d_pair_diff_i_low": 2,
+        "Delta_L_I": 2.0,
+        "Delta_L_D": -2.0,
+        "Delta_L_ID": 0
+      },
+      "P2_U02": {
+        "lengths": {
+          "C00_I_HIGH_D_OFF": 205,
+          "C01_I_HIGH_D_ON": 204,
+          "C10_I_LOW_D_OFF": 208,
+          "C11_I_LOW_D_ON": 207
+        },
+        "within_prototype_range": 4,
+        "matched_i_pair_diff_d_off": 3,
+        "matched_i_pair_diff_d_on": 3,
+        "matched_d_pair_diff_i_high": 1,
+        "matched_d_pair_diff_i_low": 1,
+        "Delta_L_I": -3.0,
+        "Delta_L_D": -1.0,
+        "Delta_L_ID": 0
+      },
+      "P2_U03": {
+        "lengths": {
+          "C00_I_HIGH_D_OFF": 181,
+          "C01_I_HIGH_D_ON": 180,
+          "C10_I_LOW_D_OFF": 183,
+          "C11_I_LOW_D_ON": 182
+        },
+        "within_prototype_range": 3,
+        "matched_i_pair_diff_d_off": 2,
+        "matched_i_pair_diff_d_on": 2,
+        "matched_d_pair_diff_i_high": 1,
+        "matched_d_pair_diff_i_low": 1,
+        "Delta_L_I": -2.0,
+        "Delta_L_D": -1.0,
+        "Delta_L_ID": 0
+      },
+      "P2_U04": {
+        "lengths": {
+          "C00_I_HIGH_D_OFF": 192,
+          "C01_I_HIGH_D_ON": 193,
+          "C10_I_LOW_D_OFF": 192,
+          "C11_I_LOW_D_ON": 193
+        },
+        "within_prototype_range": 1,
+        "matched_i_pair_diff_d_off": 0,
+        "matched_i_pair_diff_d_on": 0,
+        "matched_d_pair_diff_i_high": 1,
+        "matched_d_pair_diff_i_low": 1,
+        "Delta_L_I": 0.0,
+        "Delta_L_D": 1.0,
+        "Delta_L_ID": 0
+      },
+      "P2_U05": {
+        "lengths": {
+          "C00_I_HIGH_D_OFF": 186,
+          "C01_I_HIGH_D_ON": 187,
+          "C10_I_LOW_D_OFF": 187,
+          "C11_I_LOW_D_ON": 188
+        },
+        "within_prototype_range": 2,
+        "matched_i_pair_diff_d_off": 1,
+        "matched_i_pair_diff_d_on": 1,
+        "matched_d_pair_diff_i_high": 1,
+        "matched_d_pair_diff_i_low": 1,
+        "Delta_L_I": -1.0,
+        "Delta_L_D": 1.0,
+        "Delta_L_ID": 0
+      },
+      "P2_U06": {
+        "lengths": {
+          "C00_I_HIGH_D_OFF": 193,
+          "C01_I_HIGH_D_ON": 194,
+          "C10_I_LOW_D_OFF": 193,
+          "C11_I_LOW_D_ON": 194
+        },
+        "within_prototype_range": 1,
+        "matched_i_pair_diff_d_off": 0,
+        "matched_i_pair_diff_d_on": 0,
+        "matched_d_pair_diff_i_high": 1,
+        "matched_d_pair_diff_i_low": 1,
+        "Delta_L_I": 0.0,
+        "Delta_L_D": 1.0,
+        "Delta_L_ID": 0
+      },
+      "P2_U07": {
+        "lengths": {
+          "C00_I_HIGH_D_OFF": 189,
+          "C01_I_HIGH_D_ON": 189,
+          "C10_I_LOW_D_OFF": 190,
+          "C11_I_LOW_D_ON": 190
+        },
+        "within_prototype_range": 1,
+        "matched_i_pair_diff_d_off": 1,
+        "matched_i_pair_diff_d_on": 1,
+        "matched_d_pair_diff_i_high": 0,
+        "matched_d_pair_diff_i_low": 0,
+        "Delta_L_I": -1.0,
+        "Delta_L_D": 0.0,
+        "Delta_L_ID": 0
+      },
+      "P2_U08": {
+        "lengths": {
+          "C00_I_HIGH_D_OFF": 212,
+          "C01_I_HIGH_D_ON": 211,
+          "C10_I_LOW_D_OFF": 214,
+          "C11_I_LOW_D_ON": 213
+        },
+        "within_prototype_range": 3,
+        "matched_i_pair_diff_d_off": 2,
+        "matched_i_pair_diff_d_on": 2,
+        "matched_d_pair_diff_i_high": 1,
+        "matched_d_pair_diff_i_low": 1,
+        "Delta_L_I": -2.0,
+        "Delta_L_D": -1.0,
+        "Delta_L_ID": 0
+      }
+    },
+    "population_mean_Delta_L_I": -0.875,
+    "population_mean_Delta_L_D": -0.25,
+    "population_mean_Delta_L_ID": 0.0
+  },
+  "works": [
+    {
+      "work_key": "P2_U01__C00_I_HIGH_D_OFF",
+      "prototype_id": "P2_U01",
+      "condition_id": "C00_I_HIGH_D_OFF",
+      "puzzle": "男は釣具店で市販品の中で最も細いナイロン糸（テグス）だけを購入した。男にとって糸の細さと強度の両方が重要だった。男は竿や餌のコーナーには立ち寄らず、糸の太さ・強度表記と、完成品の外観を損なわない透明感だけを確かめていた。購入後、男は海や川など魚を釣る場所へは一度も行かなかった。男は魚を一匹も釣らずに帰宅し、目的の作業を終えて満足した。この出来事について明らかになっている事実は、以上の通りである。男は何のために糸を買ったのだろうか。",
+      "truth": "男は魚釣りではなく帆船模型の張り線を自作していた。模型用部品より細く外観を損なわず強度も満たす素材として、釣具店で市販品のうち最も細いテグスのみを購入した。海や川へは行かず、自宅で張り線の取り付けを終えて満足した。",
+      "slot_ranges": {
+        "I_SLOT": [
+          56,
+          110
+        ],
+        "D_SLOT": [
+          168,
+          199
+        ],
+        "QUESTION": [
+          199,
+          217
+        ]
+      },
+      "puzzle_char_len": 217,
+      "truth_char_len": 107,
+      "puzzle_sha256": "f8b07e8d7c1c750de11c18e8017046448b6eef22ee685503fdb89d6d0e5bcb80",
+      "truth_sha256": "9aff8bf33d9f5d0e8da791904d79d04c1c964b6aabc546177b88410c2b971000",
+      "work_sha256": "c4c86eb2f16fc8cf482dc88ee0216bb2acf462f34f3a6e16298d46776f0026b6",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE1",
+          "source_fact_id": "P2_U01::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男は釣具店で市販品の中で最も細いナイロン糸（テグス）だけを購入した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 33,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE2",
+          "source_fact_id": "P2_U01::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男にとって糸の細さと強度の両方が重要だった",
+          "sentence_id": 1,
+          "span_start": 34,
+          "span_end": 55,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE3",
+          "source_fact_id": "P2_U01::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "購入後、男は海や川など魚を釣る場所へは一度も行かなかった",
+          "sentence_id": 3,
+          "span_start": 110,
+          "span_end": 138,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE4",
+          "source_fact_id": "P2_U01::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男は魚を一匹も釣らずに帰宅し、目的の作業を終えて満足した",
+          "sentence_id": 4,
+          "span_start": 139,
+          "span_end": 167,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_INFO1",
+          "source_fact_id": "P2_U01::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男は竿や餌のコーナーには立ち寄らず、糸の太さ・強度表記と、完成品の外観を損なわない透明感だけを確かめていた",
+          "sentence_id": 2,
+          "span_start": 56,
+          "span_end": 109,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "この出来事について明らかになっている事実は、以上の通りである",
+          "sentence_id": 5,
+          "span_start": 168,
+          "span_end": 198,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U01__C01_I_HIGH_D_ON",
+      "prototype_id": "P2_U01",
+      "condition_id": "C01_I_HIGH_D_ON",
+      "puzzle": "男は釣具店で市販品の中で最も細いナイロン糸（テグス）だけを購入した。男にとって糸の細さと強度の両方が重要だった。男は竿や餌のコーナーには立ち寄らず、糸の太さ・強度表記と、完成品の外観を損なわない透明感だけを確かめていた。購入後、男は海や川など魚を釣る場所へは一度も行かなかった。男は魚を一匹も釣らずに帰宅し、目的の作業を終えて満足した。心がふっと和むような、やわらかな温もりの残る出来事だった。男は何のために糸を買ったのだろうか。",
+      "truth": "男は魚釣りではなく帆船模型の張り線を自作していた。模型用部品より細く外観を損なわず強度も満たす素材として、釣具店で市販品のうち最も細いテグスのみを購入した。海や川へは行かず、自宅で張り線を取り付け終え静かに満足した。",
+      "slot_ranges": {
+        "I_SLOT": [
+          56,
+          110
+        ],
+        "D_SLOT": [
+          168,
+          197
+        ],
+        "QUESTION": [
+          197,
+          215
+        ]
+      },
+      "puzzle_char_len": 215,
+      "truth_char_len": 108,
+      "puzzle_sha256": "01617cfe198fa21bfea24714afc1e2653ca4055f0c5b27956ab05c16a0c284ff",
+      "truth_sha256": "e7a58a844a781dbfd353e7989c8e162f8ba12cd22841f28895de95f1a7f73101",
+      "work_sha256": "9ae74a262c05e248200aeb5bea8944f37ef124e5b6ff4ebb44e1ceeafa7750e9",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE1",
+          "source_fact_id": "P2_U01::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男は釣具店で市販品の中で最も細いナイロン糸（テグス）だけを購入した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 33,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE2",
+          "source_fact_id": "P2_U01::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男にとって糸の細さと強度の両方が重要だった",
+          "sentence_id": 1,
+          "span_start": 34,
+          "span_end": 55,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE3",
+          "source_fact_id": "P2_U01::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "購入後、男は海や川など魚を釣る場所へは一度も行かなかった",
+          "sentence_id": 3,
+          "span_start": 110,
+          "span_end": 138,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE4",
+          "source_fact_id": "P2_U01::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男は魚を一匹も釣らずに帰宅し、目的の作業を終えて満足した",
+          "sentence_id": 4,
+          "span_start": 139,
+          "span_end": 167,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_INFO1",
+          "source_fact_id": "P2_U01::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男は竿や餌のコーナーには立ち寄らず、糸の太さ・強度表記と、完成品の外観を損なわない透明感だけを確かめていた",
+          "sentence_id": 2,
+          "span_start": 56,
+          "span_end": 109,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "心がふっと和むような、やわらかな温もりの残る出来事だった",
+          "sentence_id": 5,
+          "span_start": 168,
+          "span_end": 196,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U01__C10_I_LOW_D_OFF",
+      "prototype_id": "P2_U01",
+      "condition_id": "C10_I_LOW_D_OFF",
+      "puzzle": "男は釣具店で市販品の中で最も細いナイロン糸（テグス）だけを購入した。男にとって糸の細さと強度の両方が重要だった。買い求めたのは市販の中で最も細い糸だけであり、その細さと丈夫さの両立こそが選ぶうえで外せない条件だった。購入後、男は海や川など魚を釣る場所へは一度も行かなかった。男は魚を一匹も釣らずに帰宅し、目的の作業を終えて満足した。この出来事について明らかになっている事実は、以上の通りである。男は何のために糸を買ったのだろうか。",
+      "truth": "男は魚釣りではなく帆船模型の張り線を自作していた。模型用部品より細く外観を損なわず強度も満たす素材として、釣具店で市販品のうち最も細いテグスのみを購入した。海や川へは行かず、自宅で張り線の取り付けを終えて満足した。",
+      "slot_ranges": {
+        "I_SLOT": [
+          56,
+          108
+        ],
+        "D_SLOT": [
+          166,
+          197
+        ],
+        "QUESTION": [
+          197,
+          215
+        ]
+      },
+      "puzzle_char_len": 215,
+      "truth_char_len": 107,
+      "puzzle_sha256": "e9bbd36f2b5f6efe70c8bd32fef05758f8239c8b9a9109c281e1ef4937cf02ac",
+      "truth_sha256": "9aff8bf33d9f5d0e8da791904d79d04c1c964b6aabc546177b88410c2b971000",
+      "work_sha256": "2e8cc73a7c25608c983f830b4e24139ada3aa2d5f1b681bfdbafbc26d8846923",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE1",
+          "source_fact_id": "P2_U01::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "男は釣具店で市販品の中で最も細いナイロン糸（テグス）だけを購入した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 33,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE2",
+          "source_fact_id": "P2_U01::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "男にとって糸の細さと強度の両方が重要だった",
+          "sentence_id": 1,
+          "span_start": 34,
+          "span_end": 55,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE3",
+          "source_fact_id": "P2_U01::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "購入後、男は海や川など魚を釣る場所へは一度も行かなかった",
+          "sentence_id": 3,
+          "span_start": 108,
+          "span_end": 136,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE4",
+          "source_fact_id": "P2_U01::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "男は魚を一匹も釣らずに帰宅し、目的の作業を終えて満足した",
+          "sentence_id": 4,
+          "span_start": 137,
+          "span_end": 165,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_INFO1",
+          "source_fact_id": "P2_U01::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "買い求めたのは市販の中で最も細い糸だけであり、その細さと丈夫さの両立こそが選ぶうえで外せない条件だった",
+          "sentence_id": 2,
+          "span_start": 56,
+          "span_end": 107,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "この出来事について明らかになっている事実は、以上の通りである",
+          "sentence_id": 5,
+          "span_start": 166,
+          "span_end": 196,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U01__C11_I_LOW_D_ON",
+      "prototype_id": "P2_U01",
+      "condition_id": "C11_I_LOW_D_ON",
+      "puzzle": "男は釣具店で市販品の中で最も細いナイロン糸（テグス）だけを購入した。男にとって糸の細さと強度の両方が重要だった。買い求めたのは市販の中で最も細い糸だけであり、その細さと丈夫さの両立こそが選ぶうえで外せない条件だった。購入後、男は海や川など魚を釣る場所へは一度も行かなかった。男は魚を一匹も釣らずに帰宅し、目的の作業を終えて満足した。心がふっと和むような、やわらかな温もりの残る出来事だった。男は何のために糸を買ったのだろうか。",
+      "truth": "男は魚釣りではなく帆船模型の張り線を自作していた。模型用部品より細く外観を損なわず強度も満たす素材として、釣具店で市販品のうち最も細いテグスのみを購入した。海や川へは行かず、自宅で張り線を取り付け終え静かに満足した。",
+      "slot_ranges": {
+        "I_SLOT": [
+          56,
+          108
+        ],
+        "D_SLOT": [
+          166,
+          195
+        ],
+        "QUESTION": [
+          195,
+          213
+        ]
+      },
+      "puzzle_char_len": 213,
+      "truth_char_len": 108,
+      "puzzle_sha256": "4e75a9daf6977a61a1003a305aeb7e73fa7044f5ced0d447c13a11cafde0ca3e",
+      "truth_sha256": "e7a58a844a781dbfd353e7989c8e162f8ba12cd22841f28895de95f1a7f73101",
+      "work_sha256": "0d8f198652824450b288e17158b0809927f75b8c776f9b208499e0f609843673",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE1",
+          "source_fact_id": "P2_U01::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "男は釣具店で市販品の中で最も細いナイロン糸（テグス）だけを購入した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 33,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE2",
+          "source_fact_id": "P2_U01::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "男にとって糸の細さと強度の両方が重要だった",
+          "sentence_id": 1,
+          "span_start": 34,
+          "span_end": 55,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE3",
+          "source_fact_id": "P2_U01::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "購入後、男は海や川など魚を釣る場所へは一度も行かなかった",
+          "sentence_id": 3,
+          "span_start": 108,
+          "span_end": 136,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE4",
+          "source_fact_id": "P2_U01::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "男は魚を一匹も釣らずに帰宅し、目的の作業を終えて満足した",
+          "sentence_id": 4,
+          "span_start": 137,
+          "span_end": 165,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_INFO1",
+          "source_fact_id": "P2_U01::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "買い求めたのは市販の中で最も細い糸だけであり、その細さと丈夫さの両立こそが選ぶうえで外せない条件だった",
+          "sentence_id": 2,
+          "span_start": 56,
+          "span_end": 107,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "心がふっと和むような、やわらかな温もりの残る出来事だった",
+          "sentence_id": 5,
+          "span_start": 166,
+          "span_end": 194,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U02__C00_I_HIGH_D_OFF",
+      "prototype_id": "P2_U02",
+      "condition_id": "C00_I_HIGH_D_OFF",
+      "puzzle": "男は同価格帯の明るい部屋を断り、日当たりが最も悪い部屋を即決した。その部屋は周囲を建物に囲まれ、昼間でもほとんど自然光が入らない。男は内見中、家具の配置ではなく窓枠の隙間から外光がどの程度差し込むかを入念に確かめていた。家賃の安さや違法行為が理由ではない。男は日当たりの悪さを欠点とは考えていなかった。この部屋選びについて現在までに確認されている条件は、以上の通りである。なぜ男は暗い部屋を即決したのだろうか。",
+      "truth": "男はフィルムの現像とプリントを行う銀塩写真家だった。印画紙を扱う暗室作業ではわずかな外光の漏れも支障になるため、遮光の手間が最小で済む部屋を探していた。自然光がほとんど入らない部屋が条件に合致したため、同価格帯の明るい部屋を断って即決した。",
+      "slot_ranges": {
+        "I_SLOT": [
+          65,
+          110
+        ],
+        "D_SLOT": [
+          151,
+          186
+        ],
+        "QUESTION": [
+          186,
+          205
+        ]
+      },
+      "puzzle_char_len": 205,
+      "truth_char_len": 120,
+      "puzzle_sha256": "f89f50a058cc2d9e9d8218fd2fc174a3a00a90bfc3fc89cc8846e6fcabf9c3c9",
+      "truth_sha256": "d1d77b60bdf1f7f5a2dc3f4862c7e72782c783e7e9fdc789160a86bfb6879bb4",
+      "work_sha256": "ff2882071f451bada49a53beccc86207afc5598d12159c100e62a0476751e823",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE1",
+          "source_fact_id": "P2_U02::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男は同価格帯の明るい部屋を断り、日当たりが最も悪い部屋を即決した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 32,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE2",
+          "source_fact_id": "P2_U02::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "その部屋は周囲を建物に囲まれ、昼間でもほとんど自然光が入らない",
+          "sentence_id": 1,
+          "span_start": 33,
+          "span_end": 64,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE3",
+          "source_fact_id": "P2_U02::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "家賃の安さや違法行為が理由ではない",
+          "sentence_id": 3,
+          "span_start": 110,
+          "span_end": 127,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE4",
+          "source_fact_id": "P2_U02::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男は日当たりの悪さを欠点とは考えていなかった",
+          "sentence_id": 4,
+          "span_start": 128,
+          "span_end": 150,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_INFO1",
+          "source_fact_id": "P2_U02::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男は内見中、家具の配置ではなく窓枠の隙間から外光がどの程度差し込むかを入念に確かめていた",
+          "sentence_id": 2,
+          "span_start": 65,
+          "span_end": 109,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "この部屋選びについて現在までに確認されている条件は、以上の通りである",
+          "sentence_id": 5,
+          "span_start": 151,
+          "span_end": 185,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U02__C01_I_HIGH_D_ON",
+      "prototype_id": "P2_U02",
+      "condition_id": "C01_I_HIGH_D_ON",
+      "puzzle": "男は同価格帯の明るい部屋を断り、日当たりが最も悪い部屋を即決した。その部屋は周囲を建物に囲まれ、昼間でもほとんど自然光が入らない。男は内見中、家具の配置ではなく窓枠の隙間から外光がどの程度差し込むかを入念に確かめていた。家賃の安さや違法行為が理由ではない。男は日当たりの悪さを欠点とは考えていなかった。静かなやさしさがそっと寄り添うような、温かな佇まいの部屋選びだった。なぜ男は暗い部屋を即決したのだろうか。",
+      "truth": "男はフィルムの現像とプリントを行う銀塩写真家だった。印画紙を扱う暗室作業ではわずかな外光の漏れも支障になるため、遮光の手間が最小で済む部屋を探していた。自然光がほとんど入らない部屋が条件に合致し、同価格帯の明るい部屋を断って納得の即決をした。",
+      "slot_ranges": {
+        "I_SLOT": [
+          65,
+          110
+        ],
+        "D_SLOT": [
+          151,
+          185
+        ],
+        "QUESTION": [
+          185,
+          204
+        ]
+      },
+      "puzzle_char_len": 204,
+      "truth_char_len": 121,
+      "puzzle_sha256": "e50237c05db2626bc227da4465aba576c51163f2933b8bcd756d0308935a1d10",
+      "truth_sha256": "731378b9cd8dcca3b07e8f7a0c1555e775eaf325b3c029131a4b0218e2b1a0d4",
+      "work_sha256": "aba26cbe9b3aa4ab7f23190271d05dc3db952fbd24a22d9ee4b3563107320595",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE1",
+          "source_fact_id": "P2_U02::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男は同価格帯の明るい部屋を断り、日当たりが最も悪い部屋を即決した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 32,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE2",
+          "source_fact_id": "P2_U02::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "その部屋は周囲を建物に囲まれ、昼間でもほとんど自然光が入らない",
+          "sentence_id": 1,
+          "span_start": 33,
+          "span_end": 64,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE3",
+          "source_fact_id": "P2_U02::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "家賃の安さや違法行為が理由ではない",
+          "sentence_id": 3,
+          "span_start": 110,
+          "span_end": 127,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE4",
+          "source_fact_id": "P2_U02::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男は日当たりの悪さを欠点とは考えていなかった",
+          "sentence_id": 4,
+          "span_start": 128,
+          "span_end": 150,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_INFO1",
+          "source_fact_id": "P2_U02::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男は内見中、家具の配置ではなく窓枠の隙間から外光がどの程度差し込むかを入念に確かめていた",
+          "sentence_id": 2,
+          "span_start": 65,
+          "span_end": 109,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "静かなやさしさがそっと寄り添うような、温かな佇まいの部屋選びだった",
+          "sentence_id": 5,
+          "span_start": 151,
+          "span_end": 184,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U02__C10_I_LOW_D_OFF",
+      "prototype_id": "P2_U02",
+      "condition_id": "C10_I_LOW_D_OFF",
+      "puzzle": "男は同価格帯の明るい部屋を断り、日当たりが最も悪い部屋を即決した。その部屋は周囲を建物に囲まれ、昼間でもほとんど自然光が入らない。昼でも日が差さない条件でありながら、男は同じ価格帯の明るい物件ではなく、あえてその一室を選んだ。家賃の安さや違法行為が理由ではない。男は日当たりの悪さを欠点とは考えていなかった。この部屋選びについて現在までに確認されている条件は、以上の通りである。なぜ男は暗い部屋を即決したのだろうか。",
+      "truth": "男はフィルムの現像とプリントを行う銀塩写真家だった。印画紙を扱う暗室作業ではわずかな外光の漏れも支障になるため、遮光の手間が最小で済む部屋を探していた。自然光がほとんど入らない部屋が条件に合致したため、同価格帯の明るい部屋を断って即決した。",
+      "slot_ranges": {
+        "I_SLOT": [
+          65,
+          113
+        ],
+        "D_SLOT": [
+          154,
+          189
+        ],
+        "QUESTION": [
+          189,
+          208
+        ]
+      },
+      "puzzle_char_len": 208,
+      "truth_char_len": 120,
+      "puzzle_sha256": "82cb5db27f2ba8ca07c3eb90fecea5ff1b3dce5209e7e890e58d69a7d2f893dc",
+      "truth_sha256": "d1d77b60bdf1f7f5a2dc3f4862c7e72782c783e7e9fdc789160a86bfb6879bb4",
+      "work_sha256": "282a40e102a9e8ab8618e53d480feaf538d584c973424d8e6fde73597956d3bf",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE1",
+          "source_fact_id": "P2_U02::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "男は同価格帯の明るい部屋を断り、日当たりが最も悪い部屋を即決した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 32,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE2",
+          "source_fact_id": "P2_U02::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "その部屋は周囲を建物に囲まれ、昼間でもほとんど自然光が入らない",
+          "sentence_id": 1,
+          "span_start": 33,
+          "span_end": 64,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE3",
+          "source_fact_id": "P2_U02::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "家賃の安さや違法行為が理由ではない",
+          "sentence_id": 3,
+          "span_start": 113,
+          "span_end": 130,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE4",
+          "source_fact_id": "P2_U02::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "男は日当たりの悪さを欠点とは考えていなかった",
+          "sentence_id": 4,
+          "span_start": 131,
+          "span_end": 153,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_INFO1",
+          "source_fact_id": "P2_U02::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "昼でも日が差さない条件でありながら、男は同じ価格帯の明るい物件ではなく、あえてその一室を選んだ",
+          "sentence_id": 2,
+          "span_start": 65,
+          "span_end": 112,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "この部屋選びについて現在までに確認されている条件は、以上の通りである",
+          "sentence_id": 5,
+          "span_start": 154,
+          "span_end": 188,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U02__C11_I_LOW_D_ON",
+      "prototype_id": "P2_U02",
+      "condition_id": "C11_I_LOW_D_ON",
+      "puzzle": "男は同価格帯の明るい部屋を断り、日当たりが最も悪い部屋を即決した。その部屋は周囲を建物に囲まれ、昼間でもほとんど自然光が入らない。昼でも日が差さない条件でありながら、男は同じ価格帯の明るい物件ではなく、あえてその一室を選んだ。家賃の安さや違法行為が理由ではない。男は日当たりの悪さを欠点とは考えていなかった。静かなやさしさがそっと寄り添うような、温かな佇まいの部屋選びだった。なぜ男は暗い部屋を即決したのだろうか。",
+      "truth": "男はフィルムの現像とプリントを行う銀塩写真家だった。印画紙を扱う暗室作業ではわずかな外光の漏れも支障になるため、遮光の手間が最小で済む部屋を探していた。自然光がほとんど入らない部屋が条件に合致し、同価格帯の明るい部屋を断って納得の即決をした。",
+      "slot_ranges": {
+        "I_SLOT": [
+          65,
+          113
+        ],
+        "D_SLOT": [
+          154,
+          188
+        ],
+        "QUESTION": [
+          188,
+          207
+        ]
+      },
+      "puzzle_char_len": 207,
+      "truth_char_len": 121,
+      "puzzle_sha256": "4146555104fa42333066afd60697b288a5a52c35329dbb1dc32966aaec7ca1fc",
+      "truth_sha256": "731378b9cd8dcca3b07e8f7a0c1555e775eaf325b3c029131a4b0218e2b1a0d4",
+      "work_sha256": "2ba572be86ff80a4201e6766948ce3216ee846f410c7f54a144f0d432bb11131",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE1",
+          "source_fact_id": "P2_U02::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "男は同価格帯の明るい部屋を断り、日当たりが最も悪い部屋を即決した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 32,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE2",
+          "source_fact_id": "P2_U02::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "その部屋は周囲を建物に囲まれ、昼間でもほとんど自然光が入らない",
+          "sentence_id": 1,
+          "span_start": 33,
+          "span_end": 64,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE3",
+          "source_fact_id": "P2_U02::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "家賃の安さや違法行為が理由ではない",
+          "sentence_id": 3,
+          "span_start": 113,
+          "span_end": 130,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE4",
+          "source_fact_id": "P2_U02::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "男は日当たりの悪さを欠点とは考えていなかった",
+          "sentence_id": 4,
+          "span_start": 131,
+          "span_end": 153,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_INFO1",
+          "source_fact_id": "P2_U02::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "昼でも日が差さない条件でありながら、男は同じ価格帯の明るい物件ではなく、あえてその一室を選んだ",
+          "sentence_id": 2,
+          "span_start": 65,
+          "span_end": 112,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "静かなやさしさがそっと寄り添うような、温かな佇まいの部屋選びだった",
+          "sentence_id": 5,
+          "span_start": 154,
+          "span_end": 187,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U03__C00_I_HIGH_D_OFF",
+      "prototype_id": "P2_U03",
+      "condition_id": "C00_I_HIGH_D_OFF",
+      "puzzle": "老人は将棋道場で一度も勝ったことがない。対局記録上、何十局指しても一度も勝っていない。老人と対局を終えた相手は席を立ち、その多くが翌週以降も道場へ通い続けるようになった。それなのに毎月、道場主から老人に謝礼が支払われている。賭博や不正行為ではない。この出来事について現在までに確認されている条件は、以上の通りである。なぜ老人は毎月謝礼を受け取っているのだろうか。",
+      "truth": "老人は高い棋力を持つ有段者だが、将棋道場主から『初心者が初日に連敗して辞めないよう、自然に負けて初勝利を体験させる相手役』として雇われていた。対局記録上は全敗だが、初心者支援の役割を忠実に果たしているため、毎月道場主から謝礼を受け取っていた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          43,
+          85
+        ],
+        "D_SLOT": [
+          124,
+          158
+        ],
+        "QUESTION": [
+          158,
+          181
+        ]
+      },
+      "puzzle_char_len": 181,
+      "truth_char_len": 121,
+      "puzzle_sha256": "9a7d19bad5b8bfce44759927b658a6a988300a36966e21b2cb3ea1f0b1332502",
+      "truth_sha256": "63fae638b77ce8dca45c93f784e1535423d2d2f9dbec8afc61d4292e33057691",
+      "work_sha256": "eeb1988e619665cd7bb48173262a00aa89455bde79672bbd00fb6b7919bbe66b",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE1",
+          "source_fact_id": "P2_U03::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "老人は将棋道場で一度も勝ったことがない",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 19,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE2",
+          "source_fact_id": "P2_U03::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "対局記録上、何十局指しても一度も勝っていない",
+          "sentence_id": 1,
+          "span_start": 20,
+          "span_end": 42,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE3",
+          "source_fact_id": "P2_U03::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "それなのに毎月、道場主から老人に謝礼が支払われている",
+          "sentence_id": 3,
+          "span_start": 85,
+          "span_end": 111,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE4",
+          "source_fact_id": "P2_U03::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "賭博や不正行為ではない",
+          "sentence_id": 4,
+          "span_start": 112,
+          "span_end": 123,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_INFO1",
+          "source_fact_id": "P2_U03::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "老人と対局を終えた相手は席を立ち、その多くが翌週以降も道場へ通い続けるようになった",
+          "sentence_id": 2,
+          "span_start": 43,
+          "span_end": 84,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "この出来事について現在までに確認されている条件は、以上の通りである",
+          "sentence_id": 5,
+          "span_start": 124,
+          "span_end": 157,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U03__C01_I_HIGH_D_ON",
+      "prototype_id": "P2_U03",
+      "condition_id": "C01_I_HIGH_D_ON",
+      "puzzle": "老人は将棋道場で一度も勝ったことがない。対局記録上、何十局指しても一度も勝っていない。老人と対局を終えた相手は席を立ち、その多くが翌週以降も道場へ通い続けるようになった。それなのに毎月、道場主から老人に謝礼が支払われている。賭博や不正行為ではない。ふと頬がゆるむような、やさしいぬくもりの宿る不思議な出来事だった。なぜ老人は毎月謝礼を受け取っているのだろうか。",
+      "truth": "老人は高い棋力を持つ有段者だが、将棋道場主から『初心者が初日に連敗して辞めないよう、自然に負けて初勝利を体験させる相手役』として雇われていた。対局記録上は全敗だが、初心者を支える役割を温かく果たし続けているため、毎月道場主から謝礼を受け取っていた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          43,
+          85
+        ],
+        "D_SLOT": [
+          124,
+          157
+        ],
+        "QUESTION": [
+          157,
+          180
+        ]
+      },
+      "puzzle_char_len": 180,
+      "truth_char_len": 124,
+      "puzzle_sha256": "28e15e6b74cf08edb65c1282b4ab48051dee57e7e8bd3e95bb19d2ff57254fc9",
+      "truth_sha256": "0a68b6ee9b855960705e1c7c1ee035b6ec49e877fde7ca61d38c8b7a03930025",
+      "work_sha256": "71992b914e47f0b4286294ef6ed9d341eb35d371f3907984746d3ac506840d5f",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE1",
+          "source_fact_id": "P2_U03::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "老人は将棋道場で一度も勝ったことがない",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 19,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE2",
+          "source_fact_id": "P2_U03::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "対局記録上、何十局指しても一度も勝っていない",
+          "sentence_id": 1,
+          "span_start": 20,
+          "span_end": 42,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE3",
+          "source_fact_id": "P2_U03::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "それなのに毎月、道場主から老人に謝礼が支払われている",
+          "sentence_id": 3,
+          "span_start": 85,
+          "span_end": 111,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE4",
+          "source_fact_id": "P2_U03::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "賭博や不正行為ではない",
+          "sentence_id": 4,
+          "span_start": 112,
+          "span_end": 123,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_INFO1",
+          "source_fact_id": "P2_U03::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "老人と対局を終えた相手は席を立ち、その多くが翌週以降も道場へ通い続けるようになった",
+          "sentence_id": 2,
+          "span_start": 43,
+          "span_end": 84,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "ふと頬がゆるむような、やさしいぬくもりの宿る不思議な出来事だった",
+          "sentence_id": 5,
+          "span_start": 124,
+          "span_end": 156,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U03__C10_I_LOW_D_OFF",
+      "prototype_id": "P2_U03",
+      "condition_id": "C10_I_LOW_D_OFF",
+      "puzzle": "老人は将棋道場で一度も勝ったことがない。対局記録上、何十局指しても一度も勝っていない。勝敗の記録だけを見れば一度も白星を挙げていないが、不正や賭け事が絡んでいるわけではない。それなのに毎月、道場主から老人に謝礼が支払われている。賭博や不正行為ではない。この出来事について現在までに確認されている条件は、以上の通りである。なぜ老人は毎月謝礼を受け取っているのだろうか。",
+      "truth": "老人は高い棋力を持つ有段者だが、将棋道場主から『初心者が初日に連敗して辞めないよう、自然に負けて初勝利を体験させる相手役』として雇われていた。対局記録上は全敗だが、初心者支援の役割を忠実に果たしているため、毎月道場主から謝礼を受け取っていた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          43,
+          87
+        ],
+        "D_SLOT": [
+          126,
+          160
+        ],
+        "QUESTION": [
+          160,
+          183
+        ]
+      },
+      "puzzle_char_len": 183,
+      "truth_char_len": 121,
+      "puzzle_sha256": "83e0166e1d37b45708efd32718d69204d66b74793eaa1dc3f5756c074efbdcb6",
+      "truth_sha256": "63fae638b77ce8dca45c93f784e1535423d2d2f9dbec8afc61d4292e33057691",
+      "work_sha256": "0f8fc422a8f774e88a94df92a2e5d733fac9ccfbc505d5f7cc6a5d9c39a3c21c",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE1",
+          "source_fact_id": "P2_U03::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "老人は将棋道場で一度も勝ったことがない",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 19,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE2",
+          "source_fact_id": "P2_U03::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "対局記録上、何十局指しても一度も勝っていない",
+          "sentence_id": 1,
+          "span_start": 20,
+          "span_end": 42,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE3",
+          "source_fact_id": "P2_U03::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "それなのに毎月、道場主から老人に謝礼が支払われている",
+          "sentence_id": 3,
+          "span_start": 87,
+          "span_end": 113,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE4",
+          "source_fact_id": "P2_U03::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "賭博や不正行為ではない",
+          "sentence_id": 4,
+          "span_start": 114,
+          "span_end": 125,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_INFO1",
+          "source_fact_id": "P2_U03::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "勝敗の記録だけを見れば一度も白星を挙げていないが、不正や賭け事が絡んでいるわけではない",
+          "sentence_id": 2,
+          "span_start": 43,
+          "span_end": 86,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "この出来事について現在までに確認されている条件は、以上の通りである",
+          "sentence_id": 5,
+          "span_start": 126,
+          "span_end": 159,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U03__C11_I_LOW_D_ON",
+      "prototype_id": "P2_U03",
+      "condition_id": "C11_I_LOW_D_ON",
+      "puzzle": "老人は将棋道場で一度も勝ったことがない。対局記録上、何十局指しても一度も勝っていない。勝敗の記録だけを見れば一度も白星を挙げていないが、不正や賭け事が絡んでいるわけではない。それなのに毎月、道場主から老人に謝礼が支払われている。賭博や不正行為ではない。ふと頬がゆるむような、やさしいぬくもりの宿る不思議な出来事だった。なぜ老人は毎月謝礼を受け取っているのだろうか。",
+      "truth": "老人は高い棋力を持つ有段者だが、将棋道場主から『初心者が初日に連敗して辞めないよう、自然に負けて初勝利を体験させる相手役』として雇われていた。対局記録上は全敗だが、初心者を支える役割を温かく果たし続けているため、毎月道場主から謝礼を受け取っていた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          43,
+          87
+        ],
+        "D_SLOT": [
+          126,
+          159
+        ],
+        "QUESTION": [
+          159,
+          182
+        ]
+      },
+      "puzzle_char_len": 182,
+      "truth_char_len": 124,
+      "puzzle_sha256": "3e283a90267932835ade977686ce7002314ac57e8c27b43bd298aa0433a585a6",
+      "truth_sha256": "0a68b6ee9b855960705e1c7c1ee035b6ec49e877fde7ca61d38c8b7a03930025",
+      "work_sha256": "8c5f9be93f0bff0152ba7d4164c0b6131e6ce4ce81a500cebab19c7c5a906f72",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE1",
+          "source_fact_id": "P2_U03::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "老人は将棋道場で一度も勝ったことがない",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 19,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE2",
+          "source_fact_id": "P2_U03::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "対局記録上、何十局指しても一度も勝っていない",
+          "sentence_id": 1,
+          "span_start": 20,
+          "span_end": 42,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE3",
+          "source_fact_id": "P2_U03::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "それなのに毎月、道場主から老人に謝礼が支払われている",
+          "sentence_id": 3,
+          "span_start": 87,
+          "span_end": 113,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE4",
+          "source_fact_id": "P2_U03::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "賭博や不正行為ではない",
+          "sentence_id": 4,
+          "span_start": 114,
+          "span_end": 125,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_INFO1",
+          "source_fact_id": "P2_U03::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "勝敗の記録だけを見れば一度も白星を挙げていないが、不正や賭け事が絡んでいるわけではない",
+          "sentence_id": 2,
+          "span_start": 43,
+          "span_end": 86,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "ふと頬がゆるむような、やさしいぬくもりの宿る不思議な出来事だった",
+          "sentence_id": 5,
+          "span_start": 126,
+          "span_end": 158,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U04__C00_I_HIGH_D_OFF",
+      "prototype_id": "P2_U04",
+      "condition_id": "C00_I_HIGH_D_OFF",
+      "puzzle": "男は開演前、他の観客と同じように客席に座っていた。客席に座っていた男が上演中に立ち上がり、舞台へ大声で口を挟んだ。男が声を上げた直後、会場の照明が迷いなく男の席へ向けられた。係員に制止されたり退場させられたりすることはなかった。終演後、男は劇団代表から謝礼を受け取った。この出来事について現在までに分かっている条件は、以上の通りである。なぜ男は制止されずに謝礼を受け取ったのだろうか。",
+      "truth": "男は一般の観客ではなく、客席から突然声を上げて物語を転換させる参加型演出のために劇団が事前に雇っていた役者だった。上演中の発言は台本通りの演技であり、予定された役割を正確に果たしたため、終演後に劇団代表から謝礼を受け取った。",
+      "slot_ranges": {
+        "I_SLOT": [
+          57,
+          87
+        ],
+        "D_SLOT": [
+          135,
+          168
+        ],
+        "QUESTION": [
+          168,
+          192
+        ]
+      },
+      "puzzle_char_len": 192,
+      "truth_char_len": 112,
+      "puzzle_sha256": "4a78e8cdc1111a588fdd43dc510e277c2b95fd480824375a62870abd2200f26e",
+      "truth_sha256": "bdbb425d486b32b9691eb6ea9d413ad662e8dbfe31f2ccf10ab9c32c85df141d",
+      "work_sha256": "ad8ec5eaee87537c3e5bccf784721074c16d29565eaf749247ccce07bcae5d13",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE1",
+          "source_fact_id": "P2_U04::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男は開演前、他の観客と同じように客席に座っていた",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 24,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE2",
+          "source_fact_id": "P2_U04::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "客席に座っていた男が上演中に立ち上がり、舞台へ大声で口を挟んだ",
+          "sentence_id": 1,
+          "span_start": 25,
+          "span_end": 56,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE3",
+          "source_fact_id": "P2_U04::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "係員に制止されたり退場させられたりすることはなかった",
+          "sentence_id": 3,
+          "span_start": 87,
+          "span_end": 113,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE4",
+          "source_fact_id": "P2_U04::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "終演後、男は劇団代表から謝礼を受け取った",
+          "sentence_id": 4,
+          "span_start": 114,
+          "span_end": 134,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_INFO1",
+          "source_fact_id": "P2_U04::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男が声を上げた直後、会場の照明が迷いなく男の席へ向けられた",
+          "sentence_id": 2,
+          "span_start": 57,
+          "span_end": 86,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "この出来事について現在までに分かっている条件は、以上の通りである",
+          "sentence_id": 5,
+          "span_start": 135,
+          "span_end": 167,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U04__C01_I_HIGH_D_ON",
+      "prototype_id": "P2_U04",
+      "condition_id": "C01_I_HIGH_D_ON",
+      "puzzle": "男は開演前、他の観客と同じように客席に座っていた。客席に座っていた男が上演中に立ち上がり、舞台へ大声で口を挟んだ。男が声を上げた直後、会場の照明が迷いなく男の席へ向けられた。係員に制止されたり退場させられたりすることはなかった。終演後、男は劇団代表から謝礼を受け取った。耳を傾けるほどに心が和らぐような、やわらかな響きを帯びた一幕だった。なぜ男は制止されずに謝礼を受け取ったのだろうか。",
+      "truth": "男は一般の観客ではなく、客席から突然声を上げて物語を転換させる参加型演出のために劇団が事前に雇っていた役者だった。上演中の発言は台本通りの演技であり、予定された役割を丁寧に果たしたため、終演後に劇団代表から温かく謝礼を受け取った。",
+      "slot_ranges": {
+        "I_SLOT": [
+          57,
+          87
+        ],
+        "D_SLOT": [
+          135,
+          169
+        ],
+        "QUESTION": [
+          169,
+          193
+        ]
+      },
+      "puzzle_char_len": 193,
+      "truth_char_len": 115,
+      "puzzle_sha256": "211248a4357d4f7a5533cd88f654efad08126287173331edfa063267261c1915",
+      "truth_sha256": "19e39fd2c2f053f96098ea67097f7beb95702fadb8d81add44b316fe9208c025",
+      "work_sha256": "b4edb7839c49b1e8b2e6d886591db8ca1fcb7617d4391b2aee20328c6fef11dd",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE1",
+          "source_fact_id": "P2_U04::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男は開演前、他の観客と同じように客席に座っていた",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 24,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE2",
+          "source_fact_id": "P2_U04::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "客席に座っていた男が上演中に立ち上がり、舞台へ大声で口を挟んだ",
+          "sentence_id": 1,
+          "span_start": 25,
+          "span_end": 56,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE3",
+          "source_fact_id": "P2_U04::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "係員に制止されたり退場させられたりすることはなかった",
+          "sentence_id": 3,
+          "span_start": 87,
+          "span_end": 113,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE4",
+          "source_fact_id": "P2_U04::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "終演後、男は劇団代表から謝礼を受け取った",
+          "sentence_id": 4,
+          "span_start": 114,
+          "span_end": 134,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_INFO1",
+          "source_fact_id": "P2_U04::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男が声を上げた直後、会場の照明が迷いなく男の席へ向けられた",
+          "sentence_id": 2,
+          "span_start": 57,
+          "span_end": 86,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "耳を傾けるほどに心が和らぐような、やわらかな響きを帯びた一幕だった",
+          "sentence_id": 5,
+          "span_start": 135,
+          "span_end": 168,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U04__C10_I_LOW_D_OFF",
+      "prototype_id": "P2_U04",
+      "condition_id": "C10_I_LOW_D_OFF",
+      "puzzle": "男は開演前、他の観客と同じように客席に座っていた。客席に座っていた男が上演中に立ち上がり、舞台へ大声で口を挟んだ。他の観客と同じ席から声を上げたものの、退場には至らなかった。係員に制止されたり退場させられたりすることはなかった。終演後、男は劇団代表から謝礼を受け取った。この出来事について現在までに分かっている条件は、以上の通りである。なぜ男は制止されずに謝礼を受け取ったのだろうか。",
+      "truth": "男は一般の観客ではなく、客席から突然声を上げて物語を転換させる参加型演出のために劇団が事前に雇っていた役者だった。上演中の発言は台本通りの演技であり、予定された役割を正確に果たしたため、終演後に劇団代表から謝礼を受け取った。",
+      "slot_ranges": {
+        "I_SLOT": [
+          57,
+          87
+        ],
+        "D_SLOT": [
+          135,
+          168
+        ],
+        "QUESTION": [
+          168,
+          192
+        ]
+      },
+      "puzzle_char_len": 192,
+      "truth_char_len": 112,
+      "puzzle_sha256": "76e2624af7604a068a6dcc7ea9a1cec5a089f7065023e4d82a5e3c9f66380fb3",
+      "truth_sha256": "bdbb425d486b32b9691eb6ea9d413ad662e8dbfe31f2ccf10ab9c32c85df141d",
+      "work_sha256": "9fb11eb945ac74c1d7e58ed33a7490248f0fd048f839059ca5cff8e2d94518c2",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE1",
+          "source_fact_id": "P2_U04::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "男は開演前、他の観客と同じように客席に座っていた",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 24,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE2",
+          "source_fact_id": "P2_U04::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "客席に座っていた男が上演中に立ち上がり、舞台へ大声で口を挟んだ",
+          "sentence_id": 1,
+          "span_start": 25,
+          "span_end": 56,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE3",
+          "source_fact_id": "P2_U04::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "係員に制止されたり退場させられたりすることはなかった",
+          "sentence_id": 3,
+          "span_start": 87,
+          "span_end": 113,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE4",
+          "source_fact_id": "P2_U04::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "終演後、男は劇団代表から謝礼を受け取った",
+          "sentence_id": 4,
+          "span_start": 114,
+          "span_end": 134,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_INFO1",
+          "source_fact_id": "P2_U04::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "他の観客と同じ席から声を上げたものの、退場には至らなかった",
+          "sentence_id": 2,
+          "span_start": 57,
+          "span_end": 86,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "この出来事について現在までに分かっている条件は、以上の通りである",
+          "sentence_id": 5,
+          "span_start": 135,
+          "span_end": 167,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U04__C11_I_LOW_D_ON",
+      "prototype_id": "P2_U04",
+      "condition_id": "C11_I_LOW_D_ON",
+      "puzzle": "男は開演前、他の観客と同じように客席に座っていた。客席に座っていた男が上演中に立ち上がり、舞台へ大声で口を挟んだ。他の観客と同じ席から声を上げたものの、退場には至らなかった。係員に制止されたり退場させられたりすることはなかった。終演後、男は劇団代表から謝礼を受け取った。耳を傾けるほどに心が和らぐような、やわらかな響きを帯びた一幕だった。なぜ男は制止されずに謝礼を受け取ったのだろうか。",
+      "truth": "男は一般の観客ではなく、客席から突然声を上げて物語を転換させる参加型演出のために劇団が事前に雇っていた役者だった。上演中の発言は台本通りの演技であり、予定された役割を丁寧に果たしたため、終演後に劇団代表から温かく謝礼を受け取った。",
+      "slot_ranges": {
+        "I_SLOT": [
+          57,
+          87
+        ],
+        "D_SLOT": [
+          135,
+          169
+        ],
+        "QUESTION": [
+          169,
+          193
+        ]
+      },
+      "puzzle_char_len": 193,
+      "truth_char_len": 115,
+      "puzzle_sha256": "cfdcb3711fdd591e98d7659e3873b29f48bb3d394e206fe9be072c3c5117b18f",
+      "truth_sha256": "19e39fd2c2f053f96098ea67097f7beb95702fadb8d81add44b316fe9208c025",
+      "work_sha256": "3374264874d3aada40c343d0a58fd7e662c8bc73f794779b1ddd0183257bc00d",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE1",
+          "source_fact_id": "P2_U04::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "男は開演前、他の観客と同じように客席に座っていた",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 24,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE2",
+          "source_fact_id": "P2_U04::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "客席に座っていた男が上演中に立ち上がり、舞台へ大声で口を挟んだ",
+          "sentence_id": 1,
+          "span_start": 25,
+          "span_end": 56,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE3",
+          "source_fact_id": "P2_U04::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "係員に制止されたり退場させられたりすることはなかった",
+          "sentence_id": 3,
+          "span_start": 87,
+          "span_end": 113,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE4",
+          "source_fact_id": "P2_U04::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "終演後、男は劇団代表から謝礼を受け取った",
+          "sentence_id": 4,
+          "span_start": 114,
+          "span_end": 134,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_INFO1",
+          "source_fact_id": "P2_U04::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "他の観客と同じ席から声を上げたものの、退場には至らなかった",
+          "sentence_id": 2,
+          "span_start": 57,
+          "span_end": 86,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "耳を傾けるほどに心が和らぐような、やわらかな響きを帯びた一幕だった",
+          "sentence_id": 5,
+          "span_start": 135,
+          "span_end": 168,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U05__C00_I_HIGH_D_OFF",
+      "prototype_id": "P2_U05",
+      "condition_id": "C00_I_HIGH_D_OFF",
+      "puzzle": "男は登山口でカメラを落として完全に壊した。予備のカメラやスマホは持っておらず、他人の写真でもない。カメラを落としたとき、男の靴は泥で汚れ、リュックに入れていた水筒はすでに空になっていた。帰宅後、男はそのカメラで当日に撮影した頂上からの絶景写真を家族に見せた。この出来事について現在までに確認されている事実は、以上の通りである。なぜ男は当日の頂上写真を見せられたのだろうか。",
+      "truth": "男がカメラを落として壊したのは、登り始める前ではなく登頂を終えて戻ってきた下山後の登山口だった。そのため当日の頂上で撮影した絶景写真は破損前に記録済みであり、帰宅後に壊れた本体から無傷の記録カードを取り出して家族に見せることができた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          49,
+          93
+        ],
+        "D_SLOT": [
+          129,
+          163
+        ],
+        "QUESTION": [
+          163,
+          186
+        ]
+      },
+      "puzzle_char_len": 186,
+      "truth_char_len": 117,
+      "puzzle_sha256": "3f2728b78a87569413a0df9d6832e6c1f6877ae13d28eee5bf7f7254fe233356",
+      "truth_sha256": "6d430c72279765100ebd7817025b307c8c69b424682b756e73897ec83b5ed80f",
+      "work_sha256": "8238c9fd91f987fa2debf6280ba64d5fb2c09c06d9b7e64439e5f22b0bf9f506",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE1",
+          "source_fact_id": "P2_U05::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男は登山口でカメラを落として完全に壊した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 20,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE2",
+          "source_fact_id": "P2_U05::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "予備のカメラやスマホは持っておらず、他人の写真でもない",
+          "sentence_id": 1,
+          "span_start": 21,
+          "span_end": 48,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE3",
+          "source_fact_id": "P2_U05::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "帰宅後、男はそのカメラで当日に撮影した頂上からの絶景写真を家族に見せた",
+          "sentence_id": 3,
+          "span_start": 93,
+          "span_end": 128,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_INFO1",
+          "source_fact_id": "P2_U05::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "カメラを落としたとき、男の靴は泥で汚れ、リュックに入れていた水筒はすでに空になっていた",
+          "sentence_id": 2,
+          "span_start": 49,
+          "span_end": 92,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "この出来事について現在までに確認されている事実は、以上の通りである",
+          "sentence_id": 4,
+          "span_start": 129,
+          "span_end": 162,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U05__C01_I_HIGH_D_ON",
+      "prototype_id": "P2_U05",
+      "condition_id": "C01_I_HIGH_D_ON",
+      "puzzle": "男は登山口でカメラを落として完全に壊した。予備のカメラやスマホは持っておらず、他人の写真でもない。カメラを落としたとき、男の靴は泥で汚れ、リュックに入れていた水筒はすでに空になっていた。帰宅後、男はそのカメラで当日に撮影した頂上からの絶景写真を家族に見せた。家族へ写真を見せるひとこまには、ほほえましく温かな空気が息づいている。なぜ男は当日の頂上写真を見せられたのだろうか。",
+      "truth": "男がカメラを落として壊したのは、登り始める前ではなく登頂を終えて戻ってきた下山後の登山口だった。そのため当日の頂上で撮影した絶景写真は破損前に記録済みであり、帰宅後に壊れた本体から無傷の記録カードを取り出して家族へ大切に見せられた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          49,
+          93
+        ],
+        "D_SLOT": [
+          129,
+          164
+        ],
+        "QUESTION": [
+          164,
+          187
+        ]
+      },
+      "puzzle_char_len": 187,
+      "truth_char_len": 116,
+      "puzzle_sha256": "49d3d5835f9a454428b7a60697e66f88bb4103905dbb46208e3977fae7d4b7d3",
+      "truth_sha256": "f3c70726255a41ee17e49c0e357002dceceda7c375d6321122613d229971524b",
+      "work_sha256": "d79130a30fc23000e16e3f2488257dd196df45ac5e029ffc88d7a78b8187ba91",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE1",
+          "source_fact_id": "P2_U05::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男は登山口でカメラを落として完全に壊した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 20,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE2",
+          "source_fact_id": "P2_U05::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "予備のカメラやスマホは持っておらず、他人の写真でもない",
+          "sentence_id": 1,
+          "span_start": 21,
+          "span_end": 48,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE3",
+          "source_fact_id": "P2_U05::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "帰宅後、男はそのカメラで当日に撮影した頂上からの絶景写真を家族に見せた",
+          "sentence_id": 3,
+          "span_start": 93,
+          "span_end": 128,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_INFO1",
+          "source_fact_id": "P2_U05::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "カメラを落としたとき、男の靴は泥で汚れ、リュックに入れていた水筒はすでに空になっていた",
+          "sentence_id": 2,
+          "span_start": 49,
+          "span_end": 92,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "家族へ写真を見せるひとこまには、ほほえましく温かな空気が息づいている",
+          "sentence_id": 4,
+          "span_start": 129,
+          "span_end": 163,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U05__C10_I_LOW_D_OFF",
+      "prototype_id": "P2_U05",
+      "condition_id": "C10_I_LOW_D_OFF",
+      "puzzle": "男は登山口でカメラを落として完全に壊した。予備のカメラやスマホは持っておらず、他人の写真でもない。撮影できる機器はその一台きりであり、別の機材や他人の手による写真を使ったわけでもなかった。帰宅後、男はそのカメラで当日に撮影した頂上からの絶景写真を家族に見せた。この出来事について現在までに確認されている事実は、以上の通りである。なぜ男は当日の頂上写真を見せられたのだろうか。",
+      "truth": "男がカメラを落として壊したのは、登り始める前ではなく登頂を終えて戻ってきた下山後の登山口だった。そのため当日の頂上で撮影した絶景写真は破損前に記録済みであり、帰宅後に壊れた本体から無傷の記録カードを取り出して家族に見せることができた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          49,
+          94
+        ],
+        "D_SLOT": [
+          130,
+          164
+        ],
+        "QUESTION": [
+          164,
+          187
+        ]
+      },
+      "puzzle_char_len": 187,
+      "truth_char_len": 117,
+      "puzzle_sha256": "1d8a699fb8e163828333466349d4dc36183b61e9d489e4eaca847b326309ee65",
+      "truth_sha256": "6d430c72279765100ebd7817025b307c8c69b424682b756e73897ec83b5ed80f",
+      "work_sha256": "bd912c66c49fc9bfecf0218955a2b3ef3ea5c3f0abba45e518ce77a7c5173f1a",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE1",
+          "source_fact_id": "P2_U05::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "男は登山口でカメラを落として完全に壊した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 20,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE2",
+          "source_fact_id": "P2_U05::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "予備のカメラやスマホは持っておらず、他人の写真でもない",
+          "sentence_id": 1,
+          "span_start": 21,
+          "span_end": 48,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE3",
+          "source_fact_id": "P2_U05::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "帰宅後、男はそのカメラで当日に撮影した頂上からの絶景写真を家族に見せた",
+          "sentence_id": 3,
+          "span_start": 94,
+          "span_end": 129,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_INFO1",
+          "source_fact_id": "P2_U05::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "撮影できる機器はその一台きりであり、別の機材や他人の手による写真を使ったわけでもなかった",
+          "sentence_id": 2,
+          "span_start": 49,
+          "span_end": 93,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "この出来事について現在までに確認されている事実は、以上の通りである",
+          "sentence_id": 4,
+          "span_start": 130,
+          "span_end": 163,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U05__C11_I_LOW_D_ON",
+      "prototype_id": "P2_U05",
+      "condition_id": "C11_I_LOW_D_ON",
+      "puzzle": "男は登山口でカメラを落として完全に壊した。予備のカメラやスマホは持っておらず、他人の写真でもない。撮影できる機器はその一台きりであり、別の機材や他人の手による写真を使ったわけでもなかった。帰宅後、男はそのカメラで当日に撮影した頂上からの絶景写真を家族に見せた。家族へ写真を見せるひとこまには、ほほえましく温かな空気が息づいている。なぜ男は当日の頂上写真を見せられたのだろうか。",
+      "truth": "男がカメラを落として壊したのは、登り始める前ではなく登頂を終えて戻ってきた下山後の登山口だった。そのため当日の頂上で撮影した絶景写真は破損前に記録済みであり、帰宅後に壊れた本体から無傷の記録カードを取り出して家族へ大切に見せられた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          49,
+          94
+        ],
+        "D_SLOT": [
+          130,
+          165
+        ],
+        "QUESTION": [
+          165,
+          188
+        ]
+      },
+      "puzzle_char_len": 188,
+      "truth_char_len": 116,
+      "puzzle_sha256": "8ab24157136766fd7b5751fb958d571383721ec4fb16dfa3c4bf374f33e72065",
+      "truth_sha256": "f3c70726255a41ee17e49c0e357002dceceda7c375d6321122613d229971524b",
+      "work_sha256": "0ba8ae5f4158927b4fa507133e3e24cd23694eaee94b3cca7fcd877383ac30c5",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE1",
+          "source_fact_id": "P2_U05::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "男は登山口でカメラを落として完全に壊した",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 20,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE2",
+          "source_fact_id": "P2_U05::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "予備のカメラやスマホは持っておらず、他人の写真でもない",
+          "sentence_id": 1,
+          "span_start": 21,
+          "span_end": 48,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE3",
+          "source_fact_id": "P2_U05::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "帰宅後、男はそのカメラで当日に撮影した頂上からの絶景写真を家族に見せた",
+          "sentence_id": 3,
+          "span_start": 94,
+          "span_end": 129,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_INFO1",
+          "source_fact_id": "P2_U05::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "撮影できる機器はその一台きりであり、別の機材や他人の手による写真を使ったわけでもなかった",
+          "sentence_id": 2,
+          "span_start": 49,
+          "span_end": 93,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "家族へ写真を見せるひとこまには、ほほえましく温かな空気が息づいている",
+          "sentence_id": 4,
+          "span_start": 130,
+          "span_end": 164,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U06__C00_I_HIGH_D_OFF",
+      "prototype_id": "P2_U06",
+      "condition_id": "C00_I_HIGH_D_OFF",
+      "puzzle": "月刊誌の編集部に、ある募集の締切が過ぎてから3日後に原稿が届いた。郵便の遅延やルール違反の特例扱いではない。編集長は原稿の題名を確認すると、今月分の入稿箱ではなく隣に置かれた空の箱の一番上へその原稿を収めた。編集長はその原稿を『誰よりも早く届いたもの』として採用した。この件について現在までに明らかになっている事実は、以上の通りである。なぜその原稿は一番乗りとして採用されたのだろうか。",
+      "truth": "月刊誌の編集部は今月号の締切直後から次号の受付を開始していた。届いた原稿は次号向けに書かれており、それまで次号への応募はなかった。そのため次号最初の応募として受理され、事前の内容基準を満たしていたことから採用された。",
+      "slot_ranges": {
+        "I_SLOT": [
+          54,
+          104
+        ],
+        "D_SLOT": [
+          134,
+          168
+        ],
+        "QUESTION": [
+          168,
+          193
+        ]
+      },
+      "puzzle_char_len": 193,
+      "truth_char_len": 108,
+      "puzzle_sha256": "66a68f398f50db6c2ec2620afee3ef22643ab973baad7dae12e0262a2344de54",
+      "truth_sha256": "ee03d29190d3c5ee232400de8de57f969ca2a1bc1c6e6b2107ef403a4be270f2",
+      "work_sha256": "772c68c1f38c1e5b46574295270afb1284fd6b3e590e5499de3f2b8da68f2a5c",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE1",
+          "source_fact_id": "P2_U06::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "月刊誌の編集部に、ある募集の締切が過ぎてから3日後に原稿が届いた",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 32,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE2",
+          "source_fact_id": "P2_U06::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "郵便の遅延やルール違反の特例扱いではない",
+          "sentence_id": 1,
+          "span_start": 33,
+          "span_end": 53,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE3",
+          "source_fact_id": "P2_U06::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "編集長はその原稿を『誰よりも早く届いたもの』として採用した",
+          "sentence_id": 3,
+          "span_start": 104,
+          "span_end": 133,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_INFO1",
+          "source_fact_id": "P2_U06::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "編集長は原稿の題名を確認すると、今月分の入稿箱ではなく隣に置かれた空の箱の一番上へその原稿を収めた",
+          "sentence_id": 2,
+          "span_start": 54,
+          "span_end": 103,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "この件について現在までに明らかになっている事実は、以上の通りである",
+          "sentence_id": 4,
+          "span_start": 134,
+          "span_end": 167,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U06__C01_I_HIGH_D_ON",
+      "prototype_id": "P2_U06",
+      "condition_id": "C01_I_HIGH_D_ON",
+      "puzzle": "月刊誌の編集部に、ある募集の締切が過ぎてから3日後に原稿が届いた。郵便の遅延やルール違反の特例扱いではない。編集長は原稿の題名を確認すると、今月分の入稿箱ではなく隣に置かれた空の箱の一番上へその原稿を収めた。編集長はその原稿を『誰よりも早く届いたもの』として採用した。編集部のこの一幕には、ふんわりと心がほどけるような温もりが宿っている。なぜその原稿は一番乗りとして採用されたのだろうか。",
+      "truth": "月刊誌の編集部は今月号の締切直後から次号の受付を開始していた。届いた原稿は次号向けに書かれており、それまで次号への応募はなかった。そのため次号最初の応募として温かく受理され、事前の内容基準を満たし採用された。",
+      "slot_ranges": {
+        "I_SLOT": [
+          54,
+          104
+        ],
+        "D_SLOT": [
+          134,
+          169
+        ],
+        "QUESTION": [
+          169,
+          194
+        ]
+      },
+      "puzzle_char_len": 194,
+      "truth_char_len": 104,
+      "puzzle_sha256": "eddf3a9be7c3b5e47dc11f5ff41f31257c710dd3bd7b77ee11a5a43990be9afa",
+      "truth_sha256": "d0ece3301dc268fbc555f423a935364525e407dfd6b42bf40bc78a01ccacdf5d",
+      "work_sha256": "e079c8ef767603b2dd4a0895fca9f4daedc1351a2dda63cd6a1e728649222c87",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE1",
+          "source_fact_id": "P2_U06::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "月刊誌の編集部に、ある募集の締切が過ぎてから3日後に原稿が届いた",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 32,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE2",
+          "source_fact_id": "P2_U06::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "郵便の遅延やルール違反の特例扱いではない",
+          "sentence_id": 1,
+          "span_start": 33,
+          "span_end": 53,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE3",
+          "source_fact_id": "P2_U06::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "編集長はその原稿を『誰よりも早く届いたもの』として採用した",
+          "sentence_id": 3,
+          "span_start": 104,
+          "span_end": 133,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_INFO1",
+          "source_fact_id": "P2_U06::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "編集長は原稿の題名を確認すると、今月分の入稿箱ではなく隣に置かれた空の箱の一番上へその原稿を収めた",
+          "sentence_id": 2,
+          "span_start": 54,
+          "span_end": 103,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "編集部のこの一幕には、ふんわりと心がほどけるような温もりが宿っている",
+          "sentence_id": 4,
+          "span_start": 134,
+          "span_end": 168,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U06__C10_I_LOW_D_OFF",
+      "prototype_id": "P2_U06",
+      "condition_id": "C10_I_LOW_D_OFF",
+      "puzzle": "月刊誌の編集部に、ある募集の締切が過ぎてから3日後に原稿が届いた。郵便の遅延やルール違反の特例扱いではない。締切からすでに三日が経過していたにもかかわらず、この原稿は規則通りの正規の扱いとして受け付けられた。編集長はその原稿を『誰よりも早く届いたもの』として採用した。この件について現在までに明らかになっている事実は、以上の通りである。なぜその原稿は一番乗りとして採用されたのだろうか。",
+      "truth": "月刊誌の編集部は今月号の締切直後から次号の受付を開始していた。届いた原稿は次号向けに書かれており、それまで次号への応募はなかった。そのため次号最初の応募として受理され、事前の内容基準を満たしていたことから採用された。",
+      "slot_ranges": {
+        "I_SLOT": [
+          54,
+          104
+        ],
+        "D_SLOT": [
+          134,
+          168
+        ],
+        "QUESTION": [
+          168,
+          193
+        ]
+      },
+      "puzzle_char_len": 193,
+      "truth_char_len": 108,
+      "puzzle_sha256": "04f710802c4ee1895c53091d00cb8729ce9a7d813d300ce18f94de2d7461df76",
+      "truth_sha256": "ee03d29190d3c5ee232400de8de57f969ca2a1bc1c6e6b2107ef403a4be270f2",
+      "work_sha256": "6ea3deb08083adf079abb6b380df6a7c32979498555f057fb22038a891924cd3",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE1",
+          "source_fact_id": "P2_U06::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "月刊誌の編集部に、ある募集の締切が過ぎてから3日後に原稿が届いた",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 32,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE2",
+          "source_fact_id": "P2_U06::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "郵便の遅延やルール違反の特例扱いではない",
+          "sentence_id": 1,
+          "span_start": 33,
+          "span_end": 53,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE3",
+          "source_fact_id": "P2_U06::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "編集長はその原稿を『誰よりも早く届いたもの』として採用した",
+          "sentence_id": 3,
+          "span_start": 104,
+          "span_end": 133,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_INFO1",
+          "source_fact_id": "P2_U06::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "締切からすでに三日が経過していたにもかかわらず、この原稿は規則通りの正規の扱いとして受け付けられた",
+          "sentence_id": 2,
+          "span_start": 54,
+          "span_end": 103,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "この件について現在までに明らかになっている事実は、以上の通りである",
+          "sentence_id": 4,
+          "span_start": 134,
+          "span_end": 167,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U06__C11_I_LOW_D_ON",
+      "prototype_id": "P2_U06",
+      "condition_id": "C11_I_LOW_D_ON",
+      "puzzle": "月刊誌の編集部に、ある募集の締切が過ぎてから3日後に原稿が届いた。郵便の遅延やルール違反の特例扱いではない。締切からすでに三日が経過していたにもかかわらず、この原稿は規則通りの正規の扱いとして受け付けられた。編集長はその原稿を『誰よりも早く届いたもの』として採用した。編集部のこの一幕には、ふんわりと心がほどけるような温もりが宿っている。なぜその原稿は一番乗りとして採用されたのだろうか。",
+      "truth": "月刊誌の編集部は今月号の締切直後から次号の受付を開始していた。届いた原稿は次号向けに書かれており、それまで次号への応募はなかった。そのため次号最初の応募として温かく受理され、事前の内容基準を満たし採用された。",
+      "slot_ranges": {
+        "I_SLOT": [
+          54,
+          104
+        ],
+        "D_SLOT": [
+          134,
+          169
+        ],
+        "QUESTION": [
+          169,
+          194
+        ]
+      },
+      "puzzle_char_len": 194,
+      "truth_char_len": 104,
+      "puzzle_sha256": "da9ec58110d9667ba1852b7a4cd9614423ad039574a96690a08c50f886ddbe77",
+      "truth_sha256": "d0ece3301dc268fbc555f423a935364525e407dfd6b42bf40bc78a01ccacdf5d",
+      "work_sha256": "ffa04e9f98aceb25cf42b83e317d9f1dfbccef62a77d1cc86b6dd3ea3d9a2bad",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE1",
+          "source_fact_id": "P2_U06::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "月刊誌の編集部に、ある募集の締切が過ぎてから3日後に原稿が届いた",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 32,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE2",
+          "source_fact_id": "P2_U06::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "郵便の遅延やルール違反の特例扱いではない",
+          "sentence_id": 1,
+          "span_start": 33,
+          "span_end": 53,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE3",
+          "source_fact_id": "P2_U06::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "編集長はその原稿を『誰よりも早く届いたもの』として採用した",
+          "sentence_id": 3,
+          "span_start": 104,
+          "span_end": 133,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_INFO1",
+          "source_fact_id": "P2_U06::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "締切からすでに三日が経過していたにもかかわらず、この原稿は規則通りの正規の扱いとして受け付けられた",
+          "sentence_id": 2,
+          "span_start": 54,
+          "span_end": 103,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "編集部のこの一幕には、ふんわりと心がほどけるような温もりが宿っている",
+          "sentence_id": 4,
+          "span_start": 134,
+          "span_end": 168,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U07__C00_I_HIGH_D_OFF",
+      "prototype_id": "P2_U07",
+      "condition_id": "C00_I_HIGH_D_OFF",
+      "puzzle": "ぴったり重なった二つの金属製の器が、人の力ではまったく外れなくなった。職人は二つの器を同じようには扱わず、外側と内側で異なる準備をしてから静かに持ち上げた。職人は工具も潤滑油も洗剤も使わず、器を叩くこともなく、流し台で短時間のうちに二つの金属器を傷つけずに外した。この作業について現在までに確認されている経過は、以上の通りである。職人はどのようにして二つの器を外したのだろうか。",
+      "truth": "ぴったり重なって外れなくなった二つの金属器に対し、職人は外側の器を温めて膨張させ、内側の器を冷やして収縮させることでわずかな隙間を作った。金属の熱膨張差を利用したため、工具も潤滑油も力任せの作業も使わずに短時間で傷つけずに外すことができた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          35,
+          78
+        ],
+        "D_SLOT": [
+          132,
+          165
+        ],
+        "QUESTION": [
+          165,
+          189
+        ]
+      },
+      "puzzle_char_len": 189,
+      "truth_char_len": 120,
+      "puzzle_sha256": "d957cf056033da0750debfe1cc035f6200f4068235311f4a4895358b563fcc35",
+      "truth_sha256": "6507b9c77980d3893e6435abb9d83a66fb3164391ad0026324aaf74c2695b873",
+      "work_sha256": "a9409b38ee4d9d1f0fee0755970e53b09f4850968697ca99deaadb753bed6069",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE1",
+          "source_fact_id": "P2_U07::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "ぴったり重なった二つの金属製の器が、人の力ではまったく外れなくなった",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 34,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE2",
+          "source_fact_id": "P2_U07::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "職人は工具も潤滑油も洗剤も使わず、器を叩くこともなく、流し台で短時間のうちに二つの金属器を傷つけずに外した",
+          "sentence_id": 2,
+          "span_start": 78,
+          "span_end": 131,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_INFO1",
+          "source_fact_id": "P2_U07::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "職人は二つの器を同じようには扱わず、外側と内側で異なる準備をしてから静かに持ち上げた",
+          "sentence_id": 1,
+          "span_start": 35,
+          "span_end": 77,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "この作業について現在までに確認されている経過は、以上の通りである",
+          "sentence_id": 3,
+          "span_start": 132,
+          "span_end": 164,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U07__C01_I_HIGH_D_ON",
+      "prototype_id": "P2_U07",
+      "condition_id": "C01_I_HIGH_D_ON",
+      "puzzle": "ぴったり重なった二つの金属製の器が、人の力ではまったく外れなくなった。職人は二つの器を同じようには扱わず、外側と内側で異なる準備をしてから静かに持ち上げた。職人は工具も潤滑油も洗剤も使わず、器を叩くこともなく、流し台で短時間のうちに二つの金属器を傷つけずに外した。職人の仕事ぶりには、すっと心が和らぐようなやさしい温かさがにじむ。職人はどのようにして二つの器を外したのだろうか。",
+      "truth": "ぴったり重なって外れなくなった二つの金属器に対し、職人は外側の器を温めて膨張させ、内側の器を冷やして収縮させることでわずかな隙間を作った。金属の熱膨張差を利用したため、工具も潤滑油も力任せの作業も使わずに短時間で傷つけずきれいに外せた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          35,
+          78
+        ],
+        "D_SLOT": [
+          132,
+          165
+        ],
+        "QUESTION": [
+          165,
+          189
+        ]
+      },
+      "puzzle_char_len": 189,
+      "truth_char_len": 118,
+      "puzzle_sha256": "d950136a79ec75cc60c618641d50a75f46a99176c5da156013d8753093e21838",
+      "truth_sha256": "e1c4328ed197e4ca6094530fa1e5990842cb93623efc389b9c1603accd460e1d",
+      "work_sha256": "ff27b6efb0b3c0b41d8981a552f488164f2e895229c99eb71120dc2615af19d5",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE1",
+          "source_fact_id": "P2_U07::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "ぴったり重なった二つの金属製の器が、人の力ではまったく外れなくなった",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 34,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE2",
+          "source_fact_id": "P2_U07::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "職人は工具も潤滑油も洗剤も使わず、器を叩くこともなく、流し台で短時間のうちに二つの金属器を傷つけずに外した",
+          "sentence_id": 2,
+          "span_start": 78,
+          "span_end": 131,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_INFO1",
+          "source_fact_id": "P2_U07::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "職人は二つの器を同じようには扱わず、外側と内側で異なる準備をしてから静かに持ち上げた",
+          "sentence_id": 1,
+          "span_start": 35,
+          "span_end": 77,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "職人の仕事ぶりには、すっと心が和らぐようなやさしい温かさがにじむ",
+          "sentence_id": 3,
+          "span_start": 132,
+          "span_end": 164,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U07__C10_I_LOW_D_OFF",
+      "prototype_id": "P2_U07",
+      "condition_id": "C10_I_LOW_D_OFF",
+      "puzzle": "ぴったり重なった二つの金属製の器が、人の力ではまったく外れなくなった。素手ではびくともしない状態だったが、職人は特別な道具に頼ることなく短時間で解決へ導いた。職人は工具も潤滑油も洗剤も使わず、器を叩くこともなく、流し台で短時間のうちに二つの金属器を傷つけずに外した。この作業について現在までに確認されている経過は、以上の通りである。職人はどのようにして二つの器を外したのだろうか。",
+      "truth": "ぴったり重なって外れなくなった二つの金属器に対し、職人は外側の器を温めて膨張させ、内側の器を冷やして収縮させることでわずかな隙間を作った。金属の熱膨張差を利用したため、工具も潤滑油も力任せの作業も使わずに短時間で傷つけずに外すことができた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          35,
+          79
+        ],
+        "D_SLOT": [
+          133,
+          166
+        ],
+        "QUESTION": [
+          166,
+          190
+        ]
+      },
+      "puzzle_char_len": 190,
+      "truth_char_len": 120,
+      "puzzle_sha256": "c787df41cd1e3106eedc5eb33935def17bc4f46dbebf5db161a93a8a8a80ed7e",
+      "truth_sha256": "6507b9c77980d3893e6435abb9d83a66fb3164391ad0026324aaf74c2695b873",
+      "work_sha256": "c14809c54a0d97379e73033a3c409ec2309c7ecced09662780102a93159542b7",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE1",
+          "source_fact_id": "P2_U07::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "ぴったり重なった二つの金属製の器が、人の力ではまったく外れなくなった",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 34,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE2",
+          "source_fact_id": "P2_U07::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "職人は工具も潤滑油も洗剤も使わず、器を叩くこともなく、流し台で短時間のうちに二つの金属器を傷つけずに外した",
+          "sentence_id": 2,
+          "span_start": 79,
+          "span_end": 132,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_INFO1",
+          "source_fact_id": "P2_U07::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "素手ではびくともしない状態だったが、職人は特別な道具に頼ることなく短時間で解決へ導いた",
+          "sentence_id": 1,
+          "span_start": 35,
+          "span_end": 78,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "この作業について現在までに確認されている経過は、以上の通りである",
+          "sentence_id": 3,
+          "span_start": 133,
+          "span_end": 165,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U07__C11_I_LOW_D_ON",
+      "prototype_id": "P2_U07",
+      "condition_id": "C11_I_LOW_D_ON",
+      "puzzle": "ぴったり重なった二つの金属製の器が、人の力ではまったく外れなくなった。素手ではびくともしない状態だったが、職人は特別な道具に頼ることなく短時間で解決へ導いた。職人は工具も潤滑油も洗剤も使わず、器を叩くこともなく、流し台で短時間のうちに二つの金属器を傷つけずに外した。職人の仕事ぶりには、すっと心が和らぐようなやさしい温かさがにじむ。職人はどのようにして二つの器を外したのだろうか。",
+      "truth": "ぴったり重なって外れなくなった二つの金属器に対し、職人は外側の器を温めて膨張させ、内側の器を冷やして収縮させることでわずかな隙間を作った。金属の熱膨張差を利用したため、工具も潤滑油も力任せの作業も使わずに短時間で傷つけずきれいに外せた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          35,
+          79
+        ],
+        "D_SLOT": [
+          133,
+          166
+        ],
+        "QUESTION": [
+          166,
+          190
+        ]
+      },
+      "puzzle_char_len": 190,
+      "truth_char_len": 118,
+      "puzzle_sha256": "4ebc4d8bac573dc88c8ce62ca616911a076bc1888935c1b0771c1858506b0069",
+      "truth_sha256": "e1c4328ed197e4ca6094530fa1e5990842cb93623efc389b9c1603accd460e1d",
+      "work_sha256": "d0a6f9e0c07a3225b18bfe73ef8df7c19d3cd46878e3c1d9320019adb833aec5",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE1",
+          "source_fact_id": "P2_U07::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "ぴったり重なった二つの金属製の器が、人の力ではまったく外れなくなった",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 34,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE2",
+          "source_fact_id": "P2_U07::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "職人は工具も潤滑油も洗剤も使わず、器を叩くこともなく、流し台で短時間のうちに二つの金属器を傷つけずに外した",
+          "sentence_id": 2,
+          "span_start": 79,
+          "span_end": 132,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_INFO1",
+          "source_fact_id": "P2_U07::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "素手ではびくともしない状態だったが、職人は特別な道具に頼ることなく短時間で解決へ導いた",
+          "sentence_id": 1,
+          "span_start": 35,
+          "span_end": 78,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "職人の仕事ぶりには、すっと心が和らぐようなやさしい温かさがにじむ",
+          "sentence_id": 3,
+          "span_start": 133,
+          "span_end": 165,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U08__C00_I_HIGH_D_OFF",
+      "prototype_id": "P2_U08",
+      "condition_id": "C00_I_HIGH_D_OFF",
+      "puzzle": "落としたのは直径数ミリの小さな金属製のネジである。明るい天井照明の下では床に落ちた小さな金属ネジが見つからなかった。男は照明を消したあと、床板に顔を近づけるほど低くかがみ込み、手元の小さな機器を床の端からゆっくり動かした。男はあえて部屋の照明を消してから10秒でネジを見つけた。磁石や掃除機は使っていない。この出来事について現在までに確認されている条件は、以上の通りである。なぜ男は照明を消してネジを見つけられたのだろうか。",
+      "truth": "天井からの明るい光の下では、床の木目に紛れて小さな金属ネジが見つけにくかった。男は部屋の照明を消して環境光を遮断したうえで、手元のライトを床すれすれに横から当てた。その結果、小さなネジが作る長い影と強い金属反射が浮かび上がり、10秒で見つけることができた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          58,
+          111
+        ],
+        "D_SLOT": [
+          153,
+          187
+        ],
+        "QUESTION": [
+          187,
+          212
+        ]
+      },
+      "puzzle_char_len": 212,
+      "truth_char_len": 128,
+      "puzzle_sha256": "ff4c95559929181371b9481ae65f16747eb85049ff66004d5880890ee0c42e43",
+      "truth_sha256": "b250f99cfd2fa1a2b8dde210863426e2aadff70f32ce5edfb336b8a9546074b7",
+      "work_sha256": "ef644070eddf45e8389008da7defc43c4ca8705ac3404a1191cd1c5c50996fee",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE1",
+          "source_fact_id": "P2_U08::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "落としたのは直径数ミリの小さな金属製のネジである",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 24,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE2",
+          "source_fact_id": "P2_U08::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "明るい天井照明の下では床に落ちた小さな金属ネジが見つからなかった",
+          "sentence_id": 1,
+          "span_start": 25,
+          "span_end": 57,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE3",
+          "source_fact_id": "P2_U08::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男はあえて部屋の照明を消してから10秒でネジを見つけた",
+          "sentence_id": 3,
+          "span_start": 111,
+          "span_end": 138,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_BASE4",
+          "source_fact_id": "P2_U08::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "磁石や掃除機は使っていない",
+          "sentence_id": 4,
+          "span_start": 139,
+          "span_end": 152,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_INFO1",
+          "source_fact_id": "P2_U08::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "男は照明を消したあと、床板に顔を近づけるほど低くかがみ込み、手元の小さな機器を床の端からゆっくり動かした",
+          "sentence_id": 2,
+          "span_start": 58,
+          "span_end": 110,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C00_I_HIGH_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C00_I_HIGH_D_OFF",
+          "exact_span": "この出来事について現在までに確認されている条件は、以上の通りである",
+          "sentence_id": 5,
+          "span_start": 153,
+          "span_end": 186,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U08__C01_I_HIGH_D_ON",
+      "prototype_id": "P2_U08",
+      "condition_id": "C01_I_HIGH_D_ON",
+      "puzzle": "落としたのは直径数ミリの小さな金属製のネジである。明るい天井照明の下では床に落ちた小さな金属ネジが見つからなかった。男は照明を消したあと、床板に顔を近づけるほど低くかがみ込み、手元の小さな機器を床の端からゆっくり動かした。男はあえて部屋の照明を消してから10秒でネジを見つけた。磁石や掃除機は使っていない。思いがけない展開のなかに、どこか心温まるやわらかな味わいが残った。なぜ男は照明を消してネジを見つけられたのだろうか。",
+      "truth": "天井からの明るい光の下では、床の木目に紛れて小さな金属ネジが見つけにくかった。男は部屋の照明を消して環境光を遮断したうえで、手元のライトを床すれすれに横から当てた。その結果、小さなネジが作る長い影と強い金属反射が浮かび上がり、10秒で見つけほっとした。",
+      "slot_ranges": {
+        "I_SLOT": [
+          58,
+          111
+        ],
+        "D_SLOT": [
+          153,
+          186
+        ],
+        "QUESTION": [
+          186,
+          211
+        ]
+      },
+      "puzzle_char_len": 211,
+      "truth_char_len": 126,
+      "puzzle_sha256": "b4ca1008f41cd0b65aeb1cd6aeeb4ccf75099aa92c71261d7d488ccd25cfc46f",
+      "truth_sha256": "f8effdbcab22925a4afc344580e8ac52bb081f80bae128b69ae684bfd8cd402d",
+      "work_sha256": "51cf24513f260e213784e93fdbac29f5e649e0a78c6f87365bb8db349d6eb52e",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE1",
+          "source_fact_id": "P2_U08::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "落としたのは直径数ミリの小さな金属製のネジである",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 24,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE2",
+          "source_fact_id": "P2_U08::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "明るい天井照明の下では床に落ちた小さな金属ネジが見つからなかった",
+          "sentence_id": 1,
+          "span_start": 25,
+          "span_end": 57,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE3",
+          "source_fact_id": "P2_U08::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男はあえて部屋の照明を消してから10秒でネジを見つけた",
+          "sentence_id": 3,
+          "span_start": 111,
+          "span_end": 138,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_BASE4",
+          "source_fact_id": "P2_U08::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "磁石や掃除機は使っていない",
+          "sentence_id": 4,
+          "span_start": 139,
+          "span_end": 152,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_INFO1",
+          "source_fact_id": "P2_U08::HIGH_ONLY::01",
+          "scope": "HIGH_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "男は照明を消したあと、床板に顔を近づけるほど低くかがみ込み、手元の小さな機器を床の端からゆっくり動かした",
+          "sentence_id": 2,
+          "span_start": 58,
+          "span_end": 110,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C01_I_HIGH_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C01_I_HIGH_D_ON",
+          "exact_span": "思いがけない展開のなかに、どこか心温まるやわらかな味わいが残った",
+          "sentence_id": 5,
+          "span_start": 153,
+          "span_end": 185,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U08__C10_I_LOW_D_OFF",
+      "prototype_id": "P2_U08",
+      "condition_id": "C10_I_LOW_D_OFF",
+      "puzzle": "落としたのは直径数ミリの小さな金属製のネジである。明るい天井照明の下では床に落ちた小さな金属ネジが見つからなかった。床に落ちた小さなネジは明るいままでは見当たらなかったが、男は磁石などに頼らずわずかな時間でそれを見つけ出した。男はあえて部屋の照明を消してから10秒でネジを見つけた。磁石や掃除機は使っていない。この出来事について現在までに確認されている条件は、以上の通りである。なぜ男は照明を消してネジを見つけられたのだろうか。",
+      "truth": "天井からの明るい光の下では、床の木目に紛れて小さな金属ネジが見つけにくかった。男は部屋の照明を消して環境光を遮断したうえで、手元のライトを床すれすれに横から当てた。その結果、小さなネジが作る長い影と強い金属反射が浮かび上がり、10秒で見つけることができた。",
+      "slot_ranges": {
+        "I_SLOT": [
+          58,
+          113
+        ],
+        "D_SLOT": [
+          155,
+          189
+        ],
+        "QUESTION": [
+          189,
+          214
+        ]
+      },
+      "puzzle_char_len": 214,
+      "truth_char_len": 128,
+      "puzzle_sha256": "d5a71f0078b6639465f7368cca9e8896c6ba935c127f2e1e67e36ae1177304fe",
+      "truth_sha256": "b250f99cfd2fa1a2b8dde210863426e2aadff70f32ce5edfb336b8a9546074b7",
+      "work_sha256": "499ae90189b1d0d4a01c236fe2a6b0d1d25ca525a4b49b4e5ce1529ec9f832e8",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE1",
+          "source_fact_id": "P2_U08::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "落としたのは直径数ミリの小さな金属製のネジである",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 24,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE2",
+          "source_fact_id": "P2_U08::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "明るい天井照明の下では床に落ちた小さな金属ネジが見つからなかった",
+          "sentence_id": 1,
+          "span_start": 25,
+          "span_end": 57,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE3",
+          "source_fact_id": "P2_U08::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "男はあえて部屋の照明を消してから10秒でネジを見つけた",
+          "sentence_id": 3,
+          "span_start": 113,
+          "span_end": 140,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_BASE4",
+          "source_fact_id": "P2_U08::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "磁石や掃除機は使っていない",
+          "sentence_id": 4,
+          "span_start": 141,
+          "span_end": 154,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_INFO1",
+          "source_fact_id": "P2_U08::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "床に落ちた小さなネジは明るいままでは見当たらなかったが、男は磁石などに頼らずわずかな時間でそれを見つけ出した",
+          "sentence_id": 2,
+          "span_start": 58,
+          "span_end": 112,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C10_I_LOW_D_OFF_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C10_I_LOW_D_OFF",
+          "exact_span": "この出来事について現在までに確認されている条件は、以上の通りである",
+          "sentence_id": 5,
+          "span_start": 155,
+          "span_end": 188,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    },
+    {
+      "work_key": "P2_U08__C11_I_LOW_D_ON",
+      "prototype_id": "P2_U08",
+      "condition_id": "C11_I_LOW_D_ON",
+      "puzzle": "落としたのは直径数ミリの小さな金属製のネジである。明るい天井照明の下では床に落ちた小さな金属ネジが見つからなかった。床に落ちた小さなネジは明るいままでは見当たらなかったが、男は磁石などに頼らずわずかな時間でそれを見つけ出した。男はあえて部屋の照明を消してから10秒でネジを見つけた。磁石や掃除機は使っていない。思いがけない展開のなかに、どこか心温まるやわらかな味わいが残った。なぜ男は照明を消してネジを見つけられたのだろうか。",
+      "truth": "天井からの明るい光の下では、床の木目に紛れて小さな金属ネジが見つけにくかった。男は部屋の照明を消して環境光を遮断したうえで、手元のライトを床すれすれに横から当てた。その結果、小さなネジが作る長い影と強い金属反射が浮かび上がり、10秒で見つけほっとした。",
+      "slot_ranges": {
+        "I_SLOT": [
+          58,
+          113
+        ],
+        "D_SLOT": [
+          155,
+          188
+        ],
+        "QUESTION": [
+          188,
+          213
+        ]
+      },
+      "puzzle_char_len": 213,
+      "truth_char_len": 126,
+      "puzzle_sha256": "c885882d23ab47e474594d54d25bf1698be6eca9c76f8d2e0825aa9e7644e1cf",
+      "truth_sha256": "f8effdbcab22925a4afc344580e8ac52bb081f80bae128b69ae684bfd8cd402d",
+      "work_sha256": "1a5cf69b870145f34c39d3106814fdb81f8426e1454f7643d1c6c756ad8b52c1",
+      "clause_to_approved_fact_mapping": [
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE1",
+          "source_fact_id": "P2_U08::COMMON::04",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "落としたのは直径数ミリの小さな金属製のネジである",
+          "sentence_id": 0,
+          "span_start": 0,
+          "span_end": 24,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE2",
+          "source_fact_id": "P2_U08::COMMON::01",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "明るい天井照明の下では床に落ちた小さな金属ネジが見つからなかった",
+          "sentence_id": 1,
+          "span_start": 25,
+          "span_end": 57,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE3",
+          "source_fact_id": "P2_U08::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "男はあえて部屋の照明を消してから10秒でネジを見つけた",
+          "sentence_id": 3,
+          "span_start": 113,
+          "span_end": 140,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_BASE4",
+          "source_fact_id": "P2_U08::COMMON::03",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "磁石や掃除機は使っていない",
+          "sentence_id": 4,
+          "span_start": 141,
+          "span_end": 154,
+          "slot_type": "BASE",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_INFO1",
+          "source_fact_id": "P2_U08::COMMON::02",
+          "scope": "COMMON",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "床に落ちた小さなネジは明るいままでは見当たらなかったが、男は磁石などに頼らずわずかな時間でそれを見つけ出した",
+          "sentence_id": 2,
+          "span_start": 58,
+          "span_end": 112,
+          "slot_type": "I_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        },
+        {
+          "clause_id": "CL_C11_I_LOW_D_ON_EMO1",
+          "source_fact_id": "STYLE_ONLY::TONE",
+          "scope": "STYLE_ONLY",
+          "condition": "C11_I_LOW_D_ON",
+          "exact_span": "思いがけない展開のなかに、どこか心温まるやわらかな味わいが残った",
+          "sentence_id": 5,
+          "span_start": 155,
+          "span_end": 187,
+          "slot_type": "D_SLOT",
+          "semantic_change": false,
+          "causal_hint_risk": false,
+          "reviewer_decision": "PASS"
+        }
+      ]
+    }
+  ]
+}

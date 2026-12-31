@@ -1,0 +1,25 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2C_V5_3_REVISION_HISTORY",
+  "experiment_id": "JCREATIVE_02_PHASE2C_V5_STAGE3A_DEV",
+  "experiment_instance_id": "INST_4626EED29F61BE85",
+  "terminal_decision": "GATE_S1_PASS_READY_FOR_S2",
+  "accepted_round_id": 1,
+  "accepted_revision": "r1_initial",
+  "rounds": [
+    {
+      "round_id": 1,
+      "revision": "r1_initial",
+      "revision_reason": "",
+      "stimulus_bundle_sha256": "d33a9fcbdc1ae87b96c265183d2c1cb48c5f977fb3d54ef56bd79c9f2a188e15",
+      "skeleton_sha256": "d197c31a362f37f57f52770ecac270488acfaa142c7de679eff16f3ae4c9078e",
+      "status": "TERMINAL",
+      "round_passed": true,
+      "works_pass_count": 32,
+      "works_fail_count": 0,
+      "works_invalid_count": 0,
+      "prototype_failures": [],
+      "api_calls_this_round": 32,
+      "cumulative_api_calls": 32
+    }
+  ]
+}
