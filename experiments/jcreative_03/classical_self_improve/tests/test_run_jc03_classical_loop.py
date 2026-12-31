@@ -13,6 +13,7 @@ LOOP_ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = LOOP_ROOT / "scripts"
 RUBRIC_V0 = LOOP_ROOT / "rubrics" / "rubric_v0.json"
 RUBRIC_V1 = LOOP_ROOT / "rubrics" / "rubric_v1.json"
+RUBRIC_V2 = LOOP_ROOT / "rubrics" / "rubric_v2.json"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
@@ -311,4 +312,78 @@ def test_06_diagnose_nonempty_tag_tables_and_baseline_13_gate_go_nogo(tmp_path: 
     assert gates["total_gates"] == 13
     assert gates["decision"] in ("GO", "CONDITIONAL_GO")
     assert "事前登録 Train Go/No-Go ゲート判定" in md1
+
+
+def test_07_rubric_v2_matches_v1_system_and_criteria_verbatim() -> None:
+    r1 = json.loads(RUBRIC_V1.read_text(encoding="utf-8"))
+    r2 = json.loads(RUBRIC_V2.read_text(encoding="utf-8"))
+    assert set(r1.keys()) == set(r2.keys())
+    assert r2["schema_version"] == "JCREATIVE_03_CLASSICAL_RUBRIC_V1"
+    assert r2["rubric_version"] == "v2"
+    assert r2["system_instruction"] == r1["system_instruction"]
+    assert r2["criteria"] == r1["criteria"]
+    assert r2["preference_instruction"] != r1["preference_instruction"]
+    assert "異なる評価軸で具体的な長所と難が相殺し合い" in r2["preference_instruction"]
+
+
+def test_08_legacy_baseline_delta_recompute_and_hanshi_scoring_axes_fallback(tmp_path: pathlib.Path) -> None:
+    inputs = _write_synthetic_60_inputs(tmp_path / "inputs")
+    out_root = tmp_path / "run_out"
+    cloop.run_mode_split(inputs, out_root, seed=20261231)
+
+    # Simulate legacy split_and_key_private.json with empty tags, while normalized_main_records.json
+    # has edit_operations / hanshi_scoring_axes keys
+    key_p = out_root / "PRIVATE_KEY" / "split_and_key_private.json"
+    key_doc = json.loads(key_p.read_text(encoding="utf-8"))
+    for entry in key_doc["entries"].values():
+        entry["edit_operation_tags"] = []
+        entry["hanshi_axes"] = []
+    key_p.write_bytes((json.dumps(key_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+
+    norm_p = out_root / "PRIVATE_SOURCE" / "normalized_main_records.json"
+    norm_doc = json.loads(norm_p.read_text(encoding="utf-8"))
+    for rec in norm_doc["records"]:
+        if rec["pair_type"] == "classical_revision_pair":
+            rec["edit_operation_tags"] = []
+            rec["edit_operations"] = ["legacy_edit_op_tag"]
+        else:
+            rec["hanshi_axes"] = []
+            rec["hanshi_scoring_axes"] = ["legacy_hanshi_scoring_axis"]
+    norm_p.write_bytes((json.dumps(norm_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+
+    # Run v0 (all TIE -> 8/58 correct) and strip separated_counts to simulate legacy diagnosis_v0_train.json
+    def v0_all_tie_api(pid: str, order: str, genre: str, ta: str, tb: str, model: str) -> dict:
+        return {
+            "model_requested": model,
+            "model_version": f"{model}-mock",
+            "finish_reason": "STOP",
+            "usage_metadata": {"prompt_token_count": 100, "candidates_token_count": 40, "thoughts_token_count": 10},
+            "parsed": {
+                "pair_id": pid,
+                "preference": "TIE",
+                "scores_A": {"comprehension_1to7": 5, "naturalness_form_1to7": 5, "resonance_peak_1to7": 5},
+                "scores_B": {"comprehension_1to7": 5, "naturalness_form_1to7": 5, "resonance_peak_1to7": 5},
+                "reason": "拮抗しているため持とした。",
+            },
+        }
+
+    cloop.run_mode_eval(out_root=out_root, split="train", rubric_path=RUBRIC_V0, api_fn=v0_all_tie_api)
+    d0 = cloop.run_mode_diagnose(out_root=out_root, rubric_version="v0", split="train")
+    diag0_p = pathlib.Path(d0["diagnosis_path"])
+    diag0_doc = json.loads(diag0_p.read_text(encoding="utf-8"))
+    del diag0_doc["separated_counts"]
+    diag0_p.write_bytes((json.dumps(diag0_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+
+    # Run v2 and diagnose against legacy v0 -> delta_overall MUST be (v2_overall - 8), NOT (v2_overall - 0)!
+    cloop.run_mode_eval(out_root=out_root, split="train", rubric_path=RUBRIC_V2, dry_run=True)
+    d2 = cloop.run_mode_diagnose(
+        out_root=out_root, rubric_version="v2", split="train", baseline_rubric_version="v0"
+    )
+    diag2 = json.loads(pathlib.Path(d2["diagnosis_path"]).read_text(encoding="utf-8"))
+    expected_delta = diag2["separated_counts"]["overall_correct"] - 8
+    assert diag2["baseline_comparison"]["delta_overall"] == expected_delta
+    assert diag2["baseline_comparison"]["delta_tie"] == diag2["separated_counts"]["historical_tie_correct"] - 8
+    assert "legacy_edit_op_tag" in diag2["error_breakdown"]["by_edit_operation_tag"]
+    assert "legacy_hanshi_scoring_axis" in diag2["error_breakdown"]["by_hanshi_axis"]
+
 

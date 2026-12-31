@@ -349,6 +349,7 @@ def load_and_normalize_inputs(
                     raw,
                     (
                         "hanshi_axes",
+                        "hanshi_scoring_axes",
                         "judge_axes",
                         "critique_axes",
                         "judgment_axes",
@@ -985,8 +986,14 @@ def run_mode_diagnose(
             stable_historical_tie_pairs += 1
 
         norm_fallback = norm_by_rid.get(meta["record_id"], {})
-        edit_tags = meta.get("edit_operation_tags") or norm_fallback.get("edit_operation_tags") or []
-        hanshi_axes = meta.get("hanshi_axes") or norm_fallback.get("hanshi_axes") or []
+        edit_tags = (
+            _extract_tag_list(meta, ("edit_operation_tags", "edit_operations", "edit_tags", "operation_tags"))
+            or _extract_tag_list(norm_fallback, ("edit_operation_tags", "edit_operations", "edit_tags", "operation_tags"))
+        )
+        hanshi_axes = (
+            _extract_tag_list(meta, ("hanshi_axes", "hanshi_scoring_axes", "judge_axes", "critique_axes"))
+            or _extract_tag_list(norm_fallback, ("hanshi_axes", "hanshi_scoring_axes", "judge_axes", "critique_axes"))
+        )
 
         if c_ab is None and c_ba is None:
             pair_acc: float | None = None
@@ -1088,16 +1095,48 @@ def run_mode_diagnose(
                 n_worsened += 1
             else:
                 n_unchanged += 1
-        base_counts = base_doc.get("separated_counts", {})
+        base_counts = base_doc.get("separated_counts")
+        if isinstance(base_counts, dict) and "overall_correct" in base_counts:
+            base_overall_c = int(base_counts["overall_correct"])
+            base_decisive_c = int(base_counts["decisive_correct"])
+            base_tie_c = int(base_counts["historical_tie_correct"])
+        else:
+            # Fallback for legacy diagnosis JSONs lacking separated_counts: recompute directly from baseline eval_log
+            base_eval_path = zones["PRIVATE_KEY"] / f"eval_log_{baseline_rubric_version}_{split}.jsonl"
+            if not base_eval_path.is_file():
+                raise ClassicalLoopGuardError(f"BASELINE_EVAL_LOG_NOT_FOUND:{base_eval_path}")
+            base_eval_rows = _read_jsonl(base_eval_path)
+            base_overall_c = 0
+            base_decisive_c = 0
+            base_tie_c = 0
+            for brow in base_eval_rows:
+                if brow.get("split") != split:
+                    raise ClassicalLoopGuardError(
+                        f"HOLDOUT_CONTAMINATION_GUARD: baseline eval_log has split={brow.get('split')!r}"
+                    )
+                bpid = brow["pair_id"]
+                bmeta = target_entries.get(bpid)
+                if bmeta is None:
+                    raise ClassicalLoopGuardError(f"CROSS_SPLIT_PAIR_ID_DETECTED:{bpid}_not_in_{split}")
+                bgold = _gold_winning_role(bmeta["gold_label"])
+                bchosen = _resolve_chosen_role(
+                    brow["preference"], brow["presentation_order"], bmeta["A_role"], bmeta["B_role"]
+                )
+                if bchosen == bgold:
+                    base_overall_c += 1
+                    if bmeta["stratum"] == "utaawase_draw":
+                        base_tie_c += 1
+                    else:
+                        base_decisive_c += 1
         baseline_comparison = {
             "baseline_rubric_version": baseline_rubric_version,
             "n_changed_prototypes": n_improved + n_worsened,
             "n_improved_prototypes": n_improved,
             "n_worsened_prototypes": n_worsened,
             "n_unchanged_prototypes": n_unchanged,
-            "delta_overall": overall_correct - int(base_counts.get("overall_correct", 0)),
-            "delta_decisive": decisive_correct - int(base_counts.get("decisive_correct", 0)),
-            "delta_tie": historical_tie_correct - int(base_counts.get("historical_tie_correct", 0)),
+            "delta_overall": overall_correct - base_overall_c,
+            "delta_decisive": decisive_correct - base_decisive_c,
+            "delta_tie": historical_tie_correct - base_tie_c,
         }
 
     train_go_nogo = (
