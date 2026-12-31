@@ -1,0 +1,67 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2C_V5_5_PRE_CONFIRMATORY_MINOR_SCOPE_WAIVER",
+  "waiver_date": "2026-12-31",
+  "referenced_audit_ids": [
+    "INDEPENDENT-JCREATIVE02-PHASE2C-V5.5-GATE-S2-E",
+    "INDEPENDENT-JCREATIVE02-PHASE2C-V5.5-GATE-S2-E-U05-REAUDIT"
+  ],
+  "target_finding_id": "V5.5-S2-M-01",
+  "supersedes_decision_in": "u05_low_semantic_adjudication_v5_5.json",
+  "superseded_addendum_sha256": "b29e86b279f09b156e99c124974580361a46744bb9f56b023e9e9d7693261bf1",
+  "approved_execution_commit_sha": "a27b554817bc74ad1c06f51e441eb2f9c8f88458",
+  "gate_s0_bundle_sha256": "e855e093bc9f33831ccd5d0d80081fc0137a0fcb7982f7d2b2fae96fcc0a03b1",
+  "parent_gate_s2_commit_sha": "cca42b944c521b88ec22c123d19c77629f57d058",
+  "original_gate_s2_candidate_commit_sha": "600d4b4cb9a3146e21619904839484135e4af83c",
+  "stimulus_bundle_sha256": "d33a9fcbdc1ae87b96c265183d2c1cb48c5f977fb3d54ef56bd79c9f2a188e15",
+  "gate_s2_manifest_sha256": "efc826ad292dfee84f9c39026d95f9f9292f1bbce88eb48b5853d2b77c92c2e1",
+  "target_works": [
+    "P2_U05__C10_I_LOW_D_OFF",
+    "P2_U05__C11_I_LOW_D_ON"
+  ],
+  "target_span": "撮影できる機器はその一台きりであり",
+  "mapped_source_fact_id": "P2_U05::COMMON::02",
+  "supporting_context_fact_ids": [
+    "P2_U05::COMMON::02",
+    "P2_U05::COMMON::03"
+  ],
+  "waiver_decision": "PATH_A2_PRE_CONFIRMATORY_MINOR_SCOPE_WAIVER_WITH_DISCLOSURE",
+  "strict_propositional_equivalence_claimed": false,
+  "literal_minor_scope_extension_acknowledged": true,
+  "pre_confirmatory_zero_exposure_confirmed": true,
+  "waiver_statement": [
+    {
+      "item": 1,
+      "ja": "前回追補（u05_low_semantic_adjudication_v5_5.json）における「厳密な意味包含（SEMANTICALLY_CONTAINED）」の主張を取り下げ、独立再審査で指摘された形式論理上の反例――すなわち P2_U05::COMMON::02＋COMMON::03 からは「未使用の撮影可能機器（例：撮影に使用しなかったタブレット等）を所持していない」という命題までは厳密に導出できないという文字通りの微小な範囲拡張――を率直に認める。",
+      "en": "We withdraw the claim of strict propositional containment (SEMANTICALLY_CONTAINED) from u05_low_semantic_adjudication_v5_5.json and explicitly acknowledge the formal counterexample identified in independent re-audit: P2_U05::COMMON::02 plus COMMON::03 do not strictly entail the absence of an unused camera-capable device (e.g., an unused tablet), constituting a literal minor scope extension."
+    },
+    {
+      "item": 2,
+      "ja": "一方で、独立再審査でも認定された通り、①当該頂上写真を別機器で撮影したという代替仮説は COMMON::03 により元々排除済みであり、②決定的核心要素 A1・A2（下山後の破損・記録カード残存）および正解機構は不変であり、③直接的時間ヒント・因果リーク・核心開示は存在せず、④Stage 3A 実ライブ監査（INST_4626EED29F61BE85, RUN_12F4B9B3E7B8）では対象 2 作品とも det == 0 / logical_fairness_pass == true として初回完全合格が記録されている。",
+      "en": "At the same time, as recognized in the independent re-audit: (1) alternative hypotheses that the summit photo was taken on another device are already ruled out by COMMON::03; (2) the decisive core atoms A1/A2 (post-descent breakage and intact memory card) and true solution mechanism are unchanged; (3) there is no direct time hint, causal leak, or core disclosure; and (4) the blinded live Stage 3A audit (INST_4626EED29F61BE85, RUN_12F4B9B3E7B8) recorded det == 0 and logical_fairness_pass == true for both target works on Round 1."
+    },
+    {
+      "item": 3,
+      "ja": "したがって、初回完全合格即確定規則（原本不変・残り 64 Stage 3A API 封印・追加修正なし）を遵守したまま、本件を「確認的評価 192 API 実行前に明示的に記録された限定留保（Pre-Confirmatory Minor Scope Waiver：事前登録の厳格な意味保存要件に対する微小な適格性追補・逸脱）」として扱うことを確定する。",
+      "en": "Accordingly, while strictly preserving the first-pass immediate lock rule (all originals immutable, remaining 64 Stage 3A API slots sealed, zero additional stimulus edits), we formally record this item as a Pre-Confirmatory Minor Scope Waiver (an explicit minor eligibility addendum/deviation from strict propositional equivalence recorded prior to any confirmatory 192-API execution)."
+    },
+    {
+      "item": 4,
+      "ja": "最終報告書・論文では「全条件を無修正かつ厳密な意味保存の証明付きで満たした」とは主張せず、本限定留保（V5.5-S2-M-01）および 2 件の MINOR（V5.5-S2-m-01 LOW 反復強調、V5.5-S2-m-02 U07 温かさ語彙連想）を明示開示する。主要確認的分析は全 8 原型で実施（U05 の恣意的除外禁止）し、事前登録済みの LOPO 感度分析（U05 単独除外・U07 単独除外）と探索的 U07/U08 同時除外感度分析を明確に区別して併記する。",
+      "en": "The final report/paper will not claim unmodified strict propositional equivalence across all conditions; it will transparently disclose this Pre-Confirmatory Minor Scope Waiver (V5.5-S2-M-01) and both MINOR findings (V5.5-S2-m-01 LOW repetition emphasis; V5.5-S2-m-02 U07 warmth-vocabulary association). Primary confirmatory analysis will include all 8 prototypes (no post-hoc exclusion of U05), accompanied by clearly separated preregistered LOPO sensitivity analyses (U05-only and U07-only exclusions) and exploratory joint U07/U08 exclusion sensitivity analysis."
+    }
+  ],
+  "binding_commitments": {
+    "preserve_all_existing_files_immutable": true,
+    "seal_remaining_64_stage3a_api": true,
+    "do_not_claim_unmodified_strict_propositional_equivalence": true,
+    "disclose_as_pre_confirmatory_minor_scope_waiver": true,
+    "disclose_findings_in_final_report": [
+      "V5.5-S2-M-01",
+      "V5.5-S2-m-01",
+      "V5.5-S2-m-02"
+    ],
+    "primary_analysis_includes_all_8_prototypes": true,
+    "report_lopo_u05_and_u07_separately_from_exploratory_u07_u08_joint_exclusion": true,
+    "enforce_operational_condition_v5_5_e_ops_01_separate_directories": true
+  }
+}
