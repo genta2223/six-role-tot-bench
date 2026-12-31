@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Unit and integration tests for JCREATIVE_03 Layer 1 Classical Self-Improvement Loop."""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import sys
+
+import pytest
+
+LOOP_ROOT = pathlib.Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = LOOP_ROOT / "scripts"
+RUBRIC_V0 = LOOP_ROOT / "rubrics" / "rubric_v0.json"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import run_jc03_classical_loop as cloop  # noqa: E402
+
+
+def _write_synthetic_60_inputs(root: pathlib.Path) -> list[pathlib.Path]:
+    """Create 2 synthetic JSON files totaling 60 items (58 main + CL_REV_028/029)."""
+    root.mkdir(parents=True, exist_ok=True)
+    rev_items = []
+    # 14 Basho (high_recognition)
+    for i in range(1, 15):
+        rev_items.append(
+            {
+                "record_id": f"CL_REV_{i:03d}",
+                "pair_type": "classical_revision_pair",
+                "genre": "俳句",
+                "author": "松尾芭蕉",
+                "source": f"合成句集A_{i:02d}",
+                "draft_text": f"春風に 遠山の霞 眺むかな（番{i:02d}）",
+                "final_text": f"春風や 遠山の峰 静かなり（番{i:02d}・余韻）",
+                "edit_operation_tags": ["kireji_shift", "noun_sharpening"],
+            }
+        )
+    # 14 non-Basho (low_recognition)
+    for i in range(15, 28):
+        rev_items.append(
+            {
+                "record_id": f"CL_REV_{i:03d}",
+                "pair_type": "classical_revision_pair",
+                "genre": "和歌",
+                "author": f"合成歌人_{i:02d}",
+                "source": f"合成歌集B_{i:02d}",
+                "draft_text": f"秋霧の 立ちのぼる空 眺むれば（番{i:02d}）",
+                "final_text": f"秋霧の 晴れゆく嶺を 仰ぎ見て（番{i:02d}・整韻）",
+                "edit_operation_tags": ["imagery_focus"],
+            }
+        )
+    # 14th low_recognition item (CL_REV_030)
+    rev_items.append(
+        {
+            "record_id": "CL_REV_030",
+            "pair_type": "classical_revision_pair",
+            "genre": "和歌",
+            "author": "合成歌人_30",
+            "source": "合成歌集B_30",
+            "draft_text": "冬枯れの 庭に降りしく 霜の色（番30）",
+            "final_text": "冬枯れの 庭の白霜 冴え渡る（番30・整韻）",
+            "edit_operation_tags": ["imagery_focus"],
+        }
+    )
+    # 2 excluded typo sensitivity items (CL_REV_028, CL_REV_029)
+    for ex_id in ("CL_REV_028", "CL_REV_029"):
+        rev_items.append(
+            {
+                "record_id": ex_id,
+                "pair_type": "classical_revision_pair",
+                "genre": "俳句",
+                "author": "合成誤植作家",
+                "source": "合成誤植出典",
+                "draft_text": f"誤植初案テスト {ex_id}",
+                "final_text": f"誤植定稿テスト {ex_id}",
+                "edit_operation_tags": ["typo_excluded"],
+            }
+        )
+
+    uta_items = []
+    # 21 decided utaawase matches (mix left_win / right_win, includes 釈阿（藤原俊成）)
+    for i in range(1, 22):
+        verdict = "left_win" if i % 2 == 1 else "right_win"
+        judge = "釈阿（藤原俊成）" if i <= 10 else "藤原定家"
+        uta_items.append(
+            {
+                "record_id": f"CL_UTA_{i:03d}",
+                "pair_type": "utaawase_match",
+                "genre": "和歌",
+                "judge_name": judge,
+                "source": f"合成歌合_{i:02d}",
+                "left_text": f"左歌の 合成詠草 霞たつ 峰の松風（番{i:02d}）",
+                "right_text": f"右歌の 合成詠草 夕暮れに 響く鐘の音（番{i:02d}・長）",
+                "verdict": verdict,
+                "hanshi_axes": ["yugen_tone", "diction_balance"],
+                "hanshi": f"合成判詞テキスト_{i:02d}",
+            }
+        )
+    # 9 draw utaawase matches
+    for i in range(22, 31):
+        uta_items.append(
+            {
+                "record_id": f"CL_UTA_{i:03d}",
+                "pair_type": "utaawase_match",
+                "genre": "和歌",
+                "judge_name": "釈阿（藤原俊成）",
+                "source": f"合成歌合_持_{i:02d}",
+                "left_text": f"持番左 合成の月 澄み渡る 夜半の静寂（番{i:02d}）",
+                "right_text": f"持番右 合成の露 置きそふ 秋の草むら（番{i:02d}）",
+                "verdict": "draw",
+                "hanshi_axes": ["symmetry_draw"],
+                "hanshi": f"左右ともに優劣つけがたく持とす_{i:02d}",
+            }
+        )
+
+    p1 = root / "batch17_synth.json"
+    p2 = root / "batch19_synth.json"
+    p1.write_bytes((json.dumps({"meta": {"batch": 17}, "items": rev_items}, ensure_ascii=False) + "\n").encode("utf-8"))
+    p2.write_bytes((json.dumps({"meta": {"batch": 19}, "items": uta_items}, ensure_ascii=False) + "\n").encode("utf-8"))
+    return [p1, p2]
+
+
+def test_01_split_excludes_typos_stratifies_29_29_and_zero_blind_leak(tmp_path: pathlib.Path) -> None:
+    inputs = _write_synthetic_60_inputs(tmp_path / "inputs")
+    out_root = tmp_path / "run_out"
+    res = cloop.run_mode_split(inputs, out_root, seed=20261231)
+
+    assert res["status"] == "PASS"
+    assert res["main_count"] == 58
+    assert sorted(res["excluded_sensitivity_ids"]) == ["CL_REV_028", "CL_REV_029"]
+    assert res["train_count"] == 29
+    assert res["holdout_count"] == 29
+    assert res["stratum_counts"] == {
+        "rev_high_recognition": {"train": 7, "holdout": 7},
+        "rev_low_recognition": {"train": 7, "holdout": 7},
+        "utaawase_decided": {"train": 11, "holdout": 10},
+        "utaawase_draw": {"train": 4, "holdout": 5},
+    }
+
+    # Verify judge_name_normalized mapping
+    key_doc = json.loads((out_root / "PRIVATE_KEY" / "split_and_key_private.json").read_text(encoding="utf-8"))
+    shaku_entries = [e for e in key_doc["entries"].values() if e["judge_name"] == "釈阿（藤原俊成）"]
+    assert len(shaku_entries) == 19
+    assert all(e["judge_name_normalized"] == "藤原俊成" for e in shaku_entries)
+
+    # Verify PUBLIC_BLIND strict allowlist & zero leak
+    for sp in ("train", "holdout"):
+        pack = json.loads((out_root / "PUBLIC_BLIND" / f"blind_pack_{sp}.json").read_text(encoding="utf-8"))
+        assert pack["pair_count"] == 29
+        for pair in pack["pairs"]:
+            assert set(pair.keys()) == {"pair_id", "genre", "text_A", "text_B"}
+        ok, errs = cloop.validate_blind_pack_zero_leak(pack, extra_forbidden_tokens=["20261231", "合成判詞", "合成歌人"])
+        assert ok is True, errs
+
+
+def test_02_duplicate_record_id_rejected(tmp_path: pathlib.Path) -> None:
+    p = tmp_path / "dup.json"
+    item = {
+        "record_id": "CL_REV_001",
+        "pair_type": "classical_revision_pair",
+        "author": "松尾芭蕉",
+        "draft_text": "初案A",
+        "final_text": "定稿A",
+    }
+    p.write_bytes((json.dumps({"items": [item, item]}, ensure_ascii=False) + "\n").encode("utf-8"))
+    with pytest.raises(cloop.ClassicalLoopGuardError, match="DUPLICATE_RECORD_ID"):
+        cloop.load_and_normalize_inputs([p])
+
+
+def test_03_eval_dry_run_budget_guard_duplicate_prevention_and_retry(tmp_path: pathlib.Path) -> None:
+    inputs = _write_synthetic_60_inputs(tmp_path / "inputs")
+    out_root = tmp_path / "run_out"
+    cloop.run_mode_split(inputs, out_root, seed=20261231)
+
+    res = cloop.run_mode_eval(out_root=out_root, split="train", rubric_path=RUBRIC_V0, dry_run=True)
+    assert res["status"] == "PASS"
+    assert res["records_written"] == 58  # 29 * 2 (AB/BA)
+
+    # Re-running eval on same (v0, train) must fail due to budget cap / duplicate base slot
+    with pytest.raises(cloop.ClassicalLoopGuardError, match="SPLIT_BUDGET_CAP_EXCEEDED|DUPLICATE_BASE_SLOT"):
+        cloop.run_mode_eval(out_root=out_root, split="train", rubric_path=RUBRIC_V0, dry_run=True)
+
+    # Tech retry recovery on transient error (using rubric_v1_test)
+    r_v1 = tmp_path / "rubric_v1.json"
+    r_v1.write_bytes(RUBRIC_V0.read_text(encoding="utf-8").replace('"v0"', '"v1"').encode("utf-8"))
+    attempts = {"first_done": False}
+
+    def flaky_api(pid: str, order: str, genre: str, ta: str, tb: str, model: str) -> dict:
+        if not attempts["first_done"]:
+            attempts["first_done"] = True
+            raise cloop.ClassicalTransientApiError("EMPTY_RESPONSE:MAX_TOKENS")
+        return cloop._mock_classical_eval_call(pid, ta, tb, model)
+
+    res_v1 = cloop.run_mode_eval(out_root=out_root, split="train", rubric_path=r_v1, api_fn=flaky_api)
+    assert res_v1["records_written"] == 58
+    brows = cloop._read_jsonl(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl")
+    v1_retries = [r for r in brows if r["rubric_version"] == "v1" and r["is_tech_retry"]]
+    assert len(v1_retries) == 1
+
+
+def test_04_diagnose_holdout_isolation_and_exact_score_math(tmp_path: pathlib.Path) -> None:
+    inputs = _write_synthetic_60_inputs(tmp_path / "inputs")
+    out_root = tmp_path / "run_out"
+    cloop.run_mode_split(inputs, out_root, seed=20261231)
+
+    # Delete blind_pack_holdout.json to prove train diagnose NEVER touches holdout data!
+    (out_root / "PUBLIC_BLIND" / "blind_pack_holdout.json").unlink()
+
+    cloop.run_mode_eval(out_root=out_root, split="train", rubric_path=RUBRIC_V0, dry_run=True)
+    diag_res = cloop.run_mode_diagnose(out_root=out_root, rubric_version="v0", split="train")
+    assert diag_res["status"] == "PASS"
+
+    diag_doc = json.loads(pathlib.Path(diag_res["diagnosis_path"]).read_text(encoding="utf-8"))
+    assert diag_doc["evaluated_pairs"] == 29
+    assert diag_doc["valid_pairs"] == 29
+    assert diag_doc["stratum_accuracy"]["rev_high_recognition"]["n"] == 7
+    assert diag_doc["stratum_accuracy"]["rev_low_recognition"]["n"] == 7
+    assert diag_doc["stratum_accuracy"]["utaawase_decided"]["n"] == 11
+    assert diag_doc["stratum_accuracy"]["utaawase_draw"]["n"] == 4
+    # In our mock, final_text is longer than draft_text -> rev pairs score 1.0, draw texts have equal length -> TIE (1.0)
+    assert diag_doc["stratum_accuracy"]["rev_high_recognition"]["accuracy"] == pytest.approx(1.0)
+    assert diag_doc["stratum_accuracy"]["utaawase_draw"]["accuracy"] == pytest.approx(1.0)
+    assert diag_doc["draw_balanced_rate"] == pytest.approx(1.0)
+    assert diag_doc["position_consistency_rate"] == pytest.approx(1.0)
+
+    # Verify audit_report_v0_train.md contains ZERO poem text, ZERO author names, ZERO holdout info
+    md_text = pathlib.Path(diag_res["audit_report_path"]).read_text(encoding="utf-8")
+    assert "松尾芭蕉" not in md_text
+    assert "遠山の峰" not in md_text
+    assert "holdout" not in md_text.lower()
+    assert "CLPAIR_HO_" not in md_text
+
+    # Inject a holdout row into train log -> must be blocked by HOLDOUT_CONTAMINATION_GUARD
+    train_log = out_root / "PRIVATE_KEY" / "eval_log_v0_train.jsonl"
+    cloop._append_jsonl_lf(
+        train_log,
+        {"split": "holdout", "pair_id": "CLPAIR_HO_01_00000000", "presentation_order": "AB", "preference": "A"},
+    )
+    with pytest.raises(cloop.ClassicalLoopGuardError, match="HOLDOUT_CONTAMINATION_GUARD"):
+        cloop.run_mode_diagnose(out_root=out_root, rubric_version="v0", split="train")

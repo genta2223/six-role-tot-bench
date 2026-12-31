@@ -1027,7 +1027,7 @@ def analyze_evaluations(
                     "judge_family": "chatgpt",
                     "judge_tier": "chatgpt_cross_family",
                     "pair_id": ev["pair_id"],
-                    "presentation_order": "AB",
+                    "presentation_order": ev.get("presentation_order", "AB"),
                     "model_requested": "chatgpt-external-blind",
                     "model_version": str(chatgpt_eval_doc.get("model_version", "chatgpt-external-blind")),
                     "preference": pref,

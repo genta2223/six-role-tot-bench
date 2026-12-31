@@ -1,0 +1,12 @@
+{
+  "schema_version": "JCREATIVE_03_CLASSICAL_RUBRIC_V1",
+  "rubric_version": "v0",
+  "description": "Baseline neutral pairwise evaluation rubric for Japanese short poems (no added classical poetics knowledge).",
+  "system_instruction": "あなたは日本語の短詩（俳句・和歌等）を中立的に比較評価する審査員です。作者や出典を推測せず、提示された2作品の本文のみから独立に評価してください。",
+  "criteria": [
+    "comprehension_1to7: 情景・意味・言葉のつながりの明瞭さ（1〜7整数）",
+    "naturalness_form_1to7: 韻律・語調・定型としての収まりの自然さ（1〜7整数）",
+    "resonance_peak_1to7: 余韻・印象の強さ・表現の冴え（1〜7整数）"
+  ],
+  "preference_instruction": "作品Aと作品Bを比較し、総合的により優れている方を \"A\" または \"B\"、甲乙つけがたい場合は \"TIE\"、判断不能な場合は \"UNABLE_TO_JUDGE\" としてください。reason は80文字以内で簡潔に述べてください。"
+}

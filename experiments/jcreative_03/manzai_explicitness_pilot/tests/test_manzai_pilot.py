@@ -382,3 +382,41 @@ def test_11_empty_max_tokens_diagnostics_fence_strip_and_tech_retry(tmp_path: pa
     assert brows[0]["is_tech_retry"] is False
     assert brows[1]["is_tech_retry"] is True
 
+
+def test_12_chatgpt_external_ab_and_ba_reversal_preserved() -> None:
+    assignment_key = {
+        "PAIR_01_AAAAAAAA": {
+            "prototype_id": "JC03_E1_01",
+            "engine": "E1",
+            "A_condition": "M0_EXPLICIT",
+            "B_condition": "M1_IMPLICIT",
+        },
+        "PAIR_02_BBBBBBBB": {
+            "prototype_id": "JC03_E2_01",
+            "engine": "E2",
+            "A_condition": "M1_IMPLICIT",
+            "B_condition": "M0_EXPLICIT",
+        },
+    }
+    base = {"comprehension_1to7": 5, "naturalness_1to7": 5, "peak_strength_1to7": 5}
+    hi = {"comprehension_1to7": 5, "naturalness_1to7": 6, "peak_strength_1to7": 7}
+    # Both pairs consistently prefer M1_IMPLICIT across AB and BA presentations!
+    # Without the L1030 fix, BA would be treated as AB and cancel out to Delta_pref = 0.0.
+    chatgpt_doc = {
+        "model_version": "chatgpt-external-ab-ba",
+        "evaluations": [
+            {"pair_id": "PAIR_01_AAAAAAAA", "presentation_order": "AB", "preference": "B", "scores_A": base, "scores_B": hi},
+            {"pair_id": "PAIR_01_AAAAAAAA", "presentation_order": "BA", "preference": "A", "scores_A": hi, "scores_B": base},
+            {"pair_id": "PAIR_02_BBBBBBBB", "presentation_order": "AB", "preference": "A", "scores_A": hi, "scores_B": base},
+            {"pair_id": "PAIR_02_BBBBBBBB", "presentation_order": "BA", "preference": "B", "scores_A": base, "scores_B": hi},
+        ],
+    }
+    summary = runner.analyze_evaluations([], assignment_key, chatgpt_eval_doc=chatgpt_doc)
+    cg = summary["tiers"]["chatgpt_cross_family"]
+    assert cg["position_consistency_rate"] == pytest.approx(1.0)
+    assert cg["mean_Delta_pref"] == pytest.approx(1.0)
+    assert cg["per_prototype_Delta_pref"]["JC03_E1_01"] == pytest.approx(1.0)
+    assert cg["per_prototype_Delta_pref"]["JC03_E2_01"] == pytest.approx(1.0)
+    assert cg["secondary_axes_mean_diff_m1_minus_m0"]["peak_strength_1to7"] == pytest.approx(2.0)
+
+
