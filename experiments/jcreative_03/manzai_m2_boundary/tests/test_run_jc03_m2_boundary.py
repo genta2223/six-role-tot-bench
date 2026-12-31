@@ -371,3 +371,117 @@ def test_cli_entrypoint_smoke(tmp_path: pathlib.Path) -> None:
     ):
         rc = m2.main(argv)
         _expect(rc == 0, f"CLI failed for {argv}: rc={rc}")
+
+
+def test_gen_blueprints_pilot_overlap_auto_regenerates_and_passes(tmp_path: pathlib.Path) -> None:
+    out_root = tmp_path / "bp_overlap_retry"
+    attempts_for_001 = 0
+    seen_prompts_for_001: list[str] = []
+
+    def _mock_api(mode: str, slot_id: str, prompt: str, model: str) -> dict[str, Any]:
+        nonlocal attempts_for_001
+        pid = slot_id.split("__")[0].replace("BP_", "")
+        seq_idx = int(pid.split("_")[-1]) - 1
+        eng = m2.ENGINES[seq_idx // 10]
+        fn = m2.EXPLANATION_FUNCTIONS[(seq_idx % 10) // 5]
+        is_res = (seq_idx % 5) == 4
+        res = m2._mock_blueprint_call(pid, eng, fn, is_res, seq_idx, model)
+        if pid == "JC03_M2_001":
+            attempts_for_001 += 1
+            seen_prompts_for_001.append(prompt)
+            if attempts_for_001 == 1:
+                # 1st attempt intentionally returns a forbidden pilot theme
+                res["parsed"]["premise_family_id"] = "pilot_supermarket_self_checkout"
+        return res
+
+    res_bp = m2.run_mode_gen_blueprints(
+        out_root=out_root,
+        dry_run=True,
+        seed=20270101,
+        max_bp_retries=12,
+        api_fn=_mock_api,
+    )
+    _expect(res_bp["status"] == "PASS", f"Expected PASS after auto-regeneration, got: {res_bp}")
+    _expect(res_bp["count"] == 40, f"Expected 40 blueprints, got {res_bp['count']}")
+    _expect(res_bp["bp_retries_used"] == 1, f"Expected 1 bp retry used, got {res_bp['bp_retries_used']}")
+    _expect(attempts_for_001 == 2, f"Expected 2 attempts for JC03_M2_001, got {attempts_for_001}")
+    _expect(
+        "pilot_supermarket_self_checkout" in seen_prompts_for_001[0],
+        "1st prompt must explicitly list pilot_supermarket_self_checkout as forbidden",
+    )
+    _expect(
+        "PILOT_THEME_OVERLAP:pilot_supermarket_self_checkout" in seen_prompts_for_001[1],
+        "2nd prompt must include overlap violation feedback",
+    )
+
+    budget_rows = m2._read_jsonl(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl")
+    overlap_rows = [r for r in budget_rows if r.get("is_repair_or_overlap_retry") is True]
+    _expect(len(overlap_rows) == 1, f"Expected 1 is_repair_or_overlap_retry budget entry, got {overlap_rows}")
+
+    progress_rows = m2._read_jsonl(out_root / "PRIVATE_SOURCE" / "blueprints_40_progress.jsonl")
+    _expect(len(progress_rows) == 40, f"Expected 40 lines in blueprints_40_progress.jsonl, got {len(progress_rows)}")
+
+
+def test_gen_blueprints_progress_jsonl_resume_skips_completed(tmp_path: pathlib.Path) -> None:
+    out_root = tmp_path / "bp_resume"
+    zones = m2.prepare_three_zones(out_root)
+    progress_path = zones["PRIVATE_SOURCE"] / "blueprints_40_progress.jsonl"
+    budget_path = zones["PRIVATE_KEY"] / "budget_checkpoint_private.jsonl"
+
+    # Pre-populate first 10 blueprints in progress JSONL & base budget log
+    pre_families: list[str] = []
+    for seq_idx in range(10):
+        pid = f"JC03_M2_{seq_idx + 1:03d}"
+        eng = m2.ENGINES[seq_idx // 10]
+        fn = m2.EXPLANATION_FUNCTIONS[(seq_idx % 10) // 5]
+        is_res = (seq_idx % 5) == 4
+        bp = m2._mock_blueprint_call(pid, eng, fn, is_res, seq_idx, m2.DEFAULT_MODEL)["parsed"]
+        pre_families.append(bp["premise_family_id"])
+        m2._append_jsonl_lf(progress_path, bp)
+        m2.reserve_budget_slot(
+            budget_path=budget_path,
+            mode="gen-blueprints",
+            slot_id=f"BP_{pid}",
+            model_requested=m2.DEFAULT_MODEL,
+            base_cap=40,
+            budget_pool="base",
+        )
+
+    called_slots: list[str] = []
+    first_resumed_prompt: list[str] = []
+
+    def _tracking_api(mode: str, slot_id: str, prompt: str, model: str) -> dict[str, Any]:
+        called_slots.append(slot_id)
+        if not first_resumed_prompt:
+            first_resumed_prompt.append(prompt)
+        pid = slot_id.split("__")[0].replace("BP_", "")
+        seq_idx = int(pid.split("_")[-1]) - 1
+        eng = m2.ENGINES[seq_idx // 10]
+        fn = m2.EXPLANATION_FUNCTIONS[(seq_idx % 10) // 5]
+        is_res = (seq_idx % 5) == 4
+        return m2._mock_blueprint_call(pid, eng, fn, is_res, seq_idx, model)
+
+    res_bp = m2.run_mode_gen_blueprints(
+        out_root=out_root,
+        dry_run=True,
+        seed=20270101,
+        api_fn=_tracking_api,
+    )
+    _expect(res_bp["status"] == "PASS", f"Resumed gen-blueprints failed: {res_bp}")
+    _expect(res_bp["resumed_skipped"] == 10, f"Expected 10 skipped on resume, got {res_bp['resumed_skipped']}")
+    _expect(len(called_slots) == 30, f"Expected only 30 new API calls, got {len(called_slots)}")
+    _expect(
+        all(not s.startswith(f"BP_JC03_M2_{i:03d}") for i in range(1, 11) for s in called_slots),
+        f"Completed prototypes must not be regenerated: {called_slots[:5]}",
+    )
+    _expect(
+        pre_families[0] in first_resumed_prompt[0] and pre_families[-1] in first_resumed_prompt[0],
+        "Resumed prompt must include already-generated premise_family_ids as forbidden",
+    )
+
+    final_doc = json.loads((zones["PRIVATE_SOURCE"] / "blueprints_40.json").read_text(encoding="utf-8"))
+    _expect(final_doc["count"] == 40, f"Expected 40 blueprints in final JSON, got {final_doc['count']}")
+    _expect(
+        len(m2._read_jsonl(progress_path)) == 40,
+        "Expected 40 lines in blueprints_40_progress.jsonl after resume",
+    )

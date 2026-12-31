@@ -42,6 +42,8 @@ except ImportError:
 EXPERIMENT_ID = "JC03_M2_EXPLICITNESS_FUNCTION_BOUNDARY_V1"
 DEFAULT_MODEL = "gemini-4-helium"
 DEFAULT_SEED = 20270101
+DEFAULT_MAX_BP_RETRIES = 12
+MAX_BP_REGENS_PER_PROTOTYPE = 3
 DEFAULT_MAX_REPAIR_BUDGET = 16
 DEFAULT_MAX_TECH_RETRIES = 10
 HARD_MAX_TECH_RETRIES = 10
@@ -236,6 +238,7 @@ def reserve_budget_slot(
     budget_pool: str = "base",
     pool_cap: int | None = None,
     max_tech_retries: int = DEFAULT_MAX_TECH_RETRIES,
+    is_repair_or_overlap_retry: bool = False,
 ) -> dict[str, Any]:
     """Atomically reserve an API slot under an OS file lock with duplicate & cap enforcement."""
     if max_tech_retries < 0 or max_tech_retries > HARD_MAX_TECH_RETRIES:
@@ -282,6 +285,7 @@ def reserve_budget_slot(
             "slot_id": slot_id,
             "model_requested": model_requested,
             "budget_pool": budget_pool,
+            "is_repair_or_overlap_retry": bool(is_repair_or_overlap_retry),
         }
         os.lseek(fd, 0, os.SEEK_END)
         os.write(fd, (json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -363,6 +367,7 @@ def _call_with_bounded_tech_retries(
     budget_pool: str = "base",
     pool_cap: int | None = None,
     max_tech_retries: int = DEFAULT_MAX_TECH_RETRIES,
+    is_repair_or_overlap_retry: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """Reserve budget atomically and run call_fn with bounded technical retries."""
     reserve_budget_slot(
@@ -374,6 +379,7 @@ def _call_with_bounded_tech_retries(
         budget_pool=budget_pool,
         pool_cap=pool_cap,
         max_tech_retries=max_tech_retries,
+        is_repair_or_overlap_retry=is_repair_or_overlap_retry,
     )
     retries_used = 0
     while True:
@@ -676,8 +682,19 @@ def _build_blueprint_prompt(
     engine_primary: str,
     explanation_function: str,
     is_reserve: bool,
-    forbidden_premises: list[str],
+    forbidden_pilot_themes: list[str],
+    already_generated_premises: list[str],
+    retry_feedback: list[str] | None = None,
 ) -> str:
+    pilot_list = ", ".join(forbidden_pilot_themes) if forbidden_pilot_themes else "(なし)"
+    gen_list = ", ".join(already_generated_premises) if already_generated_premises else "(まだなし)"
+    feedback_block = ""
+    if retry_feedback:
+        feedback_block = (
+            "\n【再生成指示（前回の出力に以下の違反がありました。必ずすべて解消して新しい題材・正しい形式で作り直してください）】\n"
+            + "\n".join(f"- {fb}" for fb in retry_feedback)
+            + "\n"
+        )
     return (
         "あなたは日本語の掛け合い漫才の台本構成作家です。\n"
         f"以下の条件で独立した漫才の共通骨格（Blueprint）を1本だけJSONで作成してください。\n"
@@ -690,7 +707,10 @@ def _build_blueprint_prompt(
         "- editable_turn_ids: 0始まりの整数2〜3個。最終ターン（len(turns)-1）は絶対に指定しないこと。\n"
         "- fixed_punchline: 最終ターンと完全一致するオチの台詞。\n"
         "- 台詞の中にメタ用語（ボケ、ツッコミ、伏線、回収、説明抑制、M0、M1など）を一切含めないこと。\n"
-        f"- 以下の既存題材と重複しない新しい premise_family_id を設定すること: {forbidden_premises[:25]}\n"
+        f"- 【絶対に使用禁止の題材（パイロット既存題材）】: {pilot_list}\n"
+        f"- 【絶対に使用禁止の題材（直前までに生成済みの premise_family_id）】: {gen_list}\n"
+        "- 上記いずれとも重複しない完全に新しい題材・シチュエーションを選び、固有の premise_family_id を設定すること。\n"
+        f"{feedback_block}"
         '出力JSONのみ: {"prototype_id":"...","premise_family_id":"...","engine_primary":"...",'
         '"explanation_function":"...","is_reserve":false,'
         '"turns":[{"speaker":"A","text":"..."}],"editable_turn_ids":[7,13],"fixed_punchline":"..."}'
@@ -795,14 +815,16 @@ def run_mode_gen_blueprints(
     model: str = DEFAULT_MODEL,
     seed: int = DEFAULT_SEED,
     dry_run: bool = False,
+    max_bp_retries: int = DEFAULT_MAX_BP_RETRIES,
     max_tech_retries: int = DEFAULT_MAX_TECH_RETRIES,
     max_output_tokens: int = DEFAULT_GEN_MAX_OUTPUT_TOKENS,
     pilot_themes_path: pathlib.Path | None = None,
     api_fn: Any = None,
 ) -> dict[str, Any]:
-    """Generate 40 blueprints (4 engines x 2 functions x 5 [4 primary + 1 reserve])."""
+    """Generate 40 blueprints with explicit forbidden themes, auto-regeneration (up to 3/proto), and JSONL resume."""
     zones = prepare_three_zones(out_root)
     budget_path = zones["PRIVATE_KEY"] / "budget_checkpoint_private.jsonl"
+    progress_path = zones["PRIVATE_SOURCE"] / "blueprints_40_progress.jsonl"
     out_path = zones["PRIVATE_SOURCE"] / "blueprints_40.json"
 
     pilot_themes: set[str] = set(DEFAULT_PILOT_THEMES)
@@ -823,54 +845,115 @@ def run_mode_gen_blueprints(
                 plan.append((pid, eng, fn, idx == 4))
                 seq += 1
 
-    blueprints: list[dict[str, Any]] = []
+    # Load existing progress for seamless resume
+    completed_by_pid: dict[str, dict[str, Any]] = {}
     seen_families: set[str] = set()
+    for row in _read_jsonl(progress_path):
+        rpid = row.get("prototype_id")
+        if isinstance(rpid, str) and rpid.strip():
+            completed_by_pid[rpid] = row
+            rpf = str(row.get("premise_family_id") or "").strip()
+            if rpf:
+                seen_families.add(rpf)
+
+    existing_budget_rows = _read_jsonl(budget_path)
+    reserved_base_slots = {
+        r.get("slot_id")
+        for r in existing_budget_rows
+        if r.get("mode") == "gen-blueprints" and r.get("budget_pool") == "base"
+    }
+
+    blueprints: list[dict[str, Any]] = []
     total_tech_retries = 0
+    bp_retries_used = 0
+    resumed_skipped = 0
 
     for seq_idx, (pid, eng, fn, is_res) in enumerate(plan):
-        slot_id = f"BP_{pid}"
-        prompt = _build_blueprint_prompt(
-            prototype_id=pid,
-            engine_primary=eng,
-            explanation_function=fn,
-            is_reserve=is_res,
-            forbidden_premises=sorted(pilot_themes | seen_families),
-        )
+        if pid in completed_by_pid:
+            blueprints.append(completed_by_pid[pid])
+            resumed_skipped += 1
+            continue
 
-        def _invoke() -> dict[str, Any]:
-            if api_fn is not None:
-                return api_fn("gen-blueprints", slot_id, prompt, model)
-            if dry_run:
-                return _mock_blueprint_call(pid, eng, fn, is_res, seq_idx, model)
-            return _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.7)
+        retry_feedback: list[str] | None = None
+        accepted_bp: dict[str, Any] | None = None
 
-        res, retries = _call_with_bounded_tech_retries(
-            budget_path=budget_path,
-            mode="gen-blueprints",
-            slot_id=slot_id,
-            model=model,
-            base_cap=40,
-            call_fn=_invoke,
-            budget_pool="base",
-            max_tech_retries=max_tech_retries,
-        )
-        total_tech_retries += retries
-        bp = dict(res["parsed"])
-        bp["prototype_id"] = pid
-        bp["engine_primary"] = eng
-        bp["explanation_function"] = fn
-        bp["is_reserve"] = is_res
+        for regen_idx in range(0, MAX_BP_REGENS_PER_PROTOTYPE + 1):
+            base_slot_id = f"BP_{pid}"
+            if regen_idx == 0 and base_slot_id not in reserved_base_slots:
+                slot_id = base_slot_id
+                pool = "base"
+                is_overlap_retry = False
+            else:
+                slot_id = f"BP_{pid}__regen_{regen_idx}"
+                pool = "repair_reserve"
+                is_overlap_retry = True
 
-        ok, errs = validate_blueprint(bp)
-        if not ok:
-            raise ManzaiM2GuardError(f"BLUEPRINT_VALIDATION_FAILED:{pid}:{errs}")
-        pfid = str(bp["premise_family_id"]).strip()
-        if pfid in seen_families:
-            raise ManzaiM2GuardError(f"DUPLICATE_PREMISE_FAMILY_ID:{pid}:{pfid}")
-        if pfid in pilot_themes:
-            raise ManzaiM2GuardError(f"PILOT_THEME_OVERLAP:{pid}:{pfid}")
-        seen_families.add(pfid)
-        blueprints.append(bp)
+            prompt = _build_blueprint_prompt(
+                prototype_id=pid,
+                engine_primary=eng,
+                explanation_function=fn,
+                is_reserve=is_res,
+                forbidden_pilot_themes=sorted(pilot_themes),
+                already_generated_premises=sorted(seen_families),
+                retry_feedback=retry_feedback,
+            )
+
+            def _invoke() -> dict[str, Any]:
+                if api_fn is not None:
+                    return api_fn("gen-blueprints", slot_id, prompt, model)
+                if dry_run:
+                    return _mock_blueprint_call(pid, eng, fn, is_res, seq_idx, model)
+                return _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.7)
+
+            res, retries = _call_with_bounded_tech_retries(
+                budget_path=budget_path,
+                mode="gen-blueprints",
+                slot_id=slot_id,
+                model=model,
+                base_cap=40,
+                call_fn=_invoke,
+                budget_pool=pool,
+                pool_cap=max_bp_retries,
+                max_tech_retries=max_tech_retries,
+                is_repair_or_overlap_retry=is_overlap_retry,
+            )
+            total_tech_retries += retries
+            if is_overlap_retry:
+                bp_retries_used += 1
+            else:
+                reserved_base_slots.add(base_slot_id)
+
+            bp = dict(res["parsed"])
+            bp["prototype_id"] = pid
+            bp["engine_primary"] = eng
+            bp["explanation_function"] = fn
+            bp["is_reserve"] = is_res
+
+            ok, errs = validate_blueprint(bp)
+            all_violations: list[str] = list(errs) if not ok else []
+            pfid = str(bp.get("premise_family_id") or "").strip()
+            if pfid in seen_families:
+                all_violations.append(f"DUPLICATE_PREMISE_FAMILY_ID:{pfid}")
+            if pfid in pilot_themes:
+                all_violations.append(f"PILOT_THEME_OVERLAP:{pfid}")
+
+            if not all_violations:
+                accepted_bp = bp
+                break
+
+            retry_feedback = all_violations
+            if regen_idx >= MAX_BP_REGENS_PER_PROTOTYPE:
+                raise ManzaiM2GuardError(
+                    f"BLUEPRINT_FAILED_AFTER_{MAX_BP_REGENS_PER_PROTOTYPE}_REGENS:{pid}:{all_violations}"
+                )
+
+        if accepted_bp is None:
+            raise ManzaiM2GuardError(f"BLUEPRINT_UNEXPECTED_EMPTY:{pid}")
+
+        seen_families.add(str(accepted_bp["premise_family_id"]).strip())
+        _append_jsonl_lf(progress_path, accepted_bp)
+        completed_by_pid[pid] = accepted_bp
+        blueprints.append(accepted_bp)
 
     doc = {
         "schema_version": "JC03_M2_BLUEPRINTS_40_V1",
@@ -890,7 +973,10 @@ def run_mode_gen_blueprints(
         "count": len(blueprints),
         "primary_count": doc["primary_count"],
         "reserve_count": doc["reserve_count"],
+        "resumed_skipped": resumed_skipped,
+        "bp_retries_used": bp_retries_used,
         "tech_retries": total_tech_retries,
+        "progress_path": str(progress_path),
         "blueprints_path": str(out_path),
         "blueprints_sha256": sha,
     }
@@ -2403,6 +2489,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default=DEFAULT_MODEL)
     p.add_argument("--seed", type=int, default=DEFAULT_SEED)
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--max-bp-retries", type=int, default=DEFAULT_MAX_BP_RETRIES)
     p.add_argument("--max-repair-budget", type=int, default=DEFAULT_MAX_REPAIR_BUDGET)
     p.add_argument("--max-tech-retries", type=int, default=DEFAULT_MAX_TECH_RETRIES)
     p.add_argument("--max-output-tokens", type=int, default=None)
@@ -2421,6 +2508,7 @@ def main(argv: list[str] | None = None) -> int:
             model=args.model,
             seed=args.seed,
             dry_run=args.dry_run,
+            max_bp_retries=args.max_bp_retries,
             max_tech_retries=args.max_tech_retries,
             max_output_tokens=args.max_output_tokens or DEFAULT_GEN_MAX_OUTPUT_TOKENS,
             pilot_themes_path=args.pilot_themes_json,
