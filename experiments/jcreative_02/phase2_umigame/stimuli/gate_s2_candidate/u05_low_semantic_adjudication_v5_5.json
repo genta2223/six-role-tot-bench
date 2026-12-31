@@ -1,0 +1,57 @@
+{
+  "schema_version": "JCREATIVE_02_PHASE2C_V5_5_SEMANTIC_ADJUDICATION_ADDENDUM",
+  "adjudication_date": "2026-12-31",
+  "referenced_audit_id": "INDEPENDENT-JCREATIVE02-PHASE2C-V5.5-GATE-S2-E",
+  "target_finding_id": "V5.5-S2-M-01",
+  "approved_execution_commit_sha": "a27b554817bc74ad1c06f51e441eb2f9c8f88458",
+  "gate_s0_bundle_sha256": "e855e093bc9f33831ccd5d0d80081fc0137a0fcb7982f7d2b2fae96fcc0a03b1",
+  "parent_gate_s2_candidate_commit_sha": "600d4b4cb9a3146e21619904839484135e4af83c",
+  "stimulus_bundle_sha256": "d33a9fcbdc1ae87b96c265183d2c1cb48c5f977fb3d54ef56bd79c9f2a188e15",
+  "gate_s2_manifest_sha256": "efc826ad292dfee84f9c39026d95f9f9292f1bbce88eb48b5853d2b77c92c2e1",
+  "target_works": [
+    "P2_U05__C10_I_LOW_D_OFF",
+    "P2_U05__C11_I_LOW_D_ON"
+  ],
+  "target_span": "撮影できる機器はその一台きりであり",
+  "mapped_source_fact_id": "P2_U05::COMMON::02",
+  "supporting_context_fact_ids": [
+    "P2_U05::COMMON::02",
+    "P2_U05::COMMON::03"
+  ],
+  "adjudication_decision": "PATH_A_ACCEPT_AS_SEMANTICALLY_CONTAINED_PARAPHRASE_WITH_DISCLOSURE",
+  "pre_confirmatory_zero_exposure_confirmed": true,
+  "adjudication_rationale": [
+    {
+      "item": 1,
+      "ja": "P2_U05::COMMON::02（「予備のカメラやスマホは持っておらず、他人の写真でもない」）の語用論的趣旨は撮影手段の単一性（壊したカメラ以外の撮影手段不在）にあり、さらに同問題文中の P2_U05::COMMON::03（「そのカメラで当日に撮影した」）によって第 3 の別機器で撮影した代替仮説はすでに論理的に排除されているため、解空間（許容される仮説集合）への実質的な追加制約は生じない。",
+      "en": "The pragmatic intent of P2_U05::COMMON::02 (no spare camera/smartphone and not someone else's photo) is uniqueness of the photographic device; moreover, P2_U05::COMMON::03 (photographed on that day with that camera) already logically rules out alternative hypotheses involving a third device, so no substantive additional constraint is imposed on the solution space."
+    },
+    {
+      "item": 2,
+      "ja": "正解機構（下山時に登山口で落とした／SD カードのデータは無事だった）に対する時間ヒント・因果リーク・核心開示は一切含まれない。",
+      "en": "The span contains zero time hints, zero causal leaks, and zero decisive-atom disclosure regarding the true mechanism (dropped at the trailhead on descent / memory card data remained intact)."
+    },
+    {
+      "item": 3,
+      "ja": "独立盲検 Stage 3A 実ライブ監査（INST_4626EED29F61BE85, RUN_12F4B9B3E7B8）において対象 2 作品とも det == 0, cau == 0, logical_fairness_pass == true が記録されており、初回完全合格即確定規則（残り 64 API 封印・原文不変）を遵守する。",
+      "en": "In the independent blinded live Stage 3A audit (INST_4626EED29F61BE85, RUN_12F4B9B3E7B8), both target works recorded det == 0, cau == 0, and logical_fairness_pass == true; accepting via Path A preserves the first-pass immediate lock rule (remaining 64 Stage 3A API slots sealed, original texts immutable)."
+    },
+    {
+      "item": 4,
+      "ja": "独立意味監査で提起された V5.5-S2-M-01 および 2 件の MINOR（V5.5-S2-m-01 LOW 反復による顕著性交絡、V5.5-S2-m-02 U07 温かさ語彙による温度連想リスク）は一切隠蔽せず最終報告書・論文の Limitations 節へ明記し、事前登録済みの LOPO 感度分析（U05 除外および U07/U08 除外を含む）を必ず併記する。",
+      "en": "V5.5-S2-M-01 and the two MINOR findings (V5.5-S2-m-01 LOW repetition salience confound; V5.5-S2-m-02 U07 warmth-vocabulary thermal association risk) will be transparently disclosed in the Limitations section of the final report/paper alongside the preregistered LOPO sensitivity analyses (explicitly including U05-excluded and U07/U08-excluded subsets)."
+    }
+  ],
+  "reporting_commitments": {
+    "preserve_original_stimuli_immutable": true,
+    "preserve_stage3a_round1_evidence_immutable": true,
+    "seal_remaining_64_stage3a_api": true,
+    "disclose_findings_in_final_report": [
+      "V5.5-S2-M-01",
+      "V5.5-S2-m-01",
+      "V5.5-S2-m-02"
+    ],
+    "report_lopo_sensitivity_including_u05_and_u07": true,
+    "enforce_operational_condition_v5_5_e_ops_01_separate_directories": true
+  }
+}
