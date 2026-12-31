@@ -49,6 +49,7 @@ STAGE_BUDGET_CAPS = {
 }
 BASE_TOTAL_BUDGET = sum(STAGE_BUDGET_CAPS.values())  # 112
 HARD_MAX_TECH_RETRIES = 10
+DEFAULT_MAX_OUTPUT_TOKENS = 16384
 
 VALID_PREFERENCES = ("A", "B", "TIE", "UNABLE_TO_JUDGE")
 SECONDARY_AXES = ("comprehension_1to7", "naturalness_1to7", "peak_strength_1to7")
@@ -63,6 +64,20 @@ DEFAULT_MODELS = {
 
 class ManzaiPilotGuardError(RuntimeError):
     """Raised on budget cap, lock contention, schema violation, or blind-isolation leak."""
+
+
+class ManzaiPilotTransientApiError(RuntimeError):
+    """Raised on empty response / JSON parse failure with finish_reason & usage diagnostics."""
+
+    def __init__(
+        self,
+        message: str,
+        finish_reason: str = "UNKNOWN",
+        usage_metadata: dict[str, int] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.finish_reason = finish_reason
+        self.usage_metadata = usage_metadata or {}
 
 
 def _write_json_lf(path: pathlib.Path, obj: Any) -> str:
@@ -257,15 +272,50 @@ def make_synthetic_primary_blueprints() -> list[dict[str, Any]]:
     return out
 
 
+def _normalize_engine_code(raw_engine: Any) -> str:
+    """Normalize 'E1'..'E4' or 'E1_conflict'..'E4_system_embodiment' to 'E1'..'E4'."""
+    if not isinstance(raw_engine, str) or not raw_engine.strip():
+        return ""
+    tok = raw_engine.strip().upper()
+    prefix = tok.split("_", 1)[0]
+    return prefix if prefix in ENGINES else ""
+
+
 def load_primary_blueprints(blueprints_path: pathlib.Path | None) -> list[dict[str, Any]]:
-    """Load tier == 'primary' 16 blueprints (E1..E4 x 4) from JSON."""
+    """Load tier == 'primary' 16 blueprints (E1..E4 x 4) from JSON (supports 'blueprints' or 'items')."""
     if blueprints_path is None:
         return make_synthetic_primary_blueprints()
     raw = json.loads(blueprints_path.read_text(encoding="utf-8"))
-    items = raw.get("blueprints", raw) if isinstance(raw, dict) else raw
-    if not isinstance(items, list):
-        raise ManzaiPilotGuardError("BLUEPRINTS_INVALID_FORMAT: expected list or {'blueprints': [...]}")
-    primaries = [b for b in items if isinstance(b, dict) and b.get("tier") == "primary"]
+    if isinstance(raw, dict):
+        if isinstance(raw.get("blueprints"), list):
+            items = raw["blueprints"]
+        elif isinstance(raw.get("items"), list):
+            items = raw["items"]
+        else:
+            raise ManzaiPilotGuardError(
+                "BLUEPRINTS_INVALID_FORMAT: expected list or dict with 'blueprints' or 'items'"
+            )
+    elif isinstance(raw, list):
+        items = raw
+    else:
+        raise ManzaiPilotGuardError(
+            "BLUEPRINTS_INVALID_FORMAT: expected list or dict with 'blueprints' or 'items'"
+        )
+
+    primaries: list[dict[str, Any]] = []
+    for idx, b in enumerate(items):
+        if not isinstance(b, dict) or b.get("tier") != "primary":
+            continue
+        norm = dict(b)
+        raw_eng = b.get("engine") if b.get("engine") is not None else b.get("primary_engine")
+        eng = _normalize_engine_code(raw_eng)
+        if not eng:
+            raise ManzaiPilotGuardError(f"INVALID_ENGINE_CODE:{raw_eng!r}")
+        norm["engine"] = eng
+        if not norm.get("prototype_id"):
+            norm["prototype_id"] = str(b.get("item_id") or b.get("id") or f"JC03_{eng}_{idx + 1:02d}")
+        primaries.append(norm)
+
     if len(primaries) != EXPECTED_PRIMARY_COUNT:
         raise ManzaiPilotGuardError(
             f"PRIMARY_BLUEPRINT_COUNT_MISMATCH: expected {EXPECTED_PRIMARY_COUNT}, got {len(primaries)}"
@@ -398,7 +448,80 @@ def _mock_eval_call(
     }
 
 
-def _live_gemini_json_call(model: str, prompt_text: str) -> dict[str, Any]:
+def _strip_json_fences(raw_text: str) -> str:
+    """Strip optional leading/trailing markdown ```json ... ``` code fences."""
+    txt = raw_text.strip()
+    if txt.startswith("```"):
+        lines = txt.splitlines()
+        if lines and lines[0].strip().startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        txt = "\n".join(lines).strip()
+    return txt
+
+
+def _extract_usage_metadata(resp: Any) -> dict[str, int]:
+    usage = getattr(resp, "usage_metadata", None)
+    if isinstance(usage, dict):
+        return {
+            "prompt_token_count": int(usage.get("prompt_token_count") or 0),
+            "candidates_token_count": int(usage.get("candidates_token_count") or 0),
+            "thoughts_token_count": int(usage.get("thoughts_token_count") or 0),
+        }
+    return {
+        "prompt_token_count": int(getattr(usage, "prompt_token_count", 0) or 0),
+        "candidates_token_count": int(getattr(usage, "candidates_token_count", 0) or 0),
+        "thoughts_token_count": int(getattr(usage, "thoughts_token_count", 0) or 0),
+    }
+
+
+def _extract_finish_reason(resp: Any) -> str:
+    cands = getattr(resp, "candidates", None) or []
+    if cands:
+        fr = getattr(cands[0], "finish_reason", None)
+        if fr is not None:
+            return str(fr)
+    fr_top = getattr(resp, "finish_reason", None)
+    return str(fr_top) if fr_top is not None else "UNKNOWN"
+
+
+def _parse_gemini_response_object(resp: Any, model: str) -> dict[str, Any]:
+    """Parse a Gemini response object with fence stripping and explicit finish_reason/usage diagnostics."""
+    raw_text = str(getattr(resp, "text", None) or "")
+    finish_reason = _extract_finish_reason(resp)
+    usage_meta = _extract_usage_metadata(resp)
+    cleaned = _strip_json_fences(raw_text)
+    if not cleaned:
+        raise ManzaiPilotTransientApiError(
+            f"GEMINI_EMPTY_RESPONSE: model={model}, finish_reason={finish_reason}, "
+            f"usage_metadata={json.dumps(usage_meta, ensure_ascii=False)}",
+            finish_reason=finish_reason,
+            usage_metadata=usage_meta,
+        )
+    try:
+        parsed = json.loads(cleaned)
+    except Exception as exc:
+        raise ManzaiPilotTransientApiError(
+            f"GEMINI_JSON_PARSE_ERROR: model={model}, finish_reason={finish_reason}, "
+            f"usage_metadata={json.dumps(usage_meta, ensure_ascii=False)}, error={exc}",
+            finish_reason=finish_reason,
+            usage_metadata=usage_meta,
+        ) from exc
+    return {
+        "model_requested": model,
+        "model_version": str(getattr(resp, "model_version", model)),
+        "finish_reason": finish_reason,
+        "usage_metadata": usage_meta,
+        "parsed": parsed,
+    }
+
+
+def _live_gemini_json_call(
+    model: str,
+    prompt_text: str,
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
+) -> dict[str, Any]:
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise ManzaiPilotGuardError("PRECHECK_FAILED: GEMINI_API_KEY is missing")
@@ -410,17 +533,39 @@ def _live_gemini_json_call(model: str, prompt_text: str) -> dict[str, Any]:
     client = genai.Client(api_key=api_key, http_options=http_opts)
     cfg = types.GenerateContentConfig(
         temperature=0.3,
-        max_output_tokens=4096,
+        max_output_tokens=max_output_tokens,
         response_mime_type="application/json",
     )
     resp = client.models.generate_content(model=model, contents=prompt_text, config=cfg)
-    raw_text = resp.text or ""
-    parsed = json.loads(raw_text)
-    return {
-        "model_requested": model,
-        "model_version": str(getattr(resp, "model_version", model)),
-        "parsed": parsed,
-    }
+    return _parse_gemini_response_object(resp, model)
+
+
+def _execute_with_tech_retry(
+    budget_path: pathlib.Path,
+    stage: str,
+    slot_id: str,
+    model: str,
+    call_fn: Any,
+    max_tech_retries: int,
+) -> dict[str, Any]:
+    """Reserve base slot and catch ManzaiPilotTransientApiError with bounded tech retries."""
+    reserve_budget_slot(budget_path, stage, slot_id, model, False, max_tech_retries)
+    attempt = 0
+    while True:
+        try:
+            return call_fn()
+        except ManzaiPilotTransientApiError:
+            attempt += 1
+            if attempt > max_tech_retries:
+                raise
+            reserve_budget_slot(
+                budget_path,
+                stage,
+                f"{slot_id}::retry{attempt}",
+                model,
+                is_tech_retry=True,
+                max_tech_retries=max_tech_retries,
+            )
 
 
 def _build_skeleton_prompt(bp: dict[str, Any]) -> str:
@@ -444,10 +589,17 @@ def _build_edit_prompt(
         if condition == "M0_EXPLICIT"
         else "説明を抑え、短い切れ味と余白で返すスタイル"
     )
+    slot_guidance = bp.get("explicit_vs_implicit_slots")
+    guidance_line = (
+        f"スロット設計メモ: {json.dumps(slot_guidance, ensure_ascii=False)}\n"
+        if slot_guidance is not None
+        else ""
+    )
     return (
         f"以下の共通骨格の指定インデックス {edit_slot_indices} のみを「{style_desc}」で書き換えてください。\n"
         "指定インデックス以外の発話は一切変更しないでください。全体文字数差を5%以内に収めてください。\n"
         "禁止語（ボケ/ツッコミ/伏線/回収/説明抑制/M0/M1）は台詞に含めないでください。\n"
+        f"{guidance_line}"
         f"共通骨格: {json.dumps(skeleton_utterances, ensure_ascii=False)}\n"
         '出力JSON形式: {"slot_replacements":{"13":"...","15":"...","17":"..."}}'
     )
@@ -537,6 +689,7 @@ def run_stage_skeleton(
     model: str,
     is_dry_run: bool,
     max_tech_retries: int,
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
 ) -> list[dict[str, Any]]:
     budget_path = zones["PRIVATE_KEY"] / "budget_checkpoint_private.jsonl"
     gen_log_path = zones["PRIVATE_KEY"] / "generation_log_private.jsonl"
@@ -546,11 +699,18 @@ def run_stage_skeleton(
     for bp in blueprints:
         pid = bp["prototype_id"]
         slot_id = f"skeleton::{pid}"
-        reserve_budget_slot(budget_path, "skeleton", slot_id, model, False, max_tech_retries)
-        if is_dry_run:
-            resp = _mock_skeleton_call(bp, model)
-        else:
-            resp = _live_gemini_json_call(model, _build_skeleton_prompt(bp))
+        resp = _execute_with_tech_retry(
+            budget_path=budget_path,
+            stage="skeleton",
+            slot_id=slot_id,
+            model=model,
+            call_fn=(
+                (lambda b=bp: _mock_skeleton_call(b, model))
+                if is_dry_run
+                else (lambda b=bp: _live_gemini_json_call(model, _build_skeleton_prompt(b), max_output_tokens))
+            ),
+            max_tech_retries=max_tech_retries,
+        )
 
         parsed = resp["parsed"]
         entry = {
@@ -560,6 +720,8 @@ def run_stage_skeleton(
             "edit_slot_indices": parsed["edit_slot_indices"],
             "model_requested": resp["model_requested"],
             "model_version": resp["model_version"],
+            "finish_reason": resp.get("finish_reason", "STOP"),
+            "usage_metadata": resp.get("usage_metadata", {}),
         }
         skeletons.append(entry)
         _append_jsonl_lf(
@@ -570,6 +732,8 @@ def run_stage_skeleton(
                 "prototype_id": pid,
                 "model_requested": resp["model_requested"],
                 "model_version": resp["model_version"],
+                "finish_reason": resp.get("finish_reason", "STOP"),
+                "usage_metadata": resp.get("usage_metadata", {}),
             },
         )
 
@@ -584,6 +748,7 @@ def run_stage_edit(
     model: str,
     is_dry_run: bool,
     max_tech_retries: int,
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
 ) -> list[dict[str, Any]]:
     budget_path = zones["PRIVATE_KEY"] / "budget_checkpoint_private.jsonl"
     gen_log_path = zones["PRIVATE_KEY"] / "generation_log_private.jsonl"
@@ -600,11 +765,22 @@ def run_stage_edit(
         cond_models: dict[str, dict[str, str]] = {}
         for cond in ("M0_EXPLICIT", "M1_IMPLICIT"):
             slot_id = f"edit::{pid}::{cond}"
-            reserve_budget_slot(budget_path, "edit", slot_id, model, False, max_tech_retries)
-            if is_dry_run:
-                resp = _mock_edit_call(bp, skel_utts, edit_idx, cond, model)
-            else:
-                resp = _live_gemini_json_call(model, _build_edit_prompt(bp, skel_utts, edit_idx, cond))
+            resp = _execute_with_tech_retry(
+                budget_path=budget_path,
+                stage="edit",
+                slot_id=slot_id,
+                model=model,
+                call_fn=(
+                    (lambda b=bp, su=skel_utts, ei=edit_idx, c=cond: _mock_edit_call(b, su, ei, c, model))
+                    if is_dry_run
+                    else (
+                        lambda b=bp, su=skel_utts, ei=edit_idx, c=cond: _live_gemini_json_call(
+                            model, _build_edit_prompt(b, su, ei, c), max_output_tokens
+                        )
+                    )
+                ),
+                max_tech_retries=max_tech_retries,
+            )
 
             cond_utts[cond] = _apply_slot_replacements(
                 skel_utts, edit_idx, resp["parsed"]["slot_replacements"]
@@ -622,6 +798,8 @@ def run_stage_edit(
                     "condition": cond,
                     "model_requested": resp["model_requested"],
                     "model_version": resp["model_version"],
+                    "finish_reason": resp.get("finish_reason", "STOP"),
+                    "usage_metadata": resp.get("usage_metadata", {}),
                 },
             )
 
@@ -719,6 +897,7 @@ def run_stage_eval(
     seed: int,
     is_dry_run: bool,
     max_tech_retries: int,
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
 ) -> list[dict[str, Any]]:
     budget_path = zones["PRIVATE_KEY"] / "budget_checkpoint_private.jsonl"
     eval_log_path = zones["PRIVATE_KEY"] / "eval_log_private.jsonl"
@@ -733,11 +912,22 @@ def run_stage_eval(
                 script_a = pair["script_A"] if order == "AB" else pair["script_B"]
                 script_b = pair["script_B"] if order == "AB" else pair["script_A"]
                 slot_id = f"eval::{judge_tier}::{pair_id}::{order}"
-                reserve_budget_slot(budget_path, "eval", slot_id, model_name, False, max_tech_retries)
-                if is_dry_run:
-                    resp = _mock_eval_call(pair_id, order, script_a, script_b, model_name, seed)
-                else:
-                    resp = _live_gemini_json_call(model_name, _build_eval_prompt(pair_id, script_a, script_b))
+                resp = _execute_with_tech_retry(
+                    budget_path=budget_path,
+                    stage="eval",
+                    slot_id=slot_id,
+                    model=model_name,
+                    call_fn=(
+                        (lambda pid=pair_id, o=order, sa=script_a, sb=script_b, m=model_name: _mock_eval_call(pid, o, sa, sb, m, seed))
+                        if is_dry_run
+                        else (
+                            lambda pid=pair_id, sa=script_a, sb=script_b, m=model_name: _live_gemini_json_call(
+                                m, _build_eval_prompt(pid, sa, sb), max_output_tokens
+                            )
+                        )
+                    ),
+                    max_tech_retries=max_tech_retries,
+                )
 
                 parsed = resp["parsed"]
                 pref = parsed.get("preference", "UNABLE_TO_JUDGE")
@@ -753,6 +943,8 @@ def run_stage_eval(
                     "presentation_order": order,
                     "model_requested": resp["model_requested"],
                     "model_version": resp["model_version"],
+                    "finish_reason": resp.get("finish_reason", "STOP"),
+                    "usage_metadata": resp.get("usage_metadata", {}),
                     "preference": pref,
                     "scores_A": parsed["scores_A"],
                     "scores_B": parsed["scores_B"],
@@ -1054,6 +1246,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=20261231)
     parser.add_argument("--chatgpt-eval-json", type=str, default="", help="Optional ChatGPT blind JSON for --mode analyze")
     parser.add_argument("--max-tech-retries", type=int, default=HARD_MAX_TECH_RETRIES)
+    parser.add_argument("--max-output-tokens", type=int, default=DEFAULT_MAX_OUTPUT_TOKENS)
     parser.add_argument("--skeleton-model", type=str, default=DEFAULT_MODELS["skeleton"])
     parser.add_argument("--edit-model", type=str, default=DEFAULT_MODELS["edit"])
     parser.add_argument("--flash-model", type=str, default=DEFAULT_MODELS["eval_flash"])
@@ -1084,14 +1277,18 @@ def main(argv: list[str] | None = None) -> int:
         zones = prepare_three_zones(out_root)
         if args.mode == "skeleton":
             blueprints = load_primary_blueprints(bp_path)
-            skels = run_stage_skeleton(blueprints, zones, args.skeleton_model, False, args.max_tech_retries)
+            skels = run_stage_skeleton(
+                blueprints, zones, args.skeleton_model, False, args.max_tech_retries, args.max_output_tokens
+            )
             print(json.dumps({"status": "PASS", "mode": "skeleton", "count": len(skels)}, indent=2))
             return 0
 
         if args.mode == "edit":
             blueprints = json.loads((zones["PRIVATE_SOURCE"] / "blueprints_primary_16.json").read_text(encoding="utf-8"))["blueprints"]
             skels = json.loads((zones["PRIVATE_SOURCE"] / "skeletons.json").read_text(encoding="utf-8"))["skeletons"]
-            pairs = run_stage_edit(blueprints, skels, zones, args.edit_model, False, args.max_tech_retries)
+            pairs = run_stage_edit(
+                blueprints, skels, zones, args.edit_model, False, args.max_tech_retries, args.max_output_tokens
+            )
             fails = [p["prototype_id"] for p in pairs if not p["validation"]["passed"]]
             print(json.dumps({"status": "PASS" if not fails else "CONSTRAINT_FAILURE", "mode": "edit", "count": len(pairs), "failures": fails}, indent=2))
             return 0
@@ -1099,7 +1296,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.mode == "eval":
             pairs = json.loads((zones["PRIVATE_SOURCE"] / "edited_pairs.json").read_text(encoding="utf-8"))["pairs"]
             pack_doc, _ = build_and_verify_blind_pack(pairs, zones, args.seed)
-            recs = run_stage_eval(pack_doc, zones, args.flash_model, args.helium_model, args.seed, False, args.max_tech_retries)
+            recs = run_stage_eval(
+                pack_doc, zones, args.flash_model, args.helium_model, args.seed, False, args.max_tech_retries, args.max_output_tokens
+            )
             print(json.dumps({"status": "PASS", "mode": "eval", "eval_records": len(recs)}, indent=2))
             return 0
 

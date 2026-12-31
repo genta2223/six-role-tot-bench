@@ -286,3 +286,99 @@ def test_09_analysis_separates_tie_and_unable_to_judge_and_computes_consistency(
     assert cm["directional_agreement_rate"] == pytest.approx(1.0)
     assert cm["mae"] == pytest.approx(0.0)
     assert cm["spearman_rho"] == pytest.approx(1.0)
+
+
+def test_10_batch21_items_and_primary_engine_prefix_compat(tmp_path: pathlib.Path) -> None:
+    engines_full = ("E1_conflict", "E2_resonance", "E3_pause_absurdity", "E4_system_embodiment")
+    items = []
+    idx = 0
+    for eng_full in engines_full:
+        for sub in range(1, 5):
+            idx += 1
+            items.append(
+                {
+                    "item_id": f"B21_{idx:02d}",
+                    "tier": "primary",
+                    "primary_engine": eng_full,
+                    "core_boke_premise": f"前提{idx}",
+                    "relationship": "幼馴染",
+                    "fixed_ending_direction": "静かな収束",
+                    "explicit_vs_implicit_slots": ["slot1", "slot2"],
+                }
+            )
+    # Add 4 reserve items that must be filtered out
+    for r in range(4):
+        items.append({"item_id": f"B21_RES_{r}", "tier": "reserve", "primary_engine": "E1_conflict"})
+
+    bp_path = tmp_path / "batch21_manzai_20_blueprints.json"
+    bp_path.write_bytes((json.dumps({"items": items}, ensure_ascii=False) + "\n").encode("utf-8"))
+
+    loaded = runner.load_primary_blueprints(bp_path)
+    assert len(loaded) == 16
+    assert [b["engine"] for b in loaded[:4]] == ["E1", "E1", "E1", "E1"]
+    assert [b["engine"] for b in loaded[4:8]] == ["E2", "E2", "E2", "E2"]
+    assert [b["engine"] for b in loaded[8:12]] == ["E3", "E3", "E3", "E3"]
+    assert [b["engine"] for b in loaded[12:16]] == ["E4", "E4", "E4", "E4"]
+    assert loaded[0]["prototype_id"] == "B21_01"
+    assert loaded[0]["core_boke_premise"] == "前提1"
+    assert loaded[0]["relationship"] == "幼馴染"
+    assert loaded[0]["fixed_ending_direction"] == "静かな収束"
+    assert loaded[0]["explicit_vs_implicit_slots"] == ["slot1", "slot2"]
+
+
+def test_11_empty_max_tokens_diagnostics_fence_strip_and_tech_retry(tmp_path: pathlib.Path) -> None:
+    class _FakeCand:
+        def __init__(self, fr: str) -> None:
+            self.finish_reason = fr
+
+    class _FakeUsage:
+        def __init__(self, p: int, c: int, t: int) -> None:
+            self.prompt_token_count = p
+            self.candidates_token_count = c
+            self.thoughts_token_count = t
+
+    class _FakeResp:
+        def __init__(self, text: str, fr: str, p: int, c: int, t: int) -> None:
+            self.text = text
+            self.candidates = [_FakeCand(fr)]
+            self.usage_metadata = _FakeUsage(p, c, t)
+            self.model_version = "gemini-4-helium-001"
+
+    # 1. Empty text with MAX_TOKENS raises explicit diagnostic error
+    empty_resp = _FakeResp("", "MAX_TOKENS", 1200, 0, 4096)
+    with pytest.raises(runner.ManzaiPilotTransientApiError) as exc_info:
+        runner._parse_gemini_response_object(empty_resp, "gemini-4-helium")
+    msg = str(exc_info.value)
+    assert "MAX_TOKENS" in msg
+    assert '"thoughts_token_count": 4096' in msg
+    assert '"prompt_token_count": 1200' in msg
+
+    # 2. Markdown ```json ... ``` fence is cleanly stripped and usage/finish_reason preserved
+    fenced_resp = _FakeResp('```json\n{"ok": true}\n```', "STOP", 500, 120, 300)
+    parsed_ok = runner._parse_gemini_response_object(fenced_resp, "gemini-4-helium")
+    assert parsed_ok["parsed"] == {"ok": True}
+    assert parsed_ok["finish_reason"] == "STOP"
+    assert parsed_ok["usage_metadata"] == {
+        "prompt_token_count": 500,
+        "candidates_token_count": 120,
+        "thoughts_token_count": 300,
+    }
+
+    # 3. _execute_with_tech_retry recovers on retry 1 and records 1 base + 1 retry slot
+    bpath = tmp_path / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl"
+    calls = {"n": 0}
+
+    def flaky_call() -> dict:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return runner._parse_gemini_response_object(empty_resp, "gemini-4-helium")
+        return runner._parse_gemini_response_object(fenced_resp, "gemini-4-helium")
+
+    out = runner._execute_with_tech_retry(bpath, "skeleton", "skeleton::P01", "gemini-4-helium", flaky_call, 10)
+    assert out["parsed"] == {"ok": True}
+    assert calls["n"] == 2
+    brows = runner._read_jsonl(bpath)
+    assert len(brows) == 2
+    assert brows[0]["is_tech_retry"] is False
+    assert brows[1]["is_tech_retry"] is True
+
