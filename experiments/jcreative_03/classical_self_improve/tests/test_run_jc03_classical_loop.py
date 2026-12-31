@@ -387,3 +387,106 @@ def test_08_legacy_baseline_delta_recompute_and_hanshi_scoring_axes_fallback(tmp
     assert "legacy_hanshi_scoring_axis" in diag2["error_breakdown"]["by_hanshi_axis"]
 
 
+def test_09_holdout_interleaved_116_slots_balance_and_no_key_access(tmp_path: pathlib.Path) -> None:
+    inputs = _write_synthetic_60_inputs(tmp_path / "inputs")
+    out_root = tmp_path / "run_out"
+    cloop.run_mode_split(inputs, out_root, seed=20261231)
+
+    # Temporarily move split_and_key_private.json away during holdout-interleaved to PROVE zero access!
+    key_p = out_root / "PRIVATE_KEY" / "split_and_key_private.json"
+    key_backup = key_p.read_bytes()
+    key_p.unlink()
+
+    res = cloop.run_mode_holdout_interleaved(
+        out_root=out_root,
+        rubric_a_path=RUBRIC_V0,
+        rubric_b_path=RUBRIC_V1,
+        seed=20270101,
+        dry_run=True,
+    )
+    assert res["status"] == "PASS"
+    assert res["total_slots_executed"] == 116
+    assert res["slots_by_version"] == {"v0": 58, "v1": 58}
+    assert res["balance_summary"]["first_version_counts"] == {"v0": 14, "v1": 15}
+    assert res["balance_summary"]["first_order_counts"] == {"AB": 14, "BA": 15}
+    # Ensure stdout metadata has ZERO accuracy/win-loss keys
+    assert "overall_accuracy" not in res
+    assert "delta_decisive" not in res
+
+    sched = json.loads(pathlib.Path(res["schedule_path"]).read_text(encoding="utf-8"))
+    assert len(sched["slots"]) == 116
+    assert len({s["slot_id"] for s in sched["slots"]}) == 116
+
+    # Restore key and test incomplete unblind guard (if 1 row missing from v1 log -> blocked)
+    key_p.write_bytes(key_backup)
+    v1_log = out_root / "PRIVATE_KEY" / "eval_log_v1_holdout.jsonl"
+    orig_v1_lines = v1_log.read_text(encoding="utf-8").splitlines()
+    v1_log.write_bytes(("\n".join(orig_v1_lines[:-1]) + "\n").encode("utf-8"))
+    with pytest.raises(cloop.ClassicalLoopGuardError, match="HOLDOUT_INCOMPLETE_UNBLIND_BLOCKED"):
+        cloop.run_mode_holdout_analyze(out_root, "v0", "v1", bootstrap_reps=200, seed=20270101)
+
+
+def test_10_exact_sign_flip_and_holdout_analyze_level3_and_tie_precision_none(tmp_path: pathlib.Path) -> None:
+    # 1. Exact sign-flip verification: a=4 (+1,+1,+1,+1), b=1 (+2) -> T_obs=6, only 1 of 32 perms gives +6 and 1 gives -6 -> p = 2/32 = 0.0625
+    sf1 = cloop.exact_two_sided_sign_flip_p([1, 1, 1, 1, 2, 0, 0])
+    assert sf1["a_abs1"] == 4 and sf1["b_abs2"] == 1
+    assert sf1["extreme_count"] == 2 and sf1["total_permutations"] == 32
+    assert sf1["p_value_two_sided"] == pytest.approx(2.0 / 32.0)
+
+    # 2. End-to-end holdout-analyze with controlled v0 (wrong on 6 decided pairs) vs v1 (all decided right, 0 TIE predictions)
+    inputs = _write_synthetic_60_inputs(tmp_path / "inputs")
+    out_root = tmp_path / "run_out"
+    cloop.run_mode_split(inputs, out_root, seed=20261231)
+    key_doc = json.loads((out_root / "PRIVATE_KEY" / "split_and_key_private.json").read_text(encoding="utf-8"))
+    ho_entries = {pid: m for pid, m in key_doc["entries"].items() if m["split"] == "holdout"}
+    decided_pids = sorted(pid for pid, m in ho_entries.items() if m["stratum"] != "utaawase_draw")
+    flip_set = set(decided_pids[:6])  # v0 fails both orders on 6 decided pairs, v1 gets them right -> z=+2 on 6 pairs -> delta_decisive=+12, p=2/64=0.03125 < 0.05!
+
+    def controlled_api(ver: str, pid: str, order: str, genre: str, ta: str, tb: str, model: str) -> dict:
+        m = ho_entries[pid]
+        gold = cloop._gold_winning_role(m["gold_label"])
+        shown_a, shown_b = (m["A_role"], m["B_role"]) if order == "AB" else (m["B_role"], m["A_role"])
+        if gold == "TIE":
+            # Never predict TIE on candidate v1 -> tests tie_precision is None and HISTORICAL_TIE_RECOGNITION_UNRESOLVED!
+            pref = "A" if shown_a == "left" else "B"
+        else:
+            right_pref = "A" if shown_a == gold else "B"
+            wrong_pref = "B" if right_pref == "A" else "A"
+            pref = wrong_pref if (ver == "v0" and pid in flip_set) else right_pref
+        return {
+            "model_requested": model,
+            "model_version": f"{model}-mock",
+            "finish_reason": "STOP",
+            "usage_metadata": {"prompt_token_count": 200, "candidates_token_count": 60, "thoughts_token_count": 20},
+            "parsed": {
+                "pair_id": pid,
+                "preference": pref,
+                "scores_A": {"comprehension_1to7": 6, "naturalness_form_1to7": 6, "resonance_peak_1to7": 6},
+                "scores_B": {"comprehension_1to7": 5, "naturalness_form_1to7": 5, "resonance_peak_1to7": 5},
+                "reason": "制御テスト応答。",
+            },
+        }
+
+    cloop.run_mode_holdout_interleaved(
+        out_root=out_root, rubric_a_path=RUBRIC_V0, rubric_b_path=RUBRIC_V1, seed=20270101, api_fn=controlled_api
+    )
+    ares = cloop.run_mode_holdout_analyze(
+        out_root=out_root, baseline_rubric_version="v0", candidate_rubric_version="v1", bootstrap_reps=2000, seed=20270101
+    )
+    assert ares["status"] == "PASS"
+    assert ares["level"] == 3
+    assert ares["verdict_code"] == "STATISTICALLY_SUPPORTED_DIRECTIONAL_GENERALIZATION"
+    assert ares["delta_decisive"] == 12
+    assert ares["p_exact_two_sided"] == pytest.approx(2.0 / 64.0)
+    assert "HISTORICAL_TIE_RECOGNITION_UNRESOLVED" in ares["caveat_flags"]
+
+    adoc = json.loads(pathlib.Path(ares["analysis_path"]).read_text(encoding="utf-8"))
+    assert adoc["key_secondary_all_29"]["decomposition_exact_match"] is True
+    assert adoc["negative_scope_draw_5"]["candidate"]["tie_precision"] is None
+    assert adoc["verdict"]["all_l2_passed"] is True
+    md_text = pathlib.Path(ares["report_path"]).read_text(encoding="utf-8")
+    assert "松尾芭蕉" not in md_text
+    assert "遠山の峰" not in md_text
+
+
+

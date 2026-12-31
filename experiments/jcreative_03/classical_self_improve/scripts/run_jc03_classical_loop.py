@@ -14,6 +14,7 @@ import collections
 import errno
 import hashlib
 import json
+import math
 import os
 import pathlib
 import random
@@ -1324,16 +1325,743 @@ def run_mode_diagnose(
     }
 
 
+def exact_two_sided_sign_flip_p(z_vals: list[int]) -> dict[str, Any]:
+    """Exact two-sided sign-flip permutation p-value for integer z_i in {-2,-1,0,+1,+2} via math.comb."""
+    a = sum(1 for z in z_vals if abs(z) == 1)
+    b = sum(1 for z in z_vals if abs(z) == 2)
+    invalid = [z for z in z_vals if z not in (-2, -1, 0, 1, 2)]
+    if invalid:
+        raise ClassicalLoopGuardError(f"INVALID_Z_VALUES_FOR_EXACT_SIGN_FLIP:{invalid}")
+    n_nonzero = a + b
+    t_obs = abs(sum(z_vals))
+    if n_nonzero == 0:
+        return {
+            "a_abs1": 0,
+            "b_abs2": 0,
+            "n_nonzero": 0,
+            "t_obs": 0,
+            "extreme_count": 1,
+            "total_permutations": 1,
+            "p_value_two_sided": 1.0,
+            "min_achievable_p": 1.0,
+        }
+    total_perms = 1 << n_nonzero
+    extreme_count = 0
+    for k1 in range(a + 1):
+        c1 = math.comb(a, k1)
+        s1 = 2 * k1 - a
+        for k2 in range(b + 1):
+            s2 = 2 * (2 * k2 - b)
+            if abs(s1 + s2) >= t_obs:
+                extreme_count += c1 * math.comb(b, k2)
+    return {
+        "a_abs1": a,
+        "b_abs2": b,
+        "n_nonzero": n_nonzero,
+        "t_obs": t_obs,
+        "extreme_count": extreme_count,
+        "total_permutations": total_perms,
+        "p_value_two_sided": extreme_count / total_perms,
+        "min_achievable_p": 2.0 / total_perms,
+    }
+
+
+def exact_two_sided_sign_test_p(n_pos: int, n_neg: int) -> float:
+    n = n_pos + n_neg
+    if n == 0:
+        return 1.0
+    k = min(n_pos, n_neg)
+    tail = sum(math.comb(n, i) for i in range(k + 1))
+    return min(1.0, (2 * tail) / (1 << n))
+
+
+def _bootstrap_ci_95(
+    vals: list[float],
+    reps: int,
+    seed: int,
+) -> dict[str, Any]:
+    if not vals or reps <= 0:
+        return {"reps": reps, "ci_low": None, "ci_high": None}
+    rng = random.Random(seed)
+    n = len(vals)
+    means = [sum(rng.choices(vals, k=n)) / n for _ in range(reps)]
+    means.sort()
+    lo_idx = int(0.025 * (reps - 1))
+    hi_idx = int(0.975 * (reps - 1))
+    return {"reps": reps, "ci_low": round(means[lo_idx], 6), "ci_high": round(means[hi_idx], 6)}
+
+
+def _stratified_bootstrap_ci_95(
+    groups: list[list[float]],
+    reps: int,
+    seed: int,
+) -> dict[str, Any]:
+    nonempty = [g for g in groups if g]
+    total_n = sum(len(g) for g in nonempty)
+    if total_n == 0 or reps <= 0:
+        return {"reps": reps, "ci_low": None, "ci_high": None}
+    rng = random.Random(seed)
+    means: list[float] = []
+    for _ in range(reps):
+        s = 0.0
+        for g in nonempty:
+            s += sum(rng.choices(g, k=len(g)))
+        means.append(s / total_n)
+    means.sort()
+    lo_idx = int(0.025 * (reps - 1))
+    hi_idx = int(0.975 * (reps - 1))
+    return {"reps": reps, "ci_low": round(means[lo_idx], 6), "ci_high": round(means[hi_idx], 6)}
+
+
+def run_mode_holdout_interleaved(
+    out_root: pathlib.Path,
+    rubric_a_path: pathlib.Path,
+    rubric_b_path: pathlib.Path,
+    model: str = DEFAULT_MODEL,
+    seed: int = 20270101,
+    dry_run: bool = False,
+    max_tech_retries: int = HARD_MAX_TECH_RETRIES,
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
+    api_fn: Any = None,
+) -> dict[str, Any]:
+    """Execute 116 interleaved Holdout slots (v0/v1 x AB/BA) with zero access to split_and_key_private.json."""
+    zones = prepare_three_zones(out_root)
+    rubric_a = json.loads(rubric_a_path.read_text(encoding="utf-8"))
+    rubric_b = json.loads(rubric_b_path.read_text(encoding="utf-8"))
+    ver_a = str(rubric_a.get("rubric_version") or "").strip()
+    ver_b = str(rubric_b.get("rubric_version") or "").strip()
+    if not ver_a or not ver_b or ver_a == ver_b:
+        raise ClassicalLoopGuardError(f"INVALID_INTERLEAVED_RUBRIC_VERSIONS:{ver_a!r},{ver_b!r}")
+
+    # STRICT UNBLINDING GUARD: read ONLY PUBLIC_BLIND/blind_pack_holdout.json (NEVER split_and_key_private.json!)
+    pack_path = zones["PUBLIC_BLIND"] / "blind_pack_holdout.json"
+    if not pack_path.is_file():
+        raise ClassicalLoopGuardError(f"HOLDOUT_BLIND_PACK_NOT_FOUND:{pack_path}")
+    pack_doc = json.loads(pack_path.read_text(encoding="utf-8"))
+    pairs = list(pack_doc["pairs"])
+    n_pairs = len(pairs)
+    base_cap_per_ver = n_pairs * 2
+
+    rng = random.Random(seed)
+    pair_order = list(pairs)
+    rng.shuffle(pair_order)
+
+    # Balanced first-version (14/15 for n=29) and first-order (14/15 for n=29)
+    n_a_first = n_pairs // 2
+    n_b_first = n_pairs - n_a_first
+    first_versions = [ver_a] * n_a_first + [ver_b] * n_b_first
+    rng.shuffle(first_versions)
+
+    n_ab_first = n_pairs // 2
+    n_ba_first = n_pairs - n_ab_first
+    first_orders = ["AB"] * n_ab_first + ["BA"] * n_ba_first
+    rng.shuffle(first_orders)
+
+    rubric_by_ver = {ver_a: rubric_a, ver_b: rubric_b}
+    pair_by_id = {p["pair_id"]: p for p in pairs}
+
+    schedule_slots: list[dict[str, Any]] = []
+    slot_index = 0
+    for idx, pair in enumerate(pair_order):
+        pid = pair["pair_id"]
+        fv = first_versions[idx]
+        fo = first_orders[idx]
+        all_four = [(ver_a, "AB"), (ver_a, "BA"), (ver_b, "AB"), (ver_b, "BA")]
+        rest = [x for x in all_four if x != (fv, fo)]
+        rng.shuffle(rest)
+        ordered_four = [(fv, fo)] + rest
+        for ver, order in ordered_four:
+            slot_index += 1
+            schedule_slots.append(
+                {
+                    "slot_index": slot_index,
+                    "pair_id": pid,
+                    "rubric_version": ver,
+                    "presentation_order": order,
+                    "slot_id": f"eval::{ver}::holdout::{pid}::{order}",
+                }
+            )
+
+    balance_summary = {
+        "n_prototypes": n_pairs,
+        "total_slots": len(schedule_slots),
+        "first_version_counts": {ver_a: n_a_first, ver_b: n_b_first},
+        "first_order_counts": {"AB": n_ab_first, "BA": n_ba_first},
+    }
+    schedule_doc = {
+        "schema_version": "JCREATIVE_03_HOLDOUT_INTERLEAVE_SCHEDULE_V1",
+        "experiment_id": EXPERIMENT_ID,
+        "seed": seed,
+        "rubric_versions": [ver_a, ver_b],
+        "balance_summary": balance_summary,
+        "slots": schedule_slots,
+    }
+    sched_path = zones["PUBLIC_BLIND"] / f"holdout_interleave_schedule_{ver_a}_{ver_b}.json"
+    _write_json_lf(sched_path, schedule_doc)
+
+    budget_path = zones["PRIVATE_KEY"] / "budget_checkpoint_private.jsonl"
+    log_paths = {
+        ver_a: zones["PRIVATE_KEY"] / f"eval_log_{ver_a}_holdout.jsonl",
+        ver_b: zones["PRIVATE_KEY"] / f"eval_log_{ver_b}_holdout.jsonl",
+    }
+
+    tech_retries_used = 0
+    executed_by_ver = {ver_a: 0, ver_b: 0}
+
+    for slot in schedule_slots:
+        ver = slot["rubric_version"]
+        pid = slot["pair_id"]
+        order = slot["presentation_order"]
+        slot_id = slot["slot_id"]
+        pair = pair_by_id[pid]
+        genre = pair["genre"]
+        text_a = pair["text_A"] if order == "AB" else pair["text_B"]
+        text_b = pair["text_B"] if order == "AB" else pair["text_A"]
+
+        reserve_budget_slot(
+            budget_path=budget_path,
+            rubric_version=ver,
+            split="holdout",
+            slot_id=slot_id,
+            model_requested=model,
+            base_cap_for_run=base_cap_per_ver,
+            is_tech_retry=False,
+            max_tech_retries=max_tech_retries,
+        )
+
+        attempt = 0
+        while True:
+            try:
+                if api_fn is not None:
+                    resp = api_fn(ver, pid, order, genre, text_a, text_b, model)
+                elif dry_run:
+                    resp = _mock_classical_eval_call(pid, text_a, text_b, model)
+                else:
+                    prompt_text = _build_classical_eval_prompt(rubric_by_ver[ver], pid, genre, text_a, text_b)
+                    resp = _live_classical_eval_call(model, prompt_text, max_output_tokens)
+                break
+            except ClassicalTransientApiError:
+                attempt += 1
+                if attempt > max_tech_retries:
+                    raise
+                tech_retries_used += 1
+                reserve_budget_slot(
+                    budget_path=budget_path,
+                    rubric_version=ver,
+                    split="holdout",
+                    slot_id=f"{slot_id}::retry{attempt}",
+                    model_requested=model,
+                    base_cap_for_run=base_cap_per_ver,
+                    is_tech_retry=True,
+                    max_tech_retries=max_tech_retries,
+                )
+
+        parsed = resp["parsed"]
+        pref = parsed.get("preference", "UNABLE_TO_JUDGE")
+        if pref not in VALID_PREFERENCES:
+            pref = "UNABLE_TO_JUDGE"
+
+        rec = {
+            "experiment_id": EXPERIMENT_ID,
+            "rubric_version": ver,
+            "split": "holdout",
+            "slot_id": slot_id,
+            "slot_index": slot["slot_index"],
+            "pair_id": pid,
+            "presentation_order": order,
+            "model_requested": resp["model_requested"],
+            "model_version": resp["model_version"],
+            "finish_reason": resp.get("finish_reason", "STOP"),
+            "usage_metadata": resp.get("usage_metadata", {}),
+            "preference": pref,
+            "scores_A": parsed["scores_A"],
+            "scores_B": parsed["scores_B"],
+            "reason": str(parsed.get("reason", ""))[:80],
+        }
+        _append_jsonl_lf(log_paths[ver], rec)
+        executed_by_ver[ver] += 1
+
+    # Return technical completeness ONLY (zero accuracy / win-loss output!)
+    return {
+        "status": "PASS",
+        "mode": "holdout-interleaved",
+        "model": model,
+        "total_slots_executed": sum(executed_by_ver.values()),
+        "slots_by_version": executed_by_ver,
+        "tech_retries_used": tech_retries_used,
+        "balance_summary": balance_summary,
+        "schedule_path": str(sched_path),
+        "eval_log_paths": {k: str(v) for k, v in log_paths.items()},
+    }
+
+
+def _summarize_version_on_holdout(
+    rows_by_pair: dict[str, dict[str, dict[str, Any]]],
+    holdout_entries: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Compute per-prototype integer hits (0/1/2) and summary metrics for one rubric version."""
+    per_proto_hits: dict[str, int] = {}
+    per_proto_ab_hit: dict[str, int] = {}
+    per_proto_ba_hit: dict[str, int] = {}
+    consistent_pairs = 0
+    non_tie_total = 0
+    non_tie_a = 0
+    total_tie_preds = 0
+    false_tie_preds = 0
+    hist_tie_correct = 0
+    hist_tie_total = 0
+    decisive_correct = 0
+    decisive_total = 0
+    revision_correct = 0
+    uta_dec_correct = 0
+
+    for pid, meta in sorted(holdout_entries.items()):
+        ab_row = rows_by_pair[pid]["AB"]
+        ba_row = rows_by_pair[pid]["BA"]
+        a_role, b_role = meta["A_role"], meta["B_role"]
+        gold_role = _gold_winning_role(meta["gold_label"])
+        st = meta["stratum"]
+        is_draw = st == "utaawase_draw"
+
+        c_ab = _resolve_chosen_role(ab_row["preference"], "AB", a_role, b_role)
+        c_ba = _resolve_chosen_role(ba_row["preference"], "BA", a_role, b_role)
+        if c_ab is not None and c_ba is not None and c_ab == c_ba:
+            consistent_pairs += 1
+
+        h_ab = 1 if c_ab == gold_role else 0
+        h_ba = 1 if c_ba == gold_role else 0
+        per_proto_hits[pid] = h_ab + h_ba
+        per_proto_ab_hit[pid] = h_ab
+        per_proto_ba_hit[pid] = h_ba
+
+        for raw_pref, h in ((ab_row["preference"], h_ab), (ba_row["preference"], h_ba)):
+            if raw_pref in ("A", "B"):
+                non_tie_total += 1
+                if raw_pref == "A":
+                    non_tie_a += 1
+            if raw_pref == "TIE":
+                total_tie_preds += 1
+                if not is_draw:
+                    false_tie_preds += 1
+            if is_draw:
+                hist_tie_total += 1
+                hist_tie_correct += h
+            else:
+                decisive_total += 1
+                decisive_correct += h
+                if st in ("rev_high_recognition", "rev_low_recognition"):
+                    revision_correct += h
+                elif st == "utaawase_decided":
+                    uta_dec_correct += h
+
+    tie_precision = (hist_tie_correct / total_tie_preds) if total_tie_preds > 0 else None
+    tie_recall = (hist_tie_correct / hist_tie_total) if hist_tie_total > 0 else None
+    decisive_recall = (decisive_correct / decisive_total) if decisive_total > 0 else None
+    balanced_acc = (
+        (decisive_recall + tie_recall) / 2.0
+        if (decisive_recall is not None and tie_recall is not None)
+        else None
+    )
+    both_exact_count = sum(1 for h in per_proto_hits.values() if h == 2)
+
+    return {
+        "per_proto_hits": per_proto_hits,
+        "per_proto_ab_hit": per_proto_ab_hit,
+        "per_proto_ba_hit": per_proto_ba_hit,
+        "overall_correct": sum(per_proto_hits.values()),
+        "decisive_correct": decisive_correct,
+        "decisive_total": decisive_total,
+        "revision_correct": revision_correct,
+        "utaawase_decisive_correct": uta_dec_correct,
+        "historical_tie_correct": hist_tie_correct,
+        "historical_tie_total": hist_tie_total,
+        "total_tie_predictions": total_tie_preds,
+        "false_tie_predictions": false_tie_preds,
+        "false_tie_rate": round(false_tie_preds / decisive_total, 6) if decisive_total else None,
+        "tie_precision": round(tie_precision, 6) if tie_precision is not None else None,
+        "tie_recall": round(tie_recall, 6) if tie_recall is not None else None,
+        "balanced_accuracy": round(balanced_acc, 6) if balanced_acc is not None else None,
+        "position_consistent_pairs": consistent_pairs,
+        "position_consistency_rate": round(consistent_pairs / len(holdout_entries), 6),
+        "non_tie_a_side_rate": round(non_tie_a / non_tie_total, 6) if non_tie_total else None,
+        "both_orders_exact_rate": round(both_exact_count / len(holdout_entries), 6),
+    }
+
+
+def run_mode_holdout_analyze(
+    out_root: pathlib.Path,
+    baseline_rubric_version: str = "v0",
+    candidate_rubric_version: str = "v1",
+    bootstrap_reps: int = 100000,
+    seed: int = 20270101,
+) -> dict[str, Any]:
+    """All-at-once Holdout unblinding & preregistered statistical analysis (JC03_LAYER1_HOLDOUT_DIRECTIONAL_AMENDMENT_V1)."""
+    zones = prepare_three_zones(out_root)
+    key_doc = json.loads((zones["PRIVATE_KEY"] / "split_and_key_private.json").read_text(encoding="utf-8"))
+    holdout_entries = {
+        pid: meta for pid, meta in key_doc["entries"].items() if meta.get("split") == "holdout"
+    }
+    expected_pairs = len(holdout_entries)
+    expected_slots_per_ver = expected_pairs * 2
+
+    integrity_violations: list[str] = []
+    rows_by_ver_pair: dict[str, dict[str, dict[str, dict[str, Any]]]] = {}
+    valid_slots_total = 0
+
+    for ver in (baseline_rubric_version, candidate_rubric_version):
+        lp = zones["PRIVATE_KEY"] / f"eval_log_{ver}_holdout.jsonl"
+        if not lp.is_file():
+            raise ClassicalLoopGuardError(f"HOLDOUT_INCOMPLETE_UNBLIND_BLOCKED: missing {lp}")
+        rows = _read_jsonl(lp)
+        seen_slots: set[str] = set()
+        by_pair: dict[str, dict[str, dict[str, Any]]] = collections.defaultdict(dict)
+        for r in rows:
+            sid = r.get("slot_id")
+            if r.get("split") != "holdout" or r.get("rubric_version") != ver:
+                integrity_violations.append(f"WRONG_SPLIT_OR_VER:{sid}")
+                continue
+            if sid in seen_slots:
+                integrity_violations.append(f"DUPLICATE_SLOT:{sid}")
+                continue
+            pid = r.get("pair_id")
+            order = r.get("presentation_order")
+            if pid not in holdout_entries or order not in ("AB", "BA"):
+                integrity_violations.append(f"INVALID_PAIR_OR_ORDER:{sid}")
+                continue
+            seen_slots.add(sid)
+            by_pair[pid][order] = r
+        if len(seen_slots) != expected_slots_per_ver:
+            raise ClassicalLoopGuardError(
+                f"HOLDOUT_INCOMPLETE_UNBLIND_BLOCKED:{ver}:got_{len(seen_slots)}_expected_{expected_slots_per_ver}"
+            )
+        for pid in holdout_entries:
+            if set(by_pair[pid].keys()) != {"AB", "BA"}:
+                raise ClassicalLoopGuardError(f"HOLDOUT_INCOMPLETE_PAIR:{ver}:{pid}")
+        valid_slots_total += len(seen_slots)
+        rows_by_ver_pair[ver] = by_pair
+
+    base_sum = _summarize_version_on_holdout(rows_by_ver_pair[baseline_rubric_version], holdout_entries)
+    cand_sum = _summarize_version_on_holdout(rows_by_ver_pair[candidate_rubric_version], holdout_entries)
+
+    # Per-prototype integer score differences z_i = cand_hits - base_hits in {-2,-1,0,+1,+2}
+    z_by_pid: dict[str, int] = {
+        pid: cand_sum["per_proto_hits"][pid] - base_sum["per_proto_hits"][pid]
+        for pid in sorted(holdout_entries.keys())
+    }
+    decided_pids = [pid for pid, m in sorted(holdout_entries.items()) if m["stratum"] != "utaawase_draw"]
+    draw_pids = [pid for pid, m in sorted(holdout_entries.items()) if m["stratum"] == "utaawase_draw"]
+    all_pids = sorted(holdout_entries.keys())
+
+    z_decided = [z_by_pid[p] for p in decided_pids]
+    z_draw = [z_by_pid[p] for p in draw_pids]
+    z_all = [z_by_pid[p] for p in all_pids]
+
+    # Primary: 24 decided prototypes (48 judgments)
+    exact_sf_decided = exact_two_sided_sign_flip_p(z_decided)
+    n_imp_d = sum(1 for z in z_decided if z > 0)
+    n_wor_d = sum(1 for z in z_decided if z < 0)
+    n_unc_d = sum(1 for z in z_decided if z == 0)
+    sign_test_p_d = exact_two_sided_sign_test_p(n_imp_d, n_wor_d)
+
+    delta_d_mean = sum(z_decided) / len(z_decided) if z_decided else 0.0
+    delta_tie_mean = sum(z_draw) / len(z_draw) if z_draw else 0.0
+    delta_all_mean = sum(z_all) / len(z_all) if z_all else 0.0
+    decomp_rhs = (len(z_decided) / len(z_all)) * delta_d_mean + (len(z_draw) / len(z_all)) * delta_tie_mean
+    decomp_diff = abs(delta_all_mean - decomp_rhs)
+
+    # Stratum breakdown
+    stratum_breakdown: dict[str, Any] = {}
+    for st in STRATA_ORDER:
+        spids = [p for p in all_pids if holdout_entries[p]["stratum"] == st]
+        b_c = sum(base_sum["per_proto_hits"][p] for p in spids)
+        c_c = sum(cand_sum["per_proto_hits"][p] for p in spids)
+        stratum_breakdown[st] = {
+            "n_prototypes": len(spids),
+            "n_judgments": len(spids) * 2,
+            "baseline_correct": b_c,
+            "candidate_correct": c_c,
+            "delta_correct": c_c - b_c,
+            "mean_z": round((c_c - b_c) / len(spids), 6) if spids else None,
+        }
+
+    # Bootstrap 95% CIs (decided prototypes & stratified)
+    proto_boot_ci = _bootstrap_ci_95([float(z) for z in z_decided], reps=bootstrap_reps, seed=seed)
+    strat_groups = [
+        [float(z_by_pid[p]) for p in all_pids if holdout_entries[p]["stratum"] == st]
+        for st in ("rev_high_recognition", "rev_low_recognition", "utaawase_decided")
+    ]
+    strat_boot_ci = _stratified_bootstrap_ci_95(strat_groups, reps=bootstrap_reps, seed=seed + 1)
+
+    # Sensitivity analyses
+    total_delta_decided = sum(z_decided)
+    lopo_deltas = [total_delta_decided - z_by_pid[p] for p in decided_pids]
+    lopo_min = min(lopo_deltas) if lopo_deltas else 0
+    lopo_max = max(lopo_deltas) if lopo_deltas else 0
+
+    # Leave-one-author-out (revision 14 prototypes)
+    rev_pids = [p for p in all_pids if holdout_entries[p]["stratum"] in ("rev_high_recognition", "rev_low_recognition")]
+    authors = sorted({holdout_entries[p]["author"] for p in rev_pids})
+    rev_total_delta = sum(z_by_pid[p] for p in rev_pids)
+    loao_deltas = [
+        rev_total_delta - sum(z_by_pid[p] for p in rev_pids if holdout_entries[p]["author"] == auth)
+        for auth in authors
+    ]
+
+    # Leave-one-contest-out (utaawase decided 10 prototypes grouped by source)
+    uta_dec_pids = [p for p in all_pids if holdout_entries[p]["stratum"] == "utaawase_decided"]
+    contests = sorted({holdout_entries[p]["source"] for p in uta_dec_pids})
+    uta_dec_total_delta = sum(z_by_pid[p] for p in uta_dec_pids)
+    loco_deltas = [
+        uta_dec_total_delta - sum(z_by_pid[p] for p in uta_dec_pids if holdout_entries[p]["source"] == src)
+        for src in contests
+    ]
+
+    # Exclude high-recognition Basho layer (decided 17 prototypes)
+    non_high_dec_pids = [p for p in decided_pids if holdout_entries[p]["stratum"] != "rev_high_recognition"]
+    z_non_high_dec = [z_by_pid[p] for p in non_high_dec_pids]
+    non_high_sf = exact_two_sided_sign_flip_p(z_non_high_dec)
+
+    # AB-only and BA-only
+    ab_delta_decided = sum(cand_sum["per_proto_ab_hit"][p] - base_sum["per_proto_ab_hit"][p] for p in decided_pids)
+    ba_delta_decided = sum(cand_sum["per_proto_ba_hit"][p] - base_sum["per_proto_ba_hit"][p] for p in decided_pids)
+    ab_delta_all = sum(cand_sum["per_proto_ab_hit"][p] - base_sum["per_proto_ab_hit"][p] for p in all_pids)
+    ba_delta_all = sum(cand_sum["per_proto_ba_hit"][p] - base_sum["per_proto_ba_hit"][p] for p in all_pids)
+
+    # Level 0..3 automatic verdict
+    delta_overall = cand_sum["overall_correct"] - base_sum["overall_correct"]
+    delta_revision = cand_sum["revision_correct"] - base_sum["revision_correct"]
+    delta_uta_dec = cand_sum["utaawase_decisive_correct"] - base_sum["utaawase_decisive_correct"]
+
+    l2_checks = {
+        "L2-01_delta_decisive_ge_4": {"value": total_delta_decided, "threshold": ">=4/48", "passed": total_delta_decided >= 4},
+        "L2-02_delta_overall_ge_4": {"value": delta_overall, "threshold": ">=4/58", "passed": delta_overall >= 4},
+        "L2-03_delta_revision_ge_neg1": {"value": delta_revision, "threshold": ">=-1/28", "passed": delta_revision >= -1},
+        "L2-04_delta_utaawase_decisive_ge_neg1": {"value": delta_uta_dec, "threshold": ">=-1/20", "passed": delta_uta_dec >= -1},
+        "L2-05_cand_false_tie_le_3": {"value": cand_sum["false_tie_predictions"], "threshold": "<=3/48", "passed": cand_sum["false_tie_predictions"] <= 3},
+        "L2-06_cand_pos_consistency_ge_24": {"value": cand_sum["position_consistent_pairs"], "threshold": ">=24/29", "passed": cand_sum["position_consistent_pairs"] >= 24},
+        "L2-07_lopo_min_delta_gt_0": {"value": lopo_min, "threshold": ">0", "passed": lopo_min > 0},
+        "L2-08_valid_slots_eq_116": {"value": valid_slots_total, "threshold": "==116", "passed": valid_slots_total == 116},
+        "L2-09_integrity_violations_eq_0": {"value": len(integrity_violations), "threshold": "==0", "passed": len(integrity_violations) == 0},
+    }
+    all_l2_pass = all(c["passed"] for c in l2_checks.values())
+
+    if len(integrity_violations) > 0 or valid_slots_total != 116:
+        level = 0
+        verdict_code = "INTEGRITY_OR_INCOMPLETE_FAILURE"
+    elif all_l2_pass and exact_sf_decided["p_value_two_sided"] < 0.05 and total_delta_decided > 0:
+        level = 3
+        verdict_code = "STATISTICALLY_SUPPORTED_DIRECTIONAL_GENERALIZATION"
+    elif all_l2_pass:
+        level = 2
+        verdict_code = "PRACTICAL_THRESHOLD_MET_NOT_STATISTICALLY_SIGNIFICANT"
+    elif total_delta_decided > 0:
+        level = 1
+        verdict_code = "DIRECTIONALLY_POSITIVE_BELOW_THRESHOLD"
+    else:
+        level = 0
+        verdict_code = "NO_GENERALIZATION_GAIN"
+
+    caveat_flags: list[str] = []
+    if cand_sum["historical_tie_correct"] == 0:
+        caveat_flags.append("HISTORICAL_TIE_RECOGNITION_UNRESOLVED")
+
+    analysis_doc = {
+        "schema_version": "JC03_LAYER1_HOLDOUT_DIRECTIONAL_AMENDMENT_V1_RESULT",
+        "experiment_id": EXPERIMENT_ID,
+        "baseline_rubric_version": baseline_rubric_version,
+        "candidate_rubric_version": candidate_rubric_version,
+        "valid_slots_total": valid_slots_total,
+        "integrity_violations": integrity_violations,
+        "primary_decided_24": {
+            "n_prototypes": len(decided_pids),
+            "n_judgments": len(decided_pids) * 2,
+            "baseline_correct": base_sum["decisive_correct"],
+            "candidate_correct": cand_sum["decisive_correct"],
+            "delta_decisive": total_delta_decided,
+            "Delta_D": round(delta_d_mean, 6),
+            "n_improved": n_imp_d,
+            "n_worsened": n_wor_d,
+            "n_unchanged": n_unc_d,
+            "exact_sign_flip": exact_sf_decided,
+            "exact_sign_test_p_two_sided": sign_test_p_d,
+            "bootstrap_95ci_Delta_D": proto_boot_ci,
+            "stratified_bootstrap_95ci_Delta_D": strat_boot_ci,
+        },
+        "key_secondary_all_29": {
+            "n_prototypes": len(all_pids),
+            "n_judgments": len(all_pids) * 2,
+            "baseline_correct": base_sum["overall_correct"],
+            "candidate_correct": cand_sum["overall_correct"],
+            "delta_overall": delta_overall,
+            "Delta_All": round(delta_all_mean, 6),
+            "Delta_Tie": round(delta_tie_mean, 6),
+            "decomposition_check_abs_diff": decomp_diff,
+            "decomposition_exact_match": decomp_diff < 1e-12,
+        },
+        "stratum_breakdown": stratum_breakdown,
+        "negative_scope_draw_5": {
+            "baseline": {
+                "tie_recall": base_sum["tie_recall"],
+                "tie_precision": base_sum["tie_precision"],
+                "false_tie_rate": base_sum["false_tie_rate"],
+                "balanced_accuracy": base_sum["balanced_accuracy"],
+            },
+            "candidate": {
+                "tie_recall": cand_sum["tie_recall"],
+                "tie_precision": cand_sum["tie_precision"],
+                "false_tie_rate": cand_sum["false_tie_rate"],
+                "balanced_accuracy": cand_sum["balanced_accuracy"],
+            },
+        },
+        "position_and_bias": {
+            "baseline": {
+                "position_consistent_pairs": base_sum["position_consistent_pairs"],
+                "position_consistency_rate": base_sum["position_consistency_rate"],
+                "non_tie_a_side_rate": base_sum["non_tie_a_side_rate"],
+                "both_orders_exact_rate": base_sum["both_orders_exact_rate"],
+            },
+            "candidate": {
+                "position_consistent_pairs": cand_sum["position_consistent_pairs"],
+                "position_consistency_rate": cand_sum["position_consistency_rate"],
+                "non_tie_a_side_rate": cand_sum["non_tie_a_side_rate"],
+                "both_orders_exact_rate": cand_sum["both_orders_exact_rate"],
+            },
+        },
+        "sensitivity_analyses": {
+            "lopo_decided_24": {
+                "min_delta_decisive": lopo_min,
+                "max_delta_decisive": lopo_max,
+                "min_Delta_D": round(lopo_min / max(len(decided_pids) - 1, 1), 6),
+                "max_Delta_D": round(lopo_max / max(len(decided_pids) - 1, 1), 6),
+            },
+            "leave_one_author_out_revision_14": {
+                "n_authors": len(authors),
+                "min_delta_revision": min(loao_deltas) if loao_deltas else None,
+                "max_delta_revision": max(loao_deltas) if loao_deltas else None,
+            },
+            "leave_one_contest_out_utaawase_decided_10": {
+                "n_contests": len(contests),
+                "min_delta_utaawase_decided": min(loco_deltas) if loco_deltas else None,
+                "max_delta_utaawase_decided": max(loco_deltas) if loco_deltas else None,
+            },
+            "exclude_high_recognition_decided_17": {
+                "n_prototypes": len(non_high_dec_pids),
+                "delta_decisive": sum(z_non_high_dec),
+                "exact_sign_flip_p_two_sided": non_high_sf["p_value_two_sided"],
+            },
+            "ab_only_delta_decisive": ab_delta_decided,
+            "ba_only_delta_decisive": ba_delta_decided,
+            "ab_only_delta_overall": ab_delta_all,
+            "ba_only_delta_overall": ba_delta_all,
+        },
+        "verdict": {
+            "level": level,
+            "verdict_code": verdict_code,
+            "l2_checks": l2_checks,
+            "all_l2_passed": all_l2_pass,
+            "caveat_flags": caveat_flags,
+        },
+    }
+
+    out_json_path = zones["PRIVATE_KEY"] / f"holdout_final_analysis_{baseline_rubric_version}_vs_{candidate_rubric_version}.json"
+    _write_json_lf(out_json_path, analysis_doc)
+
+    # Zero-leak public summary Markdown (NO poem texts, NO author names)
+    md_lines = [
+        f"# Layer 1 古典短詩・歌合 Holdout 最終開封統計レポート（`{baseline_rubric_version}` vs `{candidate_rubric_version}`）",
+        "",
+        f"- **最終判定**：**Level {level}**（`{verdict_code}`）",
+        f"- **付記フラグ**：`{caveat_flags}`",
+        f"- **有効スロット数**：{valid_slots_total} / 116（整合違反 {len(integrity_violations)} 件）",
+        "",
+        "## 1. Primary 検定（決着 24 原型 = 48 回答）",
+        "",
+        "| 指標 | 値 |",
+        "| :--- | :---: |",
+        f"| Baseline 正解数 (`{baseline_rubric_version}`) | {base_sum['decisive_correct']} / 48 |",
+        f"| Candidate 正解数 (`{candidate_rubric_version}`) | {cand_sum['decisive_correct']} / 48 |",
+        f"| 決着正解数差 (`delta_decisive`) | {total_delta_decided:+d} / 48 |",
+        f"| 原型平均差 (`Delta_D`) | {delta_d_mean:+.6f} |",
+        f"| 改善 / 悪化 / 不変 原型数 | {n_imp_d} / {n_wor_d} / {n_unc_d} |",
+        f"| 両側 Exact sign-flip p 値 | {exact_sf_decided['p_value_two_sided']:.6f}（理論最小 {exact_sf_decided['min_achievable_p']:.6f}） |",
+        f"| 両側 Exact sign test p 値 | {sign_test_p_d:.6f} |",
+        f"| 原型 Bootstrap 95% CI (`Delta_D`) | [{proto_boot_ci['ci_low']}, {proto_boot_ci['ci_high']}] |",
+        f"| 層化 Bootstrap 95% CI (`Delta_D`) | [{strat_boot_ci['ci_low']}, {strat_boot_ci['ci_high']}] |",
+        "",
+        "## 2. Key Secondary（全 29 原型 = 58 回答）＆ 層別分解",
+        "",
+        f"- 全体正解数：{base_sum['overall_correct']}/58 → {cand_sum['overall_correct']}/58（差 `{delta_overall:+d}`、`Delta_All = {delta_all_mean:+.6f}`、分解式誤差 `{decomp_diff:.2e}`）",
+        "",
+        "| 層 | 原型数 | Baseline | Candidate | 差 |",
+        "| :--- | :---: | :---: | :---: | :---: |",
+    ]
+    for st in STRATA_ORDER:
+        sb = stratum_breakdown[st]
+        md_lines.append(
+            f"| `{st}` | {sb['n_prototypes']} | {sb['baseline_correct']}/{sb['n_judgments']} | {sb['candidate_correct']}/{sb['n_judgments']} | {sb['delta_correct']:+d} |"
+        )
+
+    md_lines.extend(
+        [
+            "",
+            "## 3. Negative Scope（歌合・持 5 原型）＆ 位置整合",
+            "",
+            "| 指標 | Baseline | Candidate |",
+            "| :--- | :---: | :---: |",
+            f"| TIE 再現率 (`tie_recall`) | {base_sum['tie_recall']} | {cand_sum['tie_recall']} |",
+            f"| TIE 適合率 (`tie_precision`) | {base_sum['tie_precision']} | {cand_sum['tie_precision']} |",
+            f"| False TIE 率 | {base_sum['false_tie_rate']} | {cand_sum['false_tie_rate']} |",
+            f"| Balanced Accuracy | {base_sum['balanced_accuracy']} | {cand_sum['balanced_accuracy']} |",
+            f"| AB/BA 位置整合数 (/29) | {base_sum['position_consistent_pairs']}/29 | {cand_sum['position_consistent_pairs']}/29 |",
+            f"| 非 TIE A 側選好率 | {base_sum['non_tie_a_side_rate']} | {cand_sum['non_tie_a_side_rate']} |",
+            "",
+            "## 4. Level 2 ゲート判定一覧（L2-01〜L2-09）",
+            "",
+            "| Gate | 実測値 | 閾値 | 判定 |",
+            "| :--- | :---: | :---: | :---: |",
+        ]
+    )
+    for gname, ginfo in l2_checks.items():
+        md_lines.append(
+            f"| `{gname}` | {ginfo['value']} | `{ginfo['threshold']}` | {'PASS' if ginfo['passed'] else 'FAIL'} |"
+        )
+    md_lines.append("")
+
+    out_md_path = zones["PUBLIC_BLIND"] / f"holdout_final_report_{baseline_rubric_version}_vs_{candidate_rubric_version}.md"
+    _write_text_lf(out_md_path, "\n".join(md_lines))
+
+    return {
+        "status": "PASS",
+        "mode": "holdout-analyze",
+        "analysis_path": str(out_json_path),
+        "report_path": str(out_md_path),
+        "level": level,
+        "verdict_code": verdict_code,
+        "caveat_flags": caveat_flags,
+        "delta_decisive": total_delta_decided,
+        "delta_overall": delta_overall,
+        "p_exact_two_sided": exact_sf_decided["p_value_two_sided"],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="JCREATIVE_03 Classical Short-Poem Self-Improvement Loop")
-    parser.add_argument("--mode", choices=("split", "eval", "diagnose"), required=True)
+    parser.add_argument(
+        "--mode",
+        choices=("split", "eval", "diagnose", "holdout-interleaved", "holdout-analyze"),
+        required=True,
+    )
     parser.add_argument("--out-root", type=str, required=True)
     parser.add_argument("--inputs", nargs="*", default=[], help="Input JSON files for --mode split")
-    parser.add_argument("--seed", type=int, default=20261231)
+    parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--split", choices=("train", "holdout"), default="train")
     parser.add_argument("--rubric", type=str, default="")
+    parser.add_argument("--rubric-a", type=str, default="")
+    parser.add_argument("--rubric-b", type=str, default="")
     parser.add_argument("--rubric-version", type=str, default="v0")
     parser.add_argument("--baseline-rubric-version", type=str, default="")
+    parser.add_argument("--candidate-rubric-version", type=str, default="v1")
+    parser.add_argument("--bootstrap-reps", type=int, default=100000)
     parser.add_argument("--model", type=str, default=DEFAULT_MODEL)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--max-tech-retries", type=int, default=HARD_MAX_TECH_RETRIES)
@@ -1344,7 +2072,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "split":
         if not args.inputs:
             raise ClassicalLoopGuardError("--inputs is required for --mode split")
-        res = run_mode_split([pathlib.Path(p) for p in args.inputs], out_root, seed=args.seed)
+        res = run_mode_split([pathlib.Path(p) for p in args.inputs], out_root, seed=(args.seed if args.seed is not None else 20261231))
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
 
@@ -1369,6 +2097,33 @@ def main(argv: list[str] | None = None) -> int:
             rubric_version=args.rubric_version,
             split=args.split,
             baseline_rubric_version=args.baseline_rubric_version,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.mode == "holdout-interleaved":
+        if not args.rubric_a or not args.rubric_b:
+            raise ClassicalLoopGuardError("--rubric-a and --rubric-b are required for --mode holdout-interleaved")
+        res = run_mode_holdout_interleaved(
+            out_root=out_root,
+            rubric_a_path=pathlib.Path(args.rubric_a),
+            rubric_b_path=pathlib.Path(args.rubric_b),
+            model=args.model,
+            seed=(args.seed if args.seed is not None else 20270101),
+            dry_run=args.dry_run,
+            max_tech_retries=args.max_tech_retries,
+            max_output_tokens=args.max_output_tokens,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.mode == "holdout-analyze":
+        res = run_mode_holdout_analyze(
+            out_root=out_root,
+            baseline_rubric_version=(args.baseline_rubric_version or "v0"),
+            candidate_rubric_version=args.candidate_rubric_version,
+            bootstrap_reps=args.bootstrap_reps,
+            seed=(args.seed if args.seed is not None else 20270101),
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
