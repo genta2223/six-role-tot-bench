@@ -1,12 +1,16 @@
 {
-  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_3_GATE_S0",
-  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2C-V5.2-GATE-S0-REAUDIT",
+  "schema_version": "JCREATIVE_02_PHASE2_PREREG_LOCK_V5_4_GATE_S0",
+  "audit_reference": "INDEPENDENT-JCREATIVE02-PHASE2C-V5.3-GATE-S0-REAUDIT",
+  "gate_s0_a_approved_reference": {
+    "commit_sha": "257d7c6cef5d0cf4cf0fa6def4c364a155768e2e",
+    "bundle_sha256": "1d7f9cf2eac015f542a5442dc486ea5f5d00d20a8b301ea08df0d182af736950"
+  },
   "experiment_id": "JCREATIVE_02_PHASE2C_V5_0",
   "stage3a_dev_experiment_id": "JCREATIVE_02_PHASE2C_V5_STAGE3A_DEV",
   "revision": "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION",
-  "release_tag": "V5_3_STAGE3A_RESUME_AND_EVIDENCE_INTEGRITY",
+  "release_tag": "V5_4_TERMINAL_STATUS_AND_HISTORY_RECONCILIATION",
   "gate": "GATE_S0_PRE_STIMULUS_DESIGN_LOCK",
-  "status": "GATE_S0_FINAL_LOCK_CANDIDATE_V5_3",
+  "status": "GATE_S0_FINAL_LOCK_CANDIDATE_V5_4",
   "architecture_id": "FIXED_STIMULUS_DUAL_SOLVER_BLIND_EVAL_192",
   "d_definition": "D-B_COMPOSITE_PUZZLE_AND_TRUTH",
   "d_scope_disclaimer": "Dは問題文と真相文の複合操作（D-B）であり、問題文単独効果とは主張しない。I_HIGHとI_LOWの間で真相文は完全共通とする。",
@@ -199,6 +203,9 @@
       ],
       "wp_aq_raw_parsed_and_request_digest_binding": true,
       "wp_ar_independent_terminal_state_reconstruction": true,
+      "wp_au_three_way_terminal_status_equality": "terminal_ledger.status == result.slot_status == result.terminal_status",
+      "wp_av_round_boundary_states": ["GATE_S1_REVISION_REQUIRED", "ROUND_PREPARED", "IN_PROGRESS", "TERMINAL"],
+      "wp_aw_completed_round_11_field_reconciliation": true,
       "slot_status_pass_whitelist": ["COMPLETED"],
       "auxiliary_note_fields_strict_str": ["emotion_leak_note", "fairness_issue_note"],
       "single_fd_os_exclusive_lock": true,
@@ -262,6 +269,7 @@
       "cli_override_allowed": false
     },
     "require_revision_history_rounds_continuity": true,
+    "wp_ax_passing_round_history_and_32_request_digest_reconstruction": true,
     "require_skeleton_path_reconstruction_in_prod_run": true,
     "reject_synthetic_fixture_flag_in_approval": true,
     "wp_at_staged_approval_gates": {

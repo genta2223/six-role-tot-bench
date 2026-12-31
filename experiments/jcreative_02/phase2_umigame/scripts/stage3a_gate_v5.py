@@ -440,6 +440,15 @@ def evaluate_round_stage3a(
                 f"PROVENANCE_SLOT_ID_MISMATCH: {wk}: {item['slot_id']!r} != {exp_sid!r}"
             )
 
+        # WP-AU: If terminal_status is present on wrapper, enforce strict match with slot_status & whitelist
+        if "terminal_status" in item:
+            t_st = item["terminal_status"]
+            s_st = item["slot_status"]
+            if t_st not in ("COMPLETED", "INVALID", "UNKNOWN") or s_st != t_st:
+                raise GateS1GuardError(
+                    f"STAGE3A_TERMINAL_STATUS_MISMATCH: {wk}: slot_status={s_st!r} != terminal_status={t_st!r}"
+                )
+
         ok_raw, raw_errs = verify_raw_and_parsed_binding(item, require_raw_binding=require_raw_binding)
         if not ok_raw:
             raise GateS1GuardError("RAW_PARSED_INTEGRITY_ERROR: " + "; ".join(raw_errs))

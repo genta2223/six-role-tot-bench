@@ -1,12 +1,12 @@
-# JCREATIVE_02 Phase 2c: ウミガメ専用 2×2 要因分離実験 事前登録正本（V5.3・Gate S0 最終ロック候補）
+# JCREATIVE_02 Phase 2c: ウミガメ専用 2×2 要因分離実験 事前登録正本（V5.4・Gate S0 最終ロック候補）
 
 - **プロジェクト**: `JCREATIVE_02`
 - **フェーズ**: `Phase 2c`（ウミガメのスープ専用・2×2 要因分離実験）
 - **実験 ID**: `JCREATIVE_02_PHASE2C_V5_0`（Stage 3A 開発専用系列 ID：`JCREATIVE_02_PHASE2C_V5_STAGE3A_DEV`）
 - **改訂方式**: `FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION`（案 B＋案 C 統合）
-- **リリースタグ**: `V5_3_STAGE3A_RESUME_AND_EVIDENCE_INTEGRITY`
+- **リリースタグ**: `V5_4_TERMINAL_STATUS_AND_HISTORY_RECONCILIATION`
 - **ゲート段階**: **Gate S0（刺激作成前の設計・スキーマ・ビルダー・検証器・Stage 3A 判定器＆96 枠開発ランナー・192 枠評価ランナー固定）**
-- **監査根拠**: `INDEPENDENT-JCREATIVE02-PHASE2C-V5.2-GATE-S0-REAUDIT`（V5.2 再監査指摘 4 BLOCKER / 2 MAJOR を WP-AP〜WP-AT で完全閉鎖）
+- **監査根拠**: `INDEPENDENT-JCREATIVE02-PHASE2C-V5.3-GATE-S0-REAUDIT`（Gate S0-A: `GO` / Commit `257d7c6cef5d0cf4cf0fa6def4c364a155768e2e` / Bundle `1d7f9cf2eac015f542a5442dc486ea5f5d00d20a8b301ea08df0d182af736950`；残存 1 BLOCKER / 4 MAJOR / 1 MINOR を WP-AU〜WP-AY で完全閉鎖）
 - **隔離ポリシー**: V1・V2・V3.9・V4.0・V4.1・V4.2 の既存ファイルおよび不変継承 11 資産は 1 バイトも変更しない。Phase 3 関連ファイルには完全非接触とする。
 
 ---
@@ -106,7 +106,7 @@
    - `Delta_I_p = (I00 + I01)/2 - (I10 + I11)/2 > 0`
    - `Delta_D_p = (Dp01 + Dp11)/2 - (Dp00 + Dp10)/2 > 0`
    - 真相文側（`truth_emotion_expression_score_1to5`）は固定真相文対に対する **D-B 診断記録項目** とし、全 8 原型で `Delta_D_truth_p = (Dt01 + Dt11)/2 - (Dt00 + Dt10)/2` を記録する（**負値は診断記録するが、単独ではラウンド不合格理由としない**）。
-   - **WP-AK（来歴 10 必須フィールド）**: 各監査作品ラッパーは `experiment_id`, `experiment_instance_id`, `round_id`（厳密 `int`）, `revision`（非空非空白 `str`）, `work_key`, `stimulus_bundle_sha256`, `work_sha256`, `expected_anonymous_id`, `slot_status`, `stage3a_record` の 10 項目を必須とし、欠落時のデフォルト補完を完全廃止する。全 32 作品が同一系列・同一ラウンド・同一刺激束に属し、各 `work_sha256` が固定刺激と完全一致し、同一ラウンド内で匿名 ID 重複がないことを強制する。
+   - **WP-AK / WP-AQ / WP-AY（来歴 11 必須フィールド）**: 各監査作品ラッパーは `experiment_id`, `experiment_instance_id`, `round_id`（厳密 `int`）, `revision`（非空非空白 `str`）, `slot_id`（`stage3a::r{round_id}::{work_key}`）, `work_key`, `stimulus_bundle_sha256`, `work_sha256`, `expected_anonymous_id`, `slot_status`, `stage3a_record` の **11 項目** を必須とし、欠落時のデフォルト補完を完全廃止する。全 32 作品が同一系列・同一ラウンド・同一刺激束に属し、各 `work_sha256` が固定刺激と完全一致し、同一ラウンド内で匿名 ID 重複がないことを強制する。
    - **WP-AL（終端状態ホワイトリスト・匿名 ID・補助説明欄）**: 合格可能状態は **`slot_status == "COMPLETED"` のみ**とし、欠落/`None`/`FAILED`/`SKIPPED`/`ERROR`/`UNKNOWN`/`INVALID`/未知文字列はすべて `INVALID` とする。`expected_anonymous_id` と `stage3a_record["anonymous_id"]` の厳密一致を必須化し、`emotion_leak_note`・`fairness_issue_note` は存在必須かつ厳密 `str` 型（`emotion_causal_leak is True` 時は非空、`logical_fairness_pass is False` 時は非空）を強制する。
    - **WP-AM（Stage 3A 開発専用 96 枠実行管理ランナー `scripts/run_stage3a_96_v5.py`）**: `run_phase2_192_v5.py` から完全分離した開発専用 96 枠ランナーで WP-O 単一 `fd` OS 排他ロック・独立予算チェックポイント（`stage3a_development_budget`）・永続終端状態拘束（初回合格後の追加ラウンド拒否・第 3 ラウンド停止後の履歴省略再起動拒否）・`stage3a_evidence` / `revision_history` の SHA-256 永続出力を実行する。
 4. **ラウンド管理（Gate S1 制御）**:
@@ -158,3 +158,13 @@
    - **Gate S2**：監査済み 32 作品の正式固定（0 API）
    - **Gate E**：確認的盲検評価（最大 192 API）
    - **不変条項**：刺激構築（Gate S1-A）に着手・完了した後に、事前登録済みの科学的成立閾値（文字数統制・`det == 0`・`Delta_I_p > 0` / `Delta_D_p > 0`・8/8 成立要件等）を事後変更することを全面禁止する。
+
+---
+
+## 10. WP-AU〜WP-AY: V5.4 終端状態三者一致 ＆ 履歴完全照合追補
+
+1. **WP-AU（終端状態三者一致の強制）**: 各 `slot_id` について `terminal_ledger.status == result.slot_status == result.terminal_status`（許可値 `{"COMPLETED", "INVALID", "UNKNOWN"}` のみ）を強制し、1 件でも不一致・欠落・未知値があればラウンド合否計算前に `STAGE3A_TERMINAL_STATUS_MISMATCH` で即停止する（追加予約 0・追加送信 0・次ラウンド開始 `false`）。
+2. **WP-AV（予約前中断からの正常復旧）**: `GATE_S1_REVISION_REQUIRED`・`ROUND_PREPARED`（次ラウンド `active_*` 固定済み・予約 0 件）・`IN_PROGRESS`（予約 1〜31 件）・`TERMINAL`（32 枠終端）の 4 状態を明確に区別し、Round 2（32 枠境界）・Round 3（64 枠境界）での予約前停止から正常再開・完走できることを保証する。
+3. **WP-AW（過去ラウンド履歴 11 項目の完全相互照合）**: 完了済み各ラウンドについて `round_id`, `revision`, `stimulus_bundle_sha256`, `skeleton_sha256`, `round_passed`, `works_pass_count`, `works_fail_count`, `works_invalid_count`, `prototype_failures`, `api_calls_this_round`, `cumulative_api_calls` の全 11 項目をログ再構成値と相互照合し、1 項目でも改竄があれば追加送信 0 で即停止する。
+4. **WP-AX（Gate S2 合格履歴照合 ＆ 送信要求ハッシュ独立再構築）**: `verify_gate_s2_approval_manifest()` で合格ラウンド履歴の `stimulus_bundle_sha256`・`skeleton_sha256`・`works_pass_count == 32`・`works_fail_count == 0`・`works_invalid_count == 0`・`prototype_failures == []` を厳密照合するとともに、正式刺激ロック＋`expected_anonymous_id`＋固定 Stage 3A プロンプトから全 32 件の `payload_sha256` / `prompt_sha256` を独立再構築して照合する。
+5. **WP-AY（文書整合修正）**: 第 6 節の来歴項目数を `slot_id` を含む **11 項目** へ統一する。

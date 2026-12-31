@@ -1872,6 +1872,7 @@ def run_pipeline(
                 revision_history_path=revision_history_path,
                 allow_synthetic_fixture=False,
                 require_live_production_evidence=(mode == "run"),
+                works_by_key=works_by_key,
             )
             if not ok_s2:
                 raise RunnerGuardError(f"GATE_S2_APPROVAL_FAILED: {'; '.join(s2_errs)}")

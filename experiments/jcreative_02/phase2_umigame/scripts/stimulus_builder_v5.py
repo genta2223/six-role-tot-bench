@@ -29,11 +29,12 @@ APPROVED_FACT_INDEX_PATH = BASE_DIR / "specs" / "approved_fact_index_v5_1.json"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+import payload_sanitizer_v4  # noqa: E402
 import stage3a_gate_v5  # noqa: E402
 
 EXPERIMENT_ID = "JCREATIVE_02_PHASE2C_V5_0"
 REVISION = "FIXED_SKELETON_MINIMAL_EDIT_AND_DUAL_PREREGISTRATION"
-RELEASE_TAG = "V5_3_STAGE3A_RESUME_AND_EVIDENCE_INTEGRITY"
+RELEASE_TAG = "V5_4_TERMINAL_STATUS_AND_HISTORY_RECONCILIATION"
 SKELETON_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_0_SKELETON_SPEC"
 STIMULUS_LOCK_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_0_STIMULUS_LOCK"
 APPROVED_FACT_INDEX_SCHEMA_VERSION = "JCREATIVE_02_PHASE2C_V5_1_APPROVED_FACT_INDEX"
@@ -1003,6 +1004,7 @@ def verify_gate_s2_approval_manifest(
     revision_history_path: pathlib.Path | None = None,
     allow_synthetic_fixture: bool = False,
     require_live_production_evidence: bool = True,
+    works_by_key: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[bool, dict[str, Any], list[str]]:
     """Strictly read-only verification of a Gate S2 formal approval manifest + real evidence (WP-AO)."""
     if not manifest_path.is_file():
@@ -1162,6 +1164,27 @@ def verify_gate_s2_approval_manifest(
                     pass_entry = hist_rounds[first_pass_idx]
                     if pass_entry.get("round_id") != acc_rid or pass_entry.get("revision") != acc_rev:
                         errors.append("GATE_S2_HISTORY_FIRST_PASS_MISMATCH")
+                    # WP-AX (V53-X30/X31): Strict reconciliation of passing round history fields
+                    if pass_entry.get("stimulus_bundle_sha256") != doc.get("stimulus_bundle_sha256"):
+                        errors.append("GATE_S2_HISTORY_STIMULUS_BUNDLE_MISMATCH")
+                    if pass_entry.get("skeleton_sha256") != doc.get("skeleton_sha256"):
+                        errors.append("GATE_S2_HISTORY_SKELETON_SHA_MISMATCH")
+                    if pass_entry.get("works_pass_count") != stage3a_gate_v5.WORKS_PER_ROUND:
+                        errors.append(
+                            f"GATE_S2_HISTORY_PASS_COUNT_MISMATCH:{pass_entry.get('works_pass_count')!r}"
+                        )
+                    if pass_entry.get("works_fail_count") != 0:
+                        errors.append(
+                            f"GATE_S2_HISTORY_FAIL_COUNT_MISMATCH:{pass_entry.get('works_fail_count')!r}"
+                        )
+                    if pass_entry.get("works_invalid_count") != 0:
+                        errors.append(
+                            f"GATE_S2_HISTORY_INVALID_COUNT_MISMATCH:{pass_entry.get('works_invalid_count')!r}"
+                        )
+                    if pass_entry.get("prototype_failures") != []:
+                        errors.append(
+                            f"GATE_S2_HISTORY_PROTOTYPE_FAILURES_MISMATCH:{pass_entry.get('prototype_failures')!r}"
+                        )
 
             # WP-AS: Production live provenance enforcement on all 32 evidence works
             raw_works_recs = ev_doc.get("works_records", [])
@@ -1187,6 +1210,48 @@ def verify_gate_s2_approval_manifest(
                         errors.append(
                             f"GATE_S2_MOCK_MODEL_VERSION_FORBIDDEN:{wk_label}:{mver!r}"
                         )
+
+            # WP-AX (V53-X32): Independently reconstruct expected prompt_sha256 & payload_sha256 across all 32 works
+            if works_by_key is not None and isinstance(raw_works_recs, list):
+                p_data = json.loads((BASE_DIR / "specs" / "prototypes_8_v3.json").read_text(encoding="utf-8"))
+                a_data = json.loads((BASE_DIR / "specs" / "core_atoms_v3.json").read_text(encoding="utf-8"))
+                s_data = json.loads((BASE_DIR / "specs" / "public_fact_scope_v4_1.json").read_text(encoding="utf-8"))
+                tpl_3a = (BASE_DIR / "prompts" / "v4" / "eval_stage3a_manipulation_check.md").read_text(encoding="utf-8")
+                s_map = {s["prototype_id"]: s for s in s_data["prototypes"]}
+                p_map = {}
+                for p in p_data["prototypes"]:
+                    pc = dict(p)
+                    pc["public_fact_scope"] = s_map[p["prototype_id"]]
+                    p_map[p["prototype_id"]] = pc
+                a_map = {a["prototype_id"]: a for a in a_data["prototypes"]}
+
+                for widx, wrec in enumerate(raw_works_recs):
+                    if not isinstance(wrec, dict):
+                        continue
+                    wk_label = wrec.get("work_key", f"idx_{widx}")
+                    work_obj = works_by_key.get(wk_label)
+                    exp_anon = wrec.get("expected_anonymous_id")
+                    if work_obj is None or not isinstance(exp_anon, str):
+                        errors.append(f"GATE_S2_EVIDENCE_REQUEST_RECONSTRUCT_MISSING:{wk_label}")
+                        continue
+                    pid_label = wk_label.split("__")[0]
+                    try:
+                        exp_pl = payload_sanitizer_v4.build_stage3a_payload(
+                            exp_anon, work_obj, p_map[pid_label], a_map[pid_label]
+                        )
+                        exp_pr = tpl_3a.replace(
+                            "{{STAGE3A_PAYLOAD_JSON}}", json.dumps(exp_pl, ensure_ascii=False)
+                        )
+                        exp_pl_sha = hashlib.sha256(
+                            json.dumps(exp_pl, sort_keys=True, ensure_ascii=False).encode("utf-8")
+                        ).hexdigest()
+                        exp_pr_sha = hashlib.sha256(exp_pr.encode("utf-8")).hexdigest()
+                        if wrec.get("payload_sha256") != exp_pl_sha:
+                            errors.append(f"GATE_S2_EVIDENCE_PAYLOAD_SHA256_MISMATCH:{wk_label}")
+                        if wrec.get("prompt_sha256") != exp_pr_sha:
+                            errors.append(f"GATE_S2_EVIDENCE_PROMPT_SHA256_MISMATCH:{wk_label}")
+                    except Exception as exc:
+                        errors.append(f"GATE_S2_EVIDENCE_REQUEST_RECONSTRUCT_ERROR:{wk_label}:{exc}")
 
             # Re-evaluate all 32 works & 8 prototypes from raw works_records with strict raw/parsed binding
             try:
