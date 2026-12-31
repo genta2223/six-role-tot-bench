@@ -1,0 +1,10 @@
+{
+  "experiment_id": "JCREATIVE_02_PHASE2C_V5_0",
+  "experiment_instance_id": "INST_231EB168F69C6C04",
+  "bundle_sha256": "e855e093bc9f33831ccd5d0d80081fc0137a0fcb7982f7d2b2fae96fcc0a03b1",
+  "stimulus_lock_sha256": "d33a9fcbdc1ae87b96c265183d2c1cb48c5f977fb3d54ef56bd79c9f2a188e15",
+  "execution_mode": "run",
+  "registered_run_ids": [
+    "RUN_0662C5DCEE00"
+  ]
+}
