@@ -12,6 +12,7 @@ import pytest
 LOOP_ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = LOOP_ROOT / "scripts"
 RUBRIC_V0 = LOOP_ROOT / "rubrics" / "rubric_v0.json"
+RUBRIC_V1 = LOOP_ROOT / "rubrics" / "rubric_v1.json"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
@@ -239,3 +240,75 @@ def test_04_diagnose_holdout_isolation_and_exact_score_math(tmp_path: pathlib.Pa
     )
     with pytest.raises(cloop.ClassicalLoopGuardError, match="HOLDOUT_CONTAMINATION_GUARD"):
         cloop.run_mode_diagnose(out_root=out_root, rubric_version="v0", split="train")
+
+
+def test_05_rubric_v1_schema_matches_v0_and_v0_unchanged() -> None:
+    r0 = json.loads(RUBRIC_V0.read_text(encoding="utf-8"))
+    r1 = json.loads(RUBRIC_V1.read_text(encoding="utf-8"))
+    assert set(r0.keys()) == set(r1.keys())
+    assert r0["schema_version"] == r1["schema_version"] == "JCREATIVE_03_CLASSICAL_RUBRIC_V1"
+    assert r0["rubric_version"] == "v0"
+    assert r1["rubric_version"] == "v1"
+    assert len(r1["criteria"]) == 3
+    assert "REV_01-REV_03" in r1["description"]
+    assert "歴史的仮名遣い" in r1["system_instruction"]
+    assert "双方の何が拮抗したかを明示してください" in r1["preference_instruction"]
+
+
+def test_06_diagnose_nonempty_tag_tables_and_baseline_13_gate_go_nogo(tmp_path: pathlib.Path) -> None:
+    inputs = _write_synthetic_60_inputs(tmp_path / "inputs")
+    out_root = tmp_path / "run_out"
+    cloop.run_mode_split(inputs, out_root, seed=20261231)
+
+    # v0 baseline: always returns TIE -> overall_correct=8/58 (only the 4 draw pairs * 2)
+    def v0_all_tie_api(pid: str, order: str, genre: str, ta: str, tb: str, model: str) -> dict:
+        return {
+            "model_requested": model,
+            "model_version": f"{model}-mock",
+            "finish_reason": "STOP",
+            "usage_metadata": {"prompt_token_count": 100, "candidates_token_count": 40, "thoughts_token_count": 10},
+            "parsed": {
+                "pair_id": pid,
+                "preference": "TIE",
+                "scores_A": {"comprehension_1to7": 5, "naturalness_form_1to7": 5, "resonance_peak_1to7": 5},
+                "scores_B": {"comprehension_1to7": 5, "naturalness_form_1to7": 5, "resonance_peak_1to7": 5},
+                "reason": "拮抗しているため持とした。",
+            },
+        }
+
+    cloop.run_mode_eval(out_root=out_root, split="train", rubric_path=RUBRIC_V0, api_fn=v0_all_tie_api)
+    d0 = cloop.run_mode_diagnose(out_root=out_root, rubric_version="v0", split="train")
+    assert d0["separated_counts"]["overall_correct"] == 8
+    assert d0["separated_counts"]["total_tie_predictions"] == 58
+    assert d0["train_go_nogo_decision"] == "HOLD"
+
+    # v1: dry-run mock (hits all rev + draw + ~half utaawase_decided -> passes all 13 gates -> GO)
+    cloop.run_mode_eval(out_root=out_root, split="train", rubric_path=RUBRIC_V1, dry_run=True)
+    d1 = cloop.run_mode_diagnose(
+        out_root=out_root,
+        rubric_version="v1",
+        split="train",
+        baseline_rubric_version="v0",
+    )
+    diag1 = json.loads(pathlib.Path(d1["diagnosis_path"]).read_text(encoding="utf-8"))
+    md1 = pathlib.Path(d1["audit_report_path"]).read_text(encoding="utf-8")
+
+    # Verify tag tables are non-empty and include decided/draw breakdown
+    assert "kireji_shift" in diag1["error_breakdown"]["by_edit_operation_tag"]
+    assert "yugen_tone" in diag1["error_breakdown"]["by_hanshi_axis"]
+    assert diag1["error_breakdown"]["by_hanshi_axis"]["yugen_tone"]["decided_n"] == 11
+    assert diag1["error_breakdown"]["by_hanshi_axis"]["symmetry_draw"]["draw_n"] == 4
+    assert "`kireji_shift`" in md1
+    assert "`yugen_tone`" in md1
+    assert "`symmetry_draw`" in md1
+
+    # Verify baseline comparison and 13-gate evaluation
+    bc = diag1["baseline_comparison"]
+    assert bc["baseline_rubric_version"] == "v0"
+    assert bc["delta_overall"] > 0
+    assert bc["n_improved_prototypes"] > bc["n_worsened_prototypes"]
+    gates = diag1["train_go_nogo_gates"]
+    assert gates["total_gates"] == 13
+    assert gates["decision"] in ("GO", "CONDITIONAL_GO")
+    assert "事前登録 Train Go/No-Go ゲート判定" in md1
+

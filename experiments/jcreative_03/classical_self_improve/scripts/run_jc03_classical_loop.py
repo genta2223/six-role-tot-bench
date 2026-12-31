@@ -250,6 +250,22 @@ def _normalize_utaawase_outcome(raw_outcome: Any) -> str:
     raise ClassicalLoopGuardError(f"UNKNOWN_UTAAWASE_OUTCOME:{raw_outcome!r}")
 
 
+def _extract_tag_list(raw: dict[str, Any], candidate_keys: tuple[str, ...]) -> list[str]:
+    for key in candidate_keys:
+        val = raw.get(key)
+        if val is None:
+            continue
+        if isinstance(val, list):
+            cleaned = [str(x).strip() for x in val if str(x).strip()]
+            if cleaned:
+                return cleaned
+        elif isinstance(val, str) and val.strip():
+            parts = [p.strip() for p in re.split(r"[,;/、|]", val) if p.strip()]
+            if parts:
+                return parts
+    return []
+
+
 def load_and_normalize_inputs(
     input_paths: list[pathlib.Path],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -291,9 +307,19 @@ def load_and_normalize_inputs(
                 author = str(raw.get("author") or "").strip()
                 recog = "high_recognition" if author == "松尾芭蕉" else "low_recognition"
                 stratum = "rev_high_recognition" if recog == "high_recognition" else "rev_low_recognition"
-                edit_tags = raw.get("edit_operation_tags") or raw.get("edit_tags") or raw.get("operation_tags") or []
-                if isinstance(edit_tags, str):
-                    edit_tags = [edit_tags]
+                edit_tags = _extract_tag_list(
+                    raw,
+                    (
+                        "edit_operation_tags",
+                        "edit_tags",
+                        "operation_tags",
+                        "edit_operations",
+                        "edit_type",
+                        "revision_type",
+                        "change_type",
+                        "tags",
+                    ),
+                )
                 norm_rec = {
                     "record_id": rid,
                     "pair_type": "classical_revision_pair",
@@ -310,7 +336,7 @@ def load_and_normalize_inputs(
                         "final": str(raw["final_text"]).strip(),
                     },
                     "gold_label": "WIN_FINAL",
-                    "edit_operation_tags": [str(t) for t in edit_tags],
+                    "edit_operation_tags": edit_tags,
                     "hanshi_axes": [],
                     "hanshi_text": "",
                 }
@@ -319,9 +345,21 @@ def load_and_normalize_inputs(
                     raw.get("verdict") or raw.get("outcome") or raw.get("gold_label") or raw.get("result")
                 )
                 stratum = "utaawase_draw" if outcome == "draw" else "utaawase_decided"
-                hanshi_axes = raw.get("hanshi_axes") or raw.get("judge_axes") or raw.get("critique_axes") or []
-                if isinstance(hanshi_axes, str):
-                    hanshi_axes = [hanshi_axes]
+                hanshi_axes = _extract_tag_list(
+                    raw,
+                    (
+                        "hanshi_axes",
+                        "judge_axes",
+                        "critique_axes",
+                        "judgment_axes",
+                        "judgement_axes",
+                        "evaluation_axes",
+                        "aesthetic_axes",
+                        "axis_tags",
+                        "primary_axis",
+                        "hanshi_axis",
+                    ),
+                )
                 norm_rec = {
                     "record_id": rid,
                     "pair_type": "utaawase_match",
@@ -339,7 +377,7 @@ def load_and_normalize_inputs(
                     },
                     "gold_label": outcome,
                     "edit_operation_tags": [],
-                    "hanshi_axes": [str(t) for t in hanshi_axes],
+                    "hanshi_axes": hanshi_axes,
                     "hanshi_text": str(raw.get("hanshi") or raw.get("hanshi_text") or ""),
                 }
             else:
@@ -748,10 +786,72 @@ def _gold_winning_role(gold_label: str) -> str:
     raise ClassicalLoopGuardError(f"UNKNOWN_GOLD_LABEL:{gold_label!r}")
 
 
+def _evaluate_train_go_nogo_gates(
+    counts: dict[str, Any],
+    baseline_comparison: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Evaluate preregistered 13 Train Go/No-Go gates (integer counts + baseline delta)."""
+    non_tie_a = counts["non_tie_a_side_rate"]
+    gates: dict[str, dict[str, Any]] = {
+        "G01_overall_correct_ge_35": {"value": counts["overall_correct"], "threshold": ">=35/58", "passed": counts["overall_correct"] >= 35},
+        "G02_decisive_correct_ge_33": {"value": counts["decisive_correct"], "threshold": ">=33/50", "passed": counts["decisive_correct"] >= 33},
+        "G03_revision_correct_ge_19": {"value": counts["revision_correct"], "threshold": ">=19/28", "passed": counts["revision_correct"] >= 19},
+        "G04_utaawase_decisive_correct_ge_12": {"value": counts["utaawase_decisive_correct"], "threshold": ">=12/22", "passed": counts["utaawase_decisive_correct"] >= 12},
+        "G05_historical_tie_correct_ge_2": {"value": counts["historical_tie_correct"], "threshold": ">=2/8", "passed": counts["historical_tie_correct"] >= 2},
+        "G06_stable_historical_tie_pairs_ge_1": {"value": counts["stable_historical_tie_pairs"], "threshold": ">=1", "passed": counts["stable_historical_tie_pairs"] >= 1},
+        "G07_total_tie_predictions_le_10": {"value": counts["total_tie_predictions"], "threshold": "<=10", "passed": counts["total_tie_predictions"] <= 10},
+        "G08_false_tie_predictions_le_3": {"value": counts["false_tie_predictions"], "threshold": "<=3", "passed": counts["false_tie_predictions"] <= 3},
+        "G09_revision_tie_predictions_le_1": {"value": counts["revision_tie_predictions"], "threshold": "<=1", "passed": counts["revision_tie_predictions"] <= 1},
+        "G10_position_consistent_pairs_ge_24": {"value": counts["position_consistent_pairs"], "threshold": ">=24/29", "passed": counts["position_consistent_pairs"] >= 24},
+        "G11_non_tie_a_side_rate_40_to_60": {
+            "value": non_tie_a,
+            "threshold": "0.40..0.60",
+            "passed": non_tie_a is not None and 0.40 <= non_tie_a <= 0.60,
+        },
+    }
+    if baseline_comparison is not None:
+        gates["G12_delta_overall_gt_0"] = {
+            "value": baseline_comparison["delta_overall"],
+            "threshold": ">0",
+            "passed": baseline_comparison["delta_overall"] > 0,
+        }
+        gates["G13_improved_gt_worsened"] = {
+            "value": f"{baseline_comparison['n_improved_prototypes']}>{baseline_comparison['n_worsened_prototypes']}",
+            "threshold": "improved>worsened",
+            "passed": baseline_comparison["n_improved_prototypes"] > baseline_comparison["n_worsened_prototypes"],
+        }
+
+    total_gates = len(gates)
+    passed_gates = sum(1 for g in gates.values() if g["passed"])
+    failed_names = [k for k, g in gates.items() if not g["passed"]]
+
+    core_ok = (
+        gates["G01_overall_correct_ge_35"]["passed"]
+        and gates["G02_decisive_correct_ge_33"]["passed"]
+        and gates["G10_position_consistent_pairs_ge_24"]["passed"]
+        and (baseline_comparison is None or gates["G12_delta_overall_gt_0"]["passed"])
+    )
+    if passed_gates == total_gates:
+        decision = "GO"
+    elif core_ok and len(failed_names) <= 2:
+        decision = "CONDITIONAL_GO"
+    else:
+        decision = "HOLD"
+
+    return {
+        "decision": decision,
+        "passed_count": passed_gates,
+        "total_gates": total_gates,
+        "failed_gates": failed_names,
+        "gates": gates,
+    }
+
+
 def run_mode_diagnose(
     out_root: pathlib.Path,
     rubric_version: str,
     split: str,
+    baseline_rubric_version: str = "",
 ) -> dict[str, Any]:
     """Run error diagnosis and generate zero-leak audit report (strict Holdout isolation on train)."""
     if split not in ("train", "holdout"):
@@ -779,6 +879,16 @@ def run_mode_diagnose(
         if meta.get("split") == split
     }
 
+    # Optional fallback for tag enrichment from normalized_main_records.json (same target record_ids only)
+    norm_by_rid: dict[str, dict[str, Any]] = {}
+    norm_path = zones["PRIVATE_SOURCE"] / "normalized_main_records.json"
+    if norm_path.is_file():
+        target_rids = {m["record_id"] for m in target_entries.values()}
+        norm_doc = json.loads(norm_path.read_text(encoding="utf-8"))
+        for rec in norm_doc.get("records", []):
+            if rec.get("record_id") in target_rids:
+                norm_by_rid[rec["record_id"]] = rec
+
     rows_by_pair: dict[str, dict[str, dict[str, Any]]] = collections.defaultdict(dict)
     for row in eval_rows:
         pid = row["pair_id"]
@@ -791,15 +901,32 @@ def run_mode_diagnose(
     pair_scores: list[float] = []
     stratum_scores: dict[str, list[float]] = {st: [] for st in STRATA_ORDER}
     edit_tag_scores: dict[str, list[float]] = collections.defaultdict(list)
-    hanshi_axis_scores: dict[str, list[float]] = collections.defaultdict(list)
+    hanshi_axis_all: dict[str, list[float]] = collections.defaultdict(list)
+    hanshi_axis_decided: dict[str, list[float]] = collections.defaultdict(list)
+    hanshi_axis_draw: dict[str, list[float]] = collections.defaultdict(list)
     error_axis_diffs: dict[str, list[float]] = {ax: [] for ax in EVAL_AXES}
 
     consistent_count = 0
     consistency_denom = 0
     total_judgments = len(eval_rows)
     a_side_count = sum(1 for r in eval_rows if r.get("preference") == "A")
+    non_tie_judgments = [r for r in eval_rows if r.get("preference") in ("A", "B")]
+    non_tie_a_count = sum(1 for r in non_tie_judgments if r.get("preference") == "A")
     tie_count = sum(1 for r in eval_rows if r.get("preference") == "TIE")
     unable_count = sum(1 for r in eval_rows if r.get("preference") == "UNABLE_TO_JUDGE")
+
+    overall_correct = 0
+    decisive_correct = 0
+    decisive_total = 0
+    revision_correct = 0
+    revision_total = 0
+    utaawase_decisive_correct = 0
+    utaawase_decisive_total = 0
+    historical_tie_correct = 0
+    historical_tie_total = 0
+    stable_historical_tie_pairs = 0
+    false_tie_predictions = 0
+    revision_tie_predictions = 0
 
     draw_total = 0
     draw_balanced_hits = 0
@@ -815,6 +942,10 @@ def run_mode_diagnose(
         a_role = meta["A_role"]
         b_role = meta["B_role"]
         gold_role = _gold_winning_role(meta["gold_label"])
+        st_name = meta["stratum"]
+        is_rev = st_name in ("rev_high_recognition", "rev_low_recognition")
+        is_uta_dec = st_name == "utaawase_decided"
+        is_draw = st_name == "utaawase_draw"
 
         c_ab = _resolve_chosen_role(ab_row["preference"], "AB", a_role, b_role)
         c_ba = _resolve_chosen_role(ba_row["preference"], "BA", a_role, b_role)
@@ -824,20 +955,57 @@ def run_mode_diagnose(
             if c_ab == c_ba:
                 consistent_count += 1
 
+        # Integer judgment-level counts
+        for chosen, raw_pref in ((c_ab, ab_row["preference"]), (c_ba, ba_row["preference"])):
+            is_hit = chosen == gold_role
+            if is_hit:
+                overall_correct += 1
+            if is_draw:
+                historical_tie_total += 1
+                if is_hit:
+                    historical_tie_correct += 1
+            else:
+                decisive_total += 1
+                if is_hit:
+                    decisive_correct += 1
+                if raw_pref == "TIE":
+                    false_tie_predictions += 1
+            if is_rev:
+                revision_total += 1
+                if is_hit:
+                    revision_correct += 1
+                if raw_pref == "TIE":
+                    revision_tie_predictions += 1
+            if is_uta_dec:
+                utaawase_decisive_total += 1
+                if is_hit:
+                    utaawase_decisive_correct += 1
+
+        if is_draw and c_ab == "TIE" and c_ba == "TIE":
+            stable_historical_tie_pairs += 1
+
+        norm_fallback = norm_by_rid.get(meta["record_id"], {})
+        edit_tags = meta.get("edit_operation_tags") or norm_fallback.get("edit_operation_tags") or []
+        hanshi_axes = meta.get("hanshi_axes") or norm_fallback.get("hanshi_axes") or []
+
         if c_ab is None and c_ba is None:
             pair_acc: float | None = None
         else:
             hits = (1 if c_ab == gold_role else 0) + (1 if c_ba == gold_role else 0)
             pair_acc = hits / 2.0
             pair_scores.append(pair_acc)
-            stratum_scores[meta["stratum"]].append(pair_acc)
-            for tag in meta.get("edit_operation_tags", []):
+            stratum_scores[st_name].append(pair_acc)
+            for tag in edit_tags:
                 edit_tag_scores[tag].append(pair_acc)
-            for ax_tag in meta.get("hanshi_axes", []):
-                hanshi_axis_scores[ax_tag].append(pair_acc)
+            for ax_tag in hanshi_axes:
+                hanshi_axis_all[ax_tag].append(pair_acc)
+                if is_draw:
+                    hanshi_axis_draw[ax_tag].append(pair_acc)
+                else:
+                    hanshi_axis_decided[ax_tag].append(pair_acc)
 
         is_draw_balanced = False
-        if meta["stratum"] == "utaawase_draw":
+        if is_draw:
             draw_total += 1
             if (c_ab == "TIE" and c_ba == "TIE") or (
                 c_ab in ("left", "right") and c_ba in ("left", "right") and c_ab != c_ba
@@ -861,16 +1029,93 @@ def run_mode_diagnose(
             {
                 "pair_id": pid,
                 "record_id": meta["record_id"],
-                "stratum": meta["stratum"],
+                "stratum": st_name,
                 "gold_label": meta["gold_label"],
                 "chosen_AB": c_ab,
                 "chosen_BA": c_ba,
                 "pair_accuracy": pair_acc,
-                "draw_balanced": is_draw_balanced if meta["stratum"] == "utaawase_draw" else None,
+                "draw_balanced": is_draw_balanced if is_draw else None,
             }
         )
 
     mean_or_none = lambda xs: (round(sum(xs) / len(xs), 6) if xs else None)
+    non_tie_a_rate = round(non_tie_a_count / len(non_tie_judgments), 6) if non_tie_judgments else None
+
+    separated_counts = {
+        "overall_correct": overall_correct,
+        "overall_total": total_judgments,
+        "decisive_correct": decisive_correct,
+        "decisive_total": decisive_total,
+        "revision_correct": revision_correct,
+        "revision_total": revision_total,
+        "utaawase_decisive_correct": utaawase_decisive_correct,
+        "utaawase_decisive_total": utaawase_decisive_total,
+        "historical_tie_correct": historical_tie_correct,
+        "historical_tie_total": historical_tie_total,
+        "stable_historical_tie_pairs": stable_historical_tie_pairs,
+        "total_tie_predictions": tie_count,
+        "false_tie_predictions": false_tie_predictions,
+        "revision_tie_predictions": revision_tie_predictions,
+        "position_consistent_pairs": consistent_count,
+        "position_consistency_total_pairs": consistency_denom,
+        "non_tie_a_side_rate": non_tie_a_rate,
+    }
+
+    baseline_comparison: dict[str, Any] | None = None
+    if baseline_rubric_version:
+        base_diag_path = zones["PRIVATE_KEY"] / f"diagnosis_{baseline_rubric_version}_{split}.json"
+        if not base_diag_path.is_file():
+            raise ClassicalLoopGuardError(f"BASELINE_DIAGNOSIS_NOT_FOUND:{base_diag_path}")
+        base_doc = json.loads(base_diag_path.read_text(encoding="utf-8"))
+        if base_doc.get("split") != split:
+            raise ClassicalLoopGuardError("BASELINE_SPLIT_MISMATCH")
+        base_by_pid = {
+            x["pair_id"]: x.get("pair_accuracy")
+            for x in base_doc.get("per_pair_private", [])
+            if isinstance(x, dict) and "pair_id" in x
+        }
+        n_improved = 0
+        n_worsened = 0
+        n_unchanged = 0
+        for cur in per_pair_details:
+            b_acc = base_by_pid.get(cur["pair_id"])
+            c_acc = cur.get("pair_accuracy")
+            if b_acc is None or c_acc is None:
+                continue
+            if c_acc > b_acc:
+                n_improved += 1
+            elif c_acc < b_acc:
+                n_worsened += 1
+            else:
+                n_unchanged += 1
+        base_counts = base_doc.get("separated_counts", {})
+        baseline_comparison = {
+            "baseline_rubric_version": baseline_rubric_version,
+            "n_changed_prototypes": n_improved + n_worsened,
+            "n_improved_prototypes": n_improved,
+            "n_worsened_prototypes": n_worsened,
+            "n_unchanged_prototypes": n_unchanged,
+            "delta_overall": overall_correct - int(base_counts.get("overall_correct", 0)),
+            "delta_decisive": decisive_correct - int(base_counts.get("decisive_correct", 0)),
+            "delta_tie": historical_tie_correct - int(base_counts.get("historical_tie_correct", 0)),
+        }
+
+    train_go_nogo = (
+        _evaluate_train_go_nogo_gates(separated_counts, baseline_comparison)
+        if split == "train"
+        else None
+    )
+
+    by_hanshi_axis_summary: dict[str, dict[str, Any]] = {}
+    for ax_tag in sorted(hanshi_axis_all.keys()):
+        by_hanshi_axis_summary[ax_tag] = {
+            "n": len(hanshi_axis_all[ax_tag]),
+            "accuracy": mean_or_none(hanshi_axis_all[ax_tag]),
+            "decided_n": len(hanshi_axis_decided[ax_tag]),
+            "decided_accuracy": mean_or_none(hanshi_axis_decided[ax_tag]),
+            "draw_n": len(hanshi_axis_draw[ax_tag]),
+            "draw_accuracy": mean_or_none(hanshi_axis_draw[ax_tag]),
+        }
 
     diagnosis = {
         "experiment_id": EXPERIMENT_ID,
@@ -884,6 +1129,9 @@ def run_mode_diagnose(
         "a_side_preference_rate": (round(a_side_count / total_judgments, 6) if total_judgments else None),
         "tie_rate": (round(tie_count / total_judgments, 6) if total_judgments else None),
         "unable_to_judge_rate": (round(unable_count / total_judgments, 6) if total_judgments else None),
+        "separated_counts": separated_counts,
+        "baseline_comparison": baseline_comparison,
+        "train_go_nogo_gates": train_go_nogo,
         "stratum_accuracy": {
             st: {"n": len(stratum_scores[st]), "accuracy": mean_or_none(stratum_scores[st])}
             for st in STRATA_ORDER
@@ -892,9 +1140,7 @@ def run_mode_diagnose(
             "by_edit_operation_tag": {
                 k: {"n": len(v), "accuracy": mean_or_none(v)} for k, v in sorted(edit_tag_scores.items())
             },
-            "by_hanshi_axis": {
-                k: {"n": len(v), "accuracy": mean_or_none(v)} for k, v in sorted(hanshi_axis_scores.items())
-            },
+            "by_hanshi_axis": by_hanshi_axis_summary,
             "error_pairs_mean_axis_diff_gold_minus_other": {
                 ax: mean_or_none(error_axis_diffs[ax]) for ax in EVAL_AXES
             },
@@ -909,23 +1155,72 @@ def run_mode_diagnose(
     md_lines = [
         f"# Layer 1 古典短詩・歌合 独立監査レポート（Rubric `{rubric_version}` / Split `{split}`）",
         "",
-        "## 1. 全体指標",
+        "## 1. 全体指標 ＆ 分離件数指標",
         "",
         "| 指標 | 値 |",
         "| :--- | :---: |",
         f"| 評価ペア数（有効数） | {diagnosis['evaluated_pairs']} ({diagnosis['valid_pairs']}) |",
         f"| 全体正解率 | {diagnosis['overall_accuracy']} |",
+        f"| `overall_correct` | {separated_counts['overall_correct']} / {separated_counts['overall_total']} |",
+        f"| `decisive_correct` | {separated_counts['decisive_correct']} / {separated_counts['decisive_total']} |",
+        f"| `revision_correct` | {separated_counts['revision_correct']} / {separated_counts['revision_total']} |",
+        f"| `utaawase_decisive_correct` | {separated_counts['utaawase_decisive_correct']} / {separated_counts['utaawase_decisive_total']} |",
+        f"| `historical_tie_correct` | {separated_counts['historical_tie_correct']} / {separated_counts['historical_tie_total']} |",
+        f"| `stable_historical_tie_pairs` | {separated_counts['stable_historical_tie_pairs']} |",
+        f"| `total_tie_predictions` | {separated_counts['total_tie_predictions']} |",
+        f"| `false_tie_predictions` | {separated_counts['false_tie_predictions']} |",
+        f"| `revision_tie_predictions` | {separated_counts['revision_tie_predictions']} |",
+        f"| `position_consistent_pairs` | {separated_counts['position_consistent_pairs']} / {separated_counts['position_consistency_total_pairs']} |",
+        f"| `non_tie_a_side_rate` | {separated_counts['non_tie_a_side_rate']} |",
         f"| 歌合・持 均衡率 (`draw_balanced_rate`) | {diagnosis['draw_balanced_rate']} |",
         f"| AB/BA 位置整合率 | {diagnosis['position_consistency_rate']} |",
-        f"| A 側選好率（位置バイアス） | {diagnosis['a_side_preference_rate']} |",
+        f"| A 側選好率（全判定） | {diagnosis['a_side_preference_rate']} |",
         f"| TIE 率 | {diagnosis['tie_rate']} |",
         f"| UNABLE_TO_JUDGE 率 | {diagnosis['unable_to_judge_rate']} |",
         "",
-        "## 2. 層別成績",
-        "",
-        "| 層 | ペア数 | 正解率 |",
-        "| :--- | :---: | :---: |",
     ]
+
+    if baseline_comparison is not None:
+        md_lines.extend(
+            [
+                f"## 1b. ベースライン比較（vs `{baseline_comparison['baseline_rubric_version']}`）",
+                "",
+                "| 比較指標 | 値 |",
+                "| :--- | :---: |",
+                f"| `n_changed_prototypes` | {baseline_comparison['n_changed_prototypes']} |",
+                f"| `n_improved_prototypes` | {baseline_comparison['n_improved_prototypes']} |",
+                f"| `n_worsened_prototypes` | {baseline_comparison['n_worsened_prototypes']} |",
+                f"| `n_unchanged_prototypes` | {baseline_comparison['n_unchanged_prototypes']} |",
+                f"| `delta_overall` | {baseline_comparison['delta_overall']:+d} |",
+                f"| `delta_decisive` | {baseline_comparison['delta_decisive']:+d} |",
+                f"| `delta_tie` | {baseline_comparison['delta_tie']:+d} |",
+                "",
+            ]
+        )
+
+    if train_go_nogo is not None:
+        md_lines.extend(
+            [
+                f"## 1c. 事前登録 Train Go/No-Go ゲート判定：**`{train_go_nogo['decision']}`**（{train_go_nogo['passed_count']} / {train_go_nogo['total_gates']} PASS）",
+                "",
+                "| Gate | 実測値 | 閾値 | 判定 |",
+                "| :--- | :---: | :---: | :---: |",
+            ]
+        )
+        for gname, ginfo in train_go_nogo["gates"].items():
+            md_lines.append(
+                f"| `{gname}` | {ginfo['value']} | `{ginfo['threshold']}` | {'PASS' if ginfo['passed'] else 'FAIL'} |"
+            )
+        md_lines.append("")
+
+    md_lines.extend(
+        [
+            "## 2. 層別成績",
+            "",
+            "| 層 | ペア数 | 正解率 |",
+            "| :--- | :---: | :---: |",
+        ]
+    )
     for st in STRATA_ORDER:
         info = diagnosis["stratum_accuracy"][st]
         md_lines.append(f"| `{st}` | {info['n']} | {info['accuracy']} |")
@@ -946,13 +1241,15 @@ def run_mode_diagnose(
     md_lines.extend(
         [
             "",
-            "### 判詞軸別 正答率",
-            "| 判詞軸 | 件数 | 正答率 |",
-            "| :--- | :---: | :---: |",
+            "### 判詞軸別 正答率（全体・決着限定・持）",
+            "| 判詞軸 | 全体件数 | 全体正答率 | 決着件数 | 決着正答率 | 持件数 | 持正答率 |",
+            "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
         ]
     )
     for k, v in diagnosis["error_breakdown"]["by_hanshi_axis"].items():
-        md_lines.append(f"| `{k}` | {v['n']} | {v['accuracy']} |")
+        md_lines.append(
+            f"| `{k}` | {v['n']} | {v['accuracy']} | {v['decided_n']} | {v['decided_accuracy']} | {v['draw_n']} | {v['draw_accuracy']} |"
+        )
 
     md_lines.extend(
         [
@@ -982,6 +1279,9 @@ def run_mode_diagnose(
         "overall_accuracy": diagnosis["overall_accuracy"],
         "draw_balanced_rate": diagnosis["draw_balanced_rate"],
         "position_consistency_rate": diagnosis["position_consistency_rate"],
+        "separated_counts": separated_counts,
+        "baseline_comparison": baseline_comparison,
+        "train_go_nogo_decision": train_go_nogo["decision"] if train_go_nogo else None,
     }
 
 
@@ -994,6 +1294,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--split", choices=("train", "holdout"), default="train")
     parser.add_argument("--rubric", type=str, default="")
     parser.add_argument("--rubric-version", type=str, default="v0")
+    parser.add_argument("--baseline-rubric-version", type=str, default="")
     parser.add_argument("--model", type=str, default=DEFAULT_MODEL)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--max-tech-retries", type=int, default=HARD_MAX_TECH_RETRIES)
@@ -1024,7 +1325,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.mode == "diagnose":
-        res = run_mode_diagnose(out_root=out_root, rubric_version=args.rubric_version, split=args.split)
+        res = run_mode_diagnose(
+            out_root=out_root,
+            rubric_version=args.rubric_version,
+            split=args.split,
+            baseline_rubric_version=args.baseline_rubric_version,
+        )
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
 
