@@ -50,6 +50,9 @@ WORKS_PER_ROUND = 32
 MAX_REVISIONS = 2
 MAX_ROUNDS = 3
 STAGE3A_API_CAP = 96
+ACCEPTED_FINISH_REASONS = ("STOP", "MAX_TOKENS")
+TERMINAL_STATUSES = ("COMPLETED", "INVALID", "UNKNOWN")
+EMPTY_STRING_SHA256 = hashlib.sha256(b"").hexdigest()
 
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 INSTANCE_ID_RE = re.compile(r"^INST_[0-9A-F]{16}$")
@@ -132,49 +135,218 @@ def strict_json_equal(a: Any, b: Any) -> bool:
     return a == b
 
 
+def classify_stage3a_terminal_outcome(
+    raw_text: str,
+    parsed: Any,
+    parse_error: str,
+    finish_reason: str,
+    expected_anonymous_id: Any,
+    puzzle_text: str | None = None,
+    max_high_info_count: int = 1,
+    transport_error: BaseException | str | None = None,
+) -> tuple[str, str, Any]:
+    """Canonical Stage 3A terminal status classifier (WP-AZ).
+
+    Guarantees non-empty normalized parse_error for every INVALID/UNKNOWN outcome,
+    and empty string parse_error for COMPLETED.
+    """
+    if transport_error is not None:
+        return "UNKNOWN", f"TRANSPORT_ERROR:{transport_error}", None
+
+    raw_pe = str(parse_error or "").strip()
+    if type(finish_reason) is not str or finish_reason not in ACCEPTED_FINISH_REASONS:
+        reason = f"UNACCEPTED_FINISH_REASON:{finish_reason}"
+        if raw_pe:
+            reason = f"{reason}; {raw_pe}"
+        return "INVALID", reason, None
+
+    if raw_pe:
+        reason = raw_pe if raw_pe.startswith("JSON_PARSE_ERROR:") else f"JSON_PARSE_ERROR:{raw_pe}"
+        return "INVALID", reason, None
+
+    if parsed is None:
+        return "INVALID", "NULL_RESPONSE", None
+
+    ok_s, s_errs = validate_stage3a_record_schema(
+        record=parsed,
+        expected_anonymous_id=expected_anonymous_id,
+        puzzle_text=puzzle_text,
+        max_high_info_count=max_high_info_count,
+    )
+    if not ok_s:
+        return "INVALID", "SCHEMA_VALIDATION_ERROR:" + "; ".join(s_errs), None
+
+    return "COMPLETED", "", parsed
+
+
+def validate_round_history_entry_types(
+    entry: Any,
+    require_shas: bool = False,
+) -> list[str]:
+    """Strict type validation for round history entries (WP-BC: blocks bool/float coercion)."""
+    errs: list[str] = []
+    if not isinstance(entry, dict):
+        return ["ROUND_HISTORY_ENTRY_NOT_DICT"]
+
+    for int_f in (
+        "round_id",
+        "works_pass_count",
+        "works_fail_count",
+        "works_invalid_count",
+        "api_calls_this_round",
+        "cumulative_api_calls",
+    ):
+        val = entry.get(int_f)
+        if type(val) is not int:
+            errs.append(f"ROUND_HISTORY_TYPE_ERROR:{int_f}:expected_int_got_{type(val).__name__}:{val!r}")
+
+    rp = entry.get("round_passed")
+    if type(rp) is not bool:
+        errs.append(f"ROUND_HISTORY_TYPE_ERROR:round_passed:expected_bool_got_{type(rp).__name__}:{rp!r}")
+
+    rev = entry.get("revision")
+    if type(rev) is not str or not rev.strip():
+        errs.append(f"ROUND_HISTORY_TYPE_ERROR:revision:expected_nonempty_str_got_{type(rev).__name__}")
+
+    for sha_f in ("stimulus_bundle_sha256", "skeleton_sha256"):
+        sval = entry.get(sha_f)
+        if require_shas:
+            if type(sval) is not str or not SHA256_HEX_RE.fullmatch(sval):
+                errs.append(f"ROUND_HISTORY_TYPE_ERROR:{sha_f}:expected_64hex_got_{sval!r}")
+        elif sval not in (None, ""):
+            if type(sval) is not str or not SHA256_HEX_RE.fullmatch(sval):
+                errs.append(f"ROUND_HISTORY_TYPE_ERROR:{sha_f}:expected_64hex_got_{sval!r}")
+
+    pf = entry.get("prototype_failures")
+    if type(pf) is not list or any(type(x) is not str for x in pf):
+        errs.append(f"ROUND_HISTORY_TYPE_ERROR:prototype_failures:expected_list_of_str")
+
+    return errs
+
+
 def verify_raw_and_parsed_binding(
     item: dict[str, Any],
     require_raw_binding: bool = False,
 ) -> tuple[bool, list[str]]:
-    """Verify raw_response, raw_response_sha256, parsed_response_sha256, and strict re-parse match (WP-AQ)."""
-    if item.get("slot_status") != "COMPLETED":
-        return True, []
+    """Verify raw_response, raw_response_sha256, parsed_response_sha256, and strict re-parse match (WP-AQ & WP-BD)."""
+    wk = item.get("work_key", "UNKNOWN")
+    slot_status = item.get("slot_status")
     has_any_raw_field = any(
         k in item for k in ("raw_response", "raw_response_sha256", "parsed_response_sha256")
     )
-    if not require_raw_binding and not has_any_raw_field:
-        return True, []
 
+    if slot_status == "COMPLETED":
+        if not require_raw_binding and not has_any_raw_field:
+            return True, []
+
+        errs: list[str] = []
+        raw_resp = item.get("raw_response")
+        raw_sha = item.get("raw_response_sha256")
+        parsed_sha = item.get("parsed_response_sha256")
+        rec = item.get("stage3a_record")
+
+        if type(raw_resp) is not str or not raw_resp.strip():
+            errs.append(f"RAW_RESPONSE_MISSING_OR_EMPTY:{wk}")
+            return False, errs
+
+        computed_raw_sha = hashlib.sha256(raw_resp.encode("utf-8")).hexdigest()
+        if require_raw_binding or raw_sha is not None:
+            if raw_sha != computed_raw_sha:
+                errs.append(f"RAW_RESPONSE_SHA256_MISMATCH:{wk}:{raw_sha}!={computed_raw_sha}")
+
+        try:
+            reparsed = json.loads(raw_resp)
+        except Exception as exc:
+            errs.append(f"RAW_RESPONSE_UNPARSEABLE:{wk}:{exc}")
+            return False, errs
+
+        if not strict_json_equal(reparsed, rec):
+            errs.append(f"RAW_VS_PARSED_MISMATCH:{wk}")
+
+        if isinstance(rec, dict):
+            computed_parsed_sha = sha256_canonical_json(rec)
+            if require_raw_binding or parsed_sha is not None:
+                if parsed_sha != computed_parsed_sha:
+                    errs.append(
+                        f"PARSED_RESPONSE_SHA256_MISMATCH:{wk}:{parsed_sha}!={computed_parsed_sha}"
+                    )
+
+        if require_raw_binding or "parse_error" in item:
+            pe = item.get("parse_error")
+            if type(pe) is not str or pe != "":
+                errs.append(f"COMPLETED_NON_EMPTY_PARSE_ERROR:{wk}:{pe!r}")
+
+        return len(errs) == 0, errs
+
+    if slot_status in ("INVALID", "UNKNOWN"):
+        if not require_raw_binding and not has_any_raw_field:
+            return True, []
+
+        errs = []
+        raw_resp = item.get("raw_response")
+        raw_sha = item.get("raw_response_sha256")
+        parsed_sha = item.get("parsed_response_sha256")
+        rec = item.get("stage3a_record")
+
+        if type(raw_resp) is not str:
+            errs.append(f"NON_COMPLETED_RAW_RESPONSE_NOT_STR:{wk}:{type(raw_resp).__name__}")
+        elif raw_resp == "":
+            if raw_sha not in (None, EMPTY_STRING_SHA256):
+                errs.append(f"RAW_RESPONSE_SHA256_MISMATCH:{wk}:{raw_sha}!=None_or_empty_sha256")
+        else:
+            computed_raw_sha = hashlib.sha256(raw_resp.encode("utf-8")).hexdigest()
+            if raw_sha != computed_raw_sha:
+                errs.append(f"RAW_RESPONSE_SHA256_MISMATCH:{wk}:{raw_sha}!={computed_raw_sha}")
+
+        if rec is not None or parsed_sha is not None:
+            errs.append(f"STAGE3A_TERMINAL_STATUS_MISMATCH:{wk}:non_completed_has_parsed_record")
+
+        if require_raw_binding or "parse_error" in item:
+            pe = item.get("parse_error")
+            if type(pe) is not str or not pe.strip():
+                errs.append(f"STAGE3A_TERMINAL_STATUS_MISMATCH:{wk}:non_completed_missing_parse_error")
+
+        return len(errs) == 0, errs
+
+    if require_raw_binding:
+        return False, [f"STAGE3A_TERMINAL_STATUS_MISMATCH:{wk}:invalid_slot_status={slot_status!r}"]
+    return True, []
+
+
+def validate_completed_record_integrity(
+    item: dict[str, Any],
+    require_raw_binding: bool = True,
+) -> tuple[bool, list[str]]:
+    """Common WP-BB integrity validator for COMPLETED records (shared by resume & Gate S2)."""
     errs: list[str] = []
     wk = item.get("work_key", "UNKNOWN")
-    raw_resp = item.get("raw_response")
-    raw_sha = item.get("raw_response_sha256")
-    parsed_sha = item.get("parsed_response_sha256")
-    rec = item.get("stage3a_record")
+    s_st = item.get("slot_status")
+    t_st = item.get("terminal_status")
+    if s_st != "COMPLETED" or type(t_st) is not str or t_st != "COMPLETED":
+        errs.append(
+            f"STAGE3A_TERMINAL_STATUS_MISMATCH:{wk}:slot_status={s_st!r},terminal_status={t_st!r}"
+        )
 
-    if type(raw_resp) is not str or not raw_resp.strip():
-        errs.append(f"RAW_RESPONSE_MISSING_OR_EMPTY:{wk}")
-        return False, errs
+    fr = item.get("finish_reason")
+    if type(fr) is not str or fr not in ACCEPTED_FINISH_REASONS:
+        errs.append(f"COMPLETED_UNACCEPTED_FINISH_REASON:{wk}:{fr!r}")
 
-    computed_raw_sha = hashlib.sha256(raw_resp.encode("utf-8")).hexdigest()
-    if require_raw_binding or raw_sha is not None:
-        if raw_sha != computed_raw_sha:
-            errs.append(f"RAW_RESPONSE_SHA256_MISMATCH:{wk}:{raw_sha}!={computed_raw_sha}")
+    pe = item.get("parse_error")
+    if type(pe) is not str or pe != "":
+        errs.append(f"COMPLETED_NON_EMPTY_PARSE_ERROR:{wk}:{pe!r}")
 
-    try:
-        reparsed = json.loads(raw_resp)
-    except Exception as exc:
-        errs.append(f"RAW_RESPONSE_UNPARSEABLE:{wk}:{exc}")
-        return False, errs
+    ok_raw, raw_errs = verify_raw_and_parsed_binding(item, require_raw_binding=require_raw_binding)
+    if not ok_raw:
+        errs.extend(raw_errs)
 
-    if not strict_json_equal(reparsed, rec):
-        errs.append(f"RAW_VS_PARSED_MISMATCH:{wk}")
-
-    if isinstance(rec, dict):
-        computed_parsed_sha = sha256_canonical_json(rec)
-        if require_raw_binding or parsed_sha is not None:
-            if parsed_sha != computed_parsed_sha:
-                errs.append(f"PARSED_RESPONSE_SHA256_MISMATCH:{wk}:{parsed_sha}!={computed_parsed_sha}")
+    ok_schema, schema_errs = validate_stage3a_record_schema(
+        record=item.get("stage3a_record"),
+        expected_anonymous_id=item.get("expected_anonymous_id"),
+        puzzle_text=item.get("puzzle"),
+        max_high_info_count=1,
+    )
+    if not ok_schema:
+        errs.extend(schema_errs)
 
     return len(errs) == 0, errs
 

@@ -540,10 +540,18 @@ def _reconstruct_and_validate_stage3a_store(
             if type(rrow.get("parse_error")) is not str or not rrow.get("parse_error", "").strip():
                 errors.append(f"STAGE3A_TERMINAL_STATUS_MISMATCH:{sid}:non_completed_missing_parse_error")
 
-        # WP-AQ: Verify raw_response, raw_response_sha256, parsed_response_sha256, and strict re-parse
+        # WP-AQ & WP-BD: Verify raw_response, raw_response_sha256, parsed_response_sha256, and strict re-parse
         ok_raw, raw_errs = stage3a_gate_v5.verify_raw_and_parsed_binding(rrow, require_raw_binding=True)
         if not ok_raw:
             errors.extend(raw_errs)
+
+        # WP-BB: Common COMPLETED record integrity validation (terminal_status, finish_reason, parse_error, schema)
+        if res_slot_status == "COMPLETED":
+            ok_comp, comp_errs = stage3a_gate_v5.validate_completed_record_integrity(
+                rrow, require_raw_binding=True
+            )
+            if not ok_comp:
+                errors.extend(comp_errs)
 
         # WP-AQ: Verify request digest equality between ledger and log
         att_r = att_by_slot.get(sid)
@@ -687,16 +695,23 @@ def _reconstruct_and_validate_stage3a_store(
         errors.append(
             f"STATE_ACCEPTED_REVISION_MISMATCH:state={state.get('accepted_revision')!r}!=reconstructed={reconstructed_accepted_revision!r}"
         )
-    state_completed = sorted(
-        r["round_id"] for r in state.get("rounds", []) if isinstance(r, dict) and r.get("status") == "TERMINAL"
-    )
+    state_completed: list[int] = []
+    for r_entry in state.get("rounds", []):
+        # WP-BC: Strict type validation BEFORE any value comparison or round_id extraction
+        type_errs = stage3a_gate_v5.validate_round_history_entry_types(r_entry, require_shas=False)
+        if type_errs:
+            errors.extend(f"STATE_{e}" for e in type_errs)
+            continue
+        if r_entry.get("status") == "TERMINAL":
+            state_completed.append(r_entry["round_id"])
+    state_completed.sort()
     if state_completed != completed_round_ids:
         errors.append(
             f"STATE_COMPLETED_ROUNDS_MISMATCH:state={state_completed}!=reconstructed={completed_round_ids}"
         )
-    # WP-AW: Full 11-field reconciliation for every completed round in state["rounds"]
+    # WP-AW & WP-BC: Full 11-field reconciliation with strict type checks for every completed round in state["rounds"]
     for r_entry in state.get("rounds", []):
-        if isinstance(r_entry, dict) and r_entry.get("round_id") in reconstructed_rounds_by_id:
+        if isinstance(r_entry, dict) and type(r_entry.get("round_id")) is int and r_entry["round_id"] in reconstructed_rounds_by_id:
             rrid = r_entry["round_id"]
             rec_r = reconstructed_rounds_by_id[rrid]
             for fld in (
@@ -714,9 +729,11 @@ def _reconstruct_and_validate_stage3a_store(
             ):
                 if fld == "skeleton_sha256" and not rec_r[fld]:
                     continue
-                if r_entry.get(fld) != rec_r[fld]:
+                val_s = r_entry.get(fld)
+                val_r = rec_r[fld]
+                if type(val_s) is not type(val_r) or val_s != val_r:
                     errors.append(
-                        f"STATE_ROUND_HISTORY_MISMATCH:round={rrid}:{fld}:state={r_entry.get(fld)!r}!=reconstructed={rec_r[fld]!r}"
+                        f"STATE_ROUND_HISTORY_MISMATCH:round={rrid}:{fld}:state={val_s!r}!=reconstructed={val_r!r}"
                     )
 
     return {
@@ -1066,12 +1083,12 @@ def run_stage3a_round(
                     "execution_mode": mode,
                     "bundle_sha256": bundle_sha,
                     "registered_run_ids": [run_id],
-                    "terminal_decision": "IN_PROGRESS",
+                    "terminal_decision": "ROUND_PREPARED",
                     "accepted_round_id": None,
                     "accepted_revision": None,
                     "rounds": [],
                 }
-                # WP-AP: Lock all 7 active-round fields BEFORE the very first reservation/send
+                # WP-AP & WP-BA: Lock all 7 active-round fields as ROUND_PREPARED BEFORE the very first reservation/send
                 _set_active_round_fields(
                     state=state,
                     round_id=round_id,
@@ -1196,21 +1213,26 @@ def run_stage3a_round(
                     parse_error = str(resp.get("parse_error", ""))
                     model_ver = str(resp.get("model_version", AUDIT_MODEL))
                     finish_reason = normalize_finish_reason(resp.get("finish_reason", "UNKNOWN"))
-                    if finish_reason not in ACCEPTED_FINISH_REASONS or parse_error or parsed is None:
-                        slot_status = "INVALID"
-                    else:
-                        ok_s, s_errs = stage3a_gate_v5.validate_stage3a_record_schema(
-                            record=parsed,
-                            expected_anonymous_id=req_anon,
-                            puzzle_text=work.get("puzzle", ""),
-                            max_high_info_count=1,
-                        )
-                        if not ok_s:
-                            slot_status = "INVALID"
-                            parse_error = "; ".join(s_errs)
+                    slot_status, parse_error, parsed = stage3a_gate_v5.classify_stage3a_terminal_outcome(
+                        raw_text=raw_text,
+                        parsed=parsed,
+                        parse_error=parse_error,
+                        finish_reason=finish_reason,
+                        expected_anonymous_id=req_anon,
+                        puzzle_text=work.get("puzzle", ""),
+                        max_high_info_count=1,
+                    )
                 except Exception as exc:
-                    slot_status = "UNKNOWN"
-                    parse_error = f"transport_or_runtime_error: {exc}"
+                    slot_status, parse_error, parsed = stage3a_gate_v5.classify_stage3a_terminal_outcome(
+                        raw_text=raw_text,
+                        parsed=None,
+                        parse_error="",
+                        finish_reason=finish_reason,
+                        expected_anonymous_id=req_anon,
+                        puzzle_text=work.get("puzzle", ""),
+                        max_high_info_count=1,
+                        transport_error=exc,
+                    )
 
                 parsed_store = parsed if slot_status == "COMPLETED" else None
                 raw_resp_sha = (

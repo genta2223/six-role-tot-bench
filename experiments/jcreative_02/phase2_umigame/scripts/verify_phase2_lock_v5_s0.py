@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""V5.4 Gate S0 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2c.
+"""V5.5 Gate S0 lock verifier, manifest builder, and in-memory snapshot loader for JCREATIVE_02 Phase 2c.
 
 Modes:
   --build-manifest
-      Runs all V5.4 Gate S0 validations and writes manifests/phase2_v5_4_gate_s0_sha256.json.
+      Runs all V5.5 Gate S0 validations and writes manifests/phase2_v5_5_gate_s0_sha256.json.
   --verify-manifest --expected-bundle-sha256 <64-hex>
-      Strictly read-only verification (zero writes) against manifests/phase2_v5_4_gate_s0_sha256.json.
+      Strictly read-only verification (zero writes) against manifests/phase2_v5_5_gate_s0_sha256.json.
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ import sys
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 BASE_DIR = SCRIPT_DIR.parent
-MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v5_4_gate_s0_sha256.json"
-MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V5_4_GATE_S0_MANIFEST"
+MANIFEST_PATH = BASE_DIR / "manifests" / "phase2_v5_5_gate_s0_sha256.json"
+MANIFEST_SCHEMA_VERSION = "JCREATIVE_02_PHASE2_V5_5_GATE_S0_MANIFEST"
 
 V5_2_GATE_S0_TARGET_REL_PATHS = [
     "docs/PHASE2_FREE_GENERATION_CLOSURE_REPORT_V3_9_V4_2.md",
@@ -73,6 +73,7 @@ ALLOWED_V5_JSON_FILES = {
     "phase2_v5_2_gate_s0_sha256.json",
     "phase2_v5_3_gate_s0_sha256.json",
     "phase2_v5_4_gate_s0_sha256.json",
+    "phase2_v5_5_gate_s0_sha256.json",
     "approved_fact_index_v5_1.json",
 }
 
@@ -367,7 +368,7 @@ def load_verified_snapshot(
     if not re.fullmatch(r"[0-9a-f]{64}", exp):
         errors.append("--expected-bundle-sha256 must be a 64-char lowercase hex string")
     if not MANIFEST_PATH.is_file():
-        errors.append("Missing manifests/phase2_v5_4_gate_s0_sha256.json")
+        errors.append("Missing manifests/phase2_v5_5_gate_s0_sha256.json")
     else:
         stored = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         if stored.get("schema_version") != MANIFEST_SCHEMA_VERSION:
@@ -424,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
         ok = len(errors) == 0
 
     status = "PASS" if ok else "FAIL"
-    print(f"PHASE2_V5_4_GATE_S0_LOCK_VERIFICATION: {status}")
+    print(f"PHASE2_V5_5_GATE_S0_LOCK_VERIFICATION: {status}")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     if errors:
         print("ERRORS:")

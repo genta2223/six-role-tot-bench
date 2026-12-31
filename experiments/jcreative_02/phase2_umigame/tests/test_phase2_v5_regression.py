@@ -2599,5 +2599,505 @@ class TestPhase2V54AuditRemediation(unittest.TestCase):
             self.assertTrue(any("GATE_S2_EVIDENCE_PAYLOAD_SHA256_MISMATCH" in e for e in errs_bad), errs_bad)
 
 
+class TestPhase2V55AuditRemediation(unittest.TestCase):
+    """Regression tests R-102..R-121 covering V5.5 audit closure (WP-AZ..WP-BD)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        v3_data = json.loads((BASE_DIR / "specs" / "prototypes_8_v3.json").read_text(encoding="utf-8"))
+        cls.v3_protos = {p["prototype_id"]: p for p in v3_data["prototypes"]}
+
+    def _run_round1_to_n(
+        self, root: pathlib.Path, n: int, api_fn: Any = None, mode: str = "dry-run"
+    ) -> tuple[pathlib.Path, dict[str, Any], pathlib.Path, pathlib.Path]:
+        stim_path, bundle, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+        out_dir = root / "s3a_v55"
+        budget_p = root / "s3a_v55_budget.jsonl"
+        if n < 32:
+            with self.assertRaises(run_stage3a_96_v5.Stage3AApiCapExceededError):
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode=mode,
+                    round_id=1,
+                    revision="rev_1",
+                    stimulus_lock_path=stim_path,
+                    expected_stimulus_sha256=bundle["bundle_sha256"],
+                    out_dir=out_dir,
+                    max_api_calls=n,
+                    api_fn=api_fn,
+                    budget_checkpoint_path=budget_p,
+                )
+        else:
+            run_stage3a_96_v5.run_stage3a_round(
+                mode=mode,
+                round_id=1,
+                revision="rev_1",
+                stimulus_lock_path=stim_path,
+                expected_stimulus_sha256=bundle["bundle_sha256"],
+                out_dir=out_dir,
+                max_api_calls=96,
+                api_fn=api_fn,
+                budget_checkpoint_path=budget_p,
+            )
+        return stim_path, bundle, out_dir, budget_p
+
+    # --- WP-AZ: Canonical Terminal Classification & Non-Empty parse_error (R-102..R-107) ---
+
+    def test_R102_raw_text_null_classified_invalid_with_nonempty_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            ordered = run_stage3a_96_v5.build_round_interleaved_order(
+                [f"{p}__{c}" for p in stage3a_gate_v5.EXPECTED_PROTOTYPES for c in stage3a_gate_v5.CONDITIONS], 1
+            )
+            wk_null = ordered[0]
+
+            def api_fn(st: str, m: str, p: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                if ctx["work_key"] == wk_null:
+                    return {"raw_text": "null", "parsed": None, "parse_error": "", "finish_reason": "STOP"}
+                return run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+
+            _, _, out_dir, _ = self._run_round1_to_n(root, 32, api_fn=api_fn, mode="mock-run")
+            rows = run_stage3a_96_v5._read_jsonl(out_dir / "stage3a_mock_run" / "stage3a_log.jsonl")
+            target = next(r for r in rows if r["work_key"] == wk_null)
+            self.assertEqual(target["slot_status"], "INVALID")
+            self.assertEqual(target["terminal_status"], "INVALID")
+            self.assertEqual(target["parse_error"], "NULL_RESPONSE")
+            self.assertIsNone(target["stage3a_record"])
+
+    def test_R103_finish_reason_safety_classified_invalid_with_nonempty_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            ordered = run_stage3a_96_v5.build_round_interleaved_order(
+                [f"{p}__{c}" for p in stage3a_gate_v5.EXPECTED_PROTOTYPES for c in stage3a_gate_v5.CONDITIONS], 1
+            )
+            wk_safety = ordered[0]
+
+            def api_fn(st: str, m: str, p: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                resp = run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+                if ctx["work_key"] == wk_safety:
+                    resp["finish_reason"] = "SAFETY"
+                return resp
+
+            _, _, out_dir, _ = self._run_round1_to_n(root, 32, api_fn=api_fn, mode="mock-run")
+            rows = run_stage3a_96_v5._read_jsonl(out_dir / "stage3a_mock_run" / "stage3a_log.jsonl")
+            target = next(r for r in rows if r["work_key"] == wk_safety)
+            self.assertEqual(target["slot_status"], "INVALID")
+            self.assertEqual(target["terminal_status"], "INVALID")
+            self.assertIn("UNACCEPTED_FINISH_REASON:SAFETY", target["parse_error"])
+            self.assertIsNone(target["stage3a_record"])
+
+    def test_R104_finish_reason_other_classified_invalid_with_nonempty_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            ordered = run_stage3a_96_v5.build_round_interleaved_order(
+                [f"{p}__{c}" for p in stage3a_gate_v5.EXPECTED_PROTOTYPES for c in stage3a_gate_v5.CONDITIONS], 1
+            )
+            wk_other = ordered[0]
+
+            def api_fn(st: str, m: str, p: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                resp = run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+                if ctx["work_key"] == wk_other:
+                    resp["finish_reason"] = "OTHER"
+                return resp
+
+            _, _, out_dir, _ = self._run_round1_to_n(root, 32, api_fn=api_fn, mode="mock-run")
+            rows = run_stage3a_96_v5._read_jsonl(out_dir / "stage3a_mock_run" / "stage3a_log.jsonl")
+            target = next(r for r in rows if r["work_key"] == wk_other)
+            self.assertEqual(target["slot_status"], "INVALID")
+            self.assertEqual(target["terminal_status"], "INVALID")
+            self.assertIn("UNACCEPTED_FINISH_REASON:OTHER", target["parse_error"])
+            self.assertIsNone(target["stage3a_record"])
+
+    def test_R105_legitimate_null_and_safety_invalid_round1_resumes_into_round2_and_passes_at_64(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            ordered = run_stage3a_96_v5.build_round_interleaved_order(
+                [f"{p}__{c}" for p in stage3a_gate_v5.EXPECTED_PROTOTYPES for c in stage3a_gate_v5.CONDITIONS], 1
+            )
+            wk_null, wk_safety = ordered[0], ordered[1]
+
+            def api_fn(st: str, m: str, p: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                if ctx["round_id"] == 1 and ctx["work_key"] == wk_null:
+                    return {"raw_text": "null", "parsed": None, "parse_error": "", "finish_reason": "STOP"}
+                if ctx["round_id"] == 1 and ctx["work_key"] == wk_safety:
+                    resp = run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+                    resp["finish_reason"] = "SAFETY"
+                    return resp
+                return run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+
+            stim_path, bundle, out_dir, budget_p = self._run_round1_to_n(root, 32, api_fn=api_fn, mode="mock-run")
+            r2 = run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=2, revision="rev_2", revision_reason="fix r1 invalids",
+                stimulus_lock_path=stim_path, expected_stimulus_sha256=bundle["bundle_sha256"],
+                out_dir=out_dir, resume=True, max_api_calls=96, api_fn=api_fn, budget_checkpoint_path=budget_p,
+            )
+            self.assertEqual(r2["decision"], "GATE_S1_PASS_READY_FOR_S2")
+            self.assertEqual(r2["api_calls_made_this_run"], 32)
+            self.assertEqual(r2["total_attempted_slots"], 64)
+
+    def test_R106_legitimate_null_and_safety_invalid_31_slot_halt_resumes_only_1_slot(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            ordered = run_stage3a_96_v5.build_round_interleaved_order(
+                [f"{p}__{c}" for p in stage3a_gate_v5.EXPECTED_PROTOTYPES for c in stage3a_gate_v5.CONDITIONS], 1
+            )
+            wk_null, wk_safety = ordered[0], ordered[1]
+
+            def api_fn(st: str, m: str, p: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                if ctx["work_key"] == wk_null:
+                    return {"raw_text": "null", "parsed": None, "parse_error": "", "finish_reason": "STOP"}
+                if ctx["work_key"] == wk_safety:
+                    resp = run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+                    resp["finish_reason"] = "SAFETY"
+                    return resp
+                return run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+
+            stim_path, bundle, out_dir, budget_p = self._run_round1_to_n(root, 31, api_fn=api_fn, mode="mock-run")
+            res = run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=1, revision="rev_1",
+                stimulus_lock_path=stim_path, expected_stimulus_sha256=bundle["bundle_sha256"],
+                out_dir=out_dir, resume=True, max_api_calls=96, api_fn=api_fn, budget_checkpoint_path=budget_p,
+            )
+            self.assertEqual(res["decision"], "GATE_S1_REVISION_REQUIRED")
+            self.assertEqual(res["api_calls_made_this_run"], 1)
+            self.assertEqual(res["total_attempted_slots"], 32)
+            self.assertEqual(res["works_invalid_count"], 2)
+
+    def test_R107_mixed_unknown_and_invalid_preserves_consumption_and_zero_retry(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            ordered = run_stage3a_96_v5.build_round_interleaved_order(
+                [f"{p}__{c}" for p in stage3a_gate_v5.EXPECTED_PROTOTYPES for c in stage3a_gate_v5.CONDITIONS], 1
+            )
+            wk_unk, wk_null, wk_safety = ordered[0], ordered[1], ordered[2]
+            seen_calls: list[str] = []
+
+            def api_fn(st: str, m: str, p: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                seen_calls.append(ctx["work_key"])
+                if ctx["work_key"] == wk_unk:
+                    raise RuntimeError("socket timeout")
+                if ctx["work_key"] == wk_null:
+                    return {"raw_text": "null", "parsed": None, "parse_error": "", "finish_reason": "STOP"}
+                if ctx["work_key"] == wk_safety:
+                    resp = run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+                    resp["finish_reason"] = "SAFETY"
+                    return resp
+                return run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+
+            stim_path, bundle, out_dir, budget_p = self._run_round1_to_n(root, 20, api_fn=api_fn, mode="mock-run")
+            res = run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=1, revision="rev_1",
+                stimulus_lock_path=stim_path, expected_stimulus_sha256=bundle["bundle_sha256"],
+                out_dir=out_dir, resume=True, max_api_calls=96, api_fn=api_fn, budget_checkpoint_path=budget_p,
+            )
+            self.assertEqual(res["decision"], "GATE_S1_REVISION_REQUIRED")
+            self.assertEqual(res["api_calls_made_this_run"], 12)
+            self.assertEqual(res["total_attempted_slots"], 32)
+            self.assertEqual(res["works_invalid_count"], 3)
+            self.assertEqual(len(seen_calls), 32)
+            self.assertEqual(len(set(seen_calls)), 32)
+
+    # --- WP-BA: Round 1 Pre-Reservation ROUND_PREPARED State (R-108..R-110) ---
+
+    def test_R108_round1_pre_reservation_halt_saves_round_prepared(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            _, _, out_dir, budget_p = self._run_round1_to_n(root, 0)
+            st = json.loads((out_dir / "stage3a_dry_run" / "stage3a_dev_state.json").read_text(encoding="utf-8"))
+            self.assertEqual(st["terminal_decision"], "ROUND_PREPARED")
+            self.assertEqual(st["active_round_id"], 1)
+            self.assertEqual(st["active_revision"], "rev_1")
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(budget_p)), 0)
+
+    def test_R109_round1_zero_reservation_round_prepared_resumes_cleanly_to_32_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, bundle, out_dir, budget_p = self._run_round1_to_n(root, 0)
+            res = run_stage3a_96_v5.run_stage3a_round(
+                mode="dry-run", round_id=1, revision="rev_1",
+                stimulus_lock_path=stim_path, expected_stimulus_sha256=bundle["bundle_sha256"],
+                out_dir=out_dir, resume=True, max_api_calls=96, budget_checkpoint_path=budget_p,
+            )
+            self.assertEqual(res["decision"], "GATE_S1_PASS_READY_FOR_S2")
+            self.assertEqual(res["api_calls_made_this_run"], 32)
+            self.assertEqual(res["total_attempted_slots"], 32)
+
+    def test_R110_round1_zero_reservation_round_prepared_rejects_stimulus_change_zero_sends(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            _, _, out_dir, budget_p = self._run_round1_to_n(root, 0)
+            alt_dir = root / "alt_stim"
+            alt_dir.mkdir(parents=True, exist_ok=True)
+            skel = _make_synthetic_skeleton(self.v3_protos, d_on_extra=3)
+            alt_bundle = stimulus_builder_v5.build_locked_stimulus_bundle(skel, expected_prototypes_v3=self.v3_protos)
+            alt_stim_path = alt_dir / "alt_lock.json"
+            alt_stim_path.write_bytes((json.dumps(alt_bundle, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="dry-run", round_id=1, revision="rev_1",
+                    stimulus_lock_path=alt_stim_path, expected_stimulus_sha256=alt_bundle["bundle_sha256"],
+                    out_dir=out_dir, resume=True, max_api_calls=96, budget_checkpoint_path=budget_p,
+                )
+            self.assertIn("ACTIVE_ROUND_METADATA_MISMATCH", str(ctx.exception))
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(budget_p)), 0)
+
+    # --- WP-BB: Common COMPLETED Integrity Validation (R-111..R-114) ---
+
+    def test_R111_completed_with_safety_finish_reason_rejected_on_resume_zero_sends(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, bundle, out_dir, budget_p = self._run_round1_to_n(root, 31)
+            log_p = out_dir / "stage3a_dry_run" / "stage3a_log.jsonl"
+            rows = run_stage3a_96_v5._read_jsonl(log_p)
+            rows[0]["finish_reason"] = "SAFETY"
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="dry-run", round_id=1, revision="rev_1",
+                    stimulus_lock_path=stim_path, expected_stimulus_sha256=bundle["bundle_sha256"],
+                    out_dir=out_dir, resume=True, budget_checkpoint_path=budget_p,
+                )
+            self.assertIn("COMPLETED_UNACCEPTED_FINISH_REASON", str(ctx.exception))
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(budget_p)), 31)
+
+    def test_R112_completed_with_nonempty_parse_error_rejected_on_resume_zero_sends(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, bundle, out_dir, budget_p = self._run_round1_to_n(root, 31)
+            log_p = out_dir / "stage3a_dry_run" / "stage3a_log.jsonl"
+            rows = run_stage3a_96_v5._read_jsonl(log_p)
+            rows[0]["parse_error"] = "stale_parse_error"
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="dry-run", round_id=1, revision="rev_1",
+                    stimulus_lock_path=stim_path, expected_stimulus_sha256=bundle["bundle_sha256"],
+                    out_dir=out_dir, resume=True, budget_checkpoint_path=budget_p,
+                )
+            self.assertIn("COMPLETED_NON_EMPTY_PARSE_ERROR", str(ctx.exception))
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(budget_p)), 31)
+
+    def test_R113_gate_s2_completed_with_safety_finish_reason_rejected_before_env_check(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, bundle, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            s2_path, _, ev_path, hist_path = _build_simulated_live_gate_s2_package(root, stim_path, bundle)
+            ev_doc = json.loads(ev_path.read_text(encoding="utf-8"))
+            ev_doc["works_records"][0]["finish_reason"] = "SAFETY"
+            ev_bytes = (json.dumps(ev_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+            ev_path.write_bytes(ev_bytes)
+            s2_doc = json.loads(s2_path.read_text(encoding="utf-8"))
+            s2_doc["stage3a_evidence_sha256"] = hashlib.sha256(ev_bytes).hexdigest()
+            s2_path.write_bytes((json.dumps(s2_doc, indent=2) + "\n").encode("utf-8"))
+            works_by_key = {w["work_key"]: w for w in bundle["works"]}
+            ok, _, errs = stimulus_builder_v5.verify_gate_s2_approval_manifest(
+                manifest_path=s2_path, stage3a_evidence_path=ev_path, revision_history_path=hist_path,
+                require_live_production_evidence=True, works_by_key=works_by_key,
+            )
+            self.assertFalse(ok)
+            self.assertTrue(any("COMPLETED_UNACCEPTED_FINISH_REASON" in e for e in errs), errs)
+
+    def test_R114_gate_s2_missing_terminal_status_rejected_before_env_check(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, bundle, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            s2_path, _, ev_path, hist_path = _build_simulated_live_gate_s2_package(root, stim_path, bundle)
+            ev_doc = json.loads(ev_path.read_text(encoding="utf-8"))
+            del ev_doc["works_records"][0]["terminal_status"]
+            ev_bytes = (json.dumps(ev_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+            ev_path.write_bytes(ev_bytes)
+            s2_doc = json.loads(s2_path.read_text(encoding="utf-8"))
+            s2_doc["stage3a_evidence_sha256"] = hashlib.sha256(ev_bytes).hexdigest()
+            s2_path.write_bytes((json.dumps(s2_doc, indent=2) + "\n").encode("utf-8"))
+            works_by_key = {w["work_key"]: w for w in bundle["works"]}
+            ok, _, errs = stimulus_builder_v5.verify_gate_s2_approval_manifest(
+                manifest_path=s2_path, stage3a_evidence_path=ev_path, revision_history_path=hist_path,
+                require_live_production_evidence=True, works_by_key=works_by_key,
+            )
+            self.assertFalse(ok)
+            self.assertTrue(any("STAGE3A_TERMINAL_STATUS_MISMATCH" in e for e in errs), errs)
+
+    # --- WP-BC: Strict Type Checking on Round History & Gate S2 History (R-115..R-119) ---
+
+    def _make_failed_round1_store(self, root: pathlib.Path) -> tuple[pathlib.Path, dict[str, Any], pathlib.Path, pathlib.Path, Any]:
+        stim_path, bundle, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+        out_dir = root / "bc_out"
+        budget_p = root / "bc_budget.jsonl"
+
+        def fail_r1(st: str, m: str, p: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+            resp = run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+            if ctx["round_id"] == 1 and ctx["work_key"] == "P2_U01__C00_I_HIGH_D_OFF":
+                resp["parsed"]["emotion_causal_leak"] = True
+                resp["parsed"]["emotion_leak_note"] = "fail r1"
+                resp["raw_text"] = json.dumps(resp["parsed"], ensure_ascii=False)
+            return resp
+
+        run_stage3a_96_v5.run_stage3a_round(
+            mode="mock-run", round_id=1, revision="rev_1",
+            stimulus_lock_path=stim_path, out_dir=out_dir, api_fn=fail_r1, budget_checkpoint_path=budget_p,
+        )
+        return stim_path, bundle, out_dir, budget_p, fail_r1
+
+    def test_R115_state_round_history_round_id_bool_true_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, _, out_dir, budget_p, api_fn = self._make_failed_round1_store(root)
+            state_p = out_dir / "stage3a_mock_run" / "stage3a_dev_state.json"
+            st = json.loads(state_p.read_text(encoding="utf-8"))
+            st["rounds"][0]["round_id"] = True
+            state_p.write_bytes((json.dumps(st, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="mock-run", round_id=2, revision="rev_2", revision_reason="r2",
+                    stimulus_lock_path=stim_path, out_dir=out_dir, resume=True, api_fn=api_fn, budget_checkpoint_path=budget_p,
+                )
+            self.assertIn("ROUND_HISTORY_TYPE_ERROR:round_id", str(ctx.exception))
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(budget_p)), 32)
+
+    def test_R116_state_round_history_round_passed_int_zero_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, _, out_dir, budget_p, api_fn = self._make_failed_round1_store(root)
+            state_p = out_dir / "stage3a_mock_run" / "stage3a_dev_state.json"
+            st = json.loads(state_p.read_text(encoding="utf-8"))
+            st["rounds"][0]["round_passed"] = 0
+            state_p.write_bytes((json.dumps(st, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="mock-run", round_id=2, revision="rev_2", revision_reason="r2",
+                    stimulus_lock_path=stim_path, out_dir=out_dir, resume=True, api_fn=api_fn, budget_checkpoint_path=budget_p,
+                )
+            self.assertIn("ROUND_HISTORY_TYPE_ERROR:round_passed", str(ctx.exception))
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(budget_p)), 32)
+
+    def test_R117_state_round_history_works_fail_count_bool_true_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, _, out_dir, budget_p, api_fn = self._make_failed_round1_store(root)
+            state_p = out_dir / "stage3a_mock_run" / "stage3a_dev_state.json"
+            st = json.loads(state_p.read_text(encoding="utf-8"))
+            st["rounds"][0]["works_fail_count"] = True
+            state_p.write_bytes((json.dumps(st, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="mock-run", round_id=2, revision="rev_2", revision_reason="r2",
+                    stimulus_lock_path=stim_path, out_dir=out_dir, resume=True, api_fn=api_fn, budget_checkpoint_path=budget_p,
+                )
+            self.assertIn("ROUND_HISTORY_TYPE_ERROR:works_fail_count", str(ctx.exception))
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(budget_p)), 32)
+
+    def test_R118_gate_s2_history_works_pass_count_float_32_0_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, bundle, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            s2_path, _, ev_path, hist_path = _build_simulated_live_gate_s2_package(root, stim_path, bundle)
+            hist_doc = json.loads(hist_path.read_text(encoding="utf-8"))
+            hist_doc["rounds"][0]["works_pass_count"] = 32.0
+            hbytes = (json.dumps(hist_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+            hist_path.write_bytes(hbytes)
+            s2_doc = json.loads(s2_path.read_text(encoding="utf-8"))
+            s2_doc["revision_history_sha256"] = hashlib.sha256(hbytes).hexdigest()
+            s2_path.write_bytes((json.dumps(s2_doc, indent=2) + "\n").encode("utf-8"))
+            works_by_key = {w["work_key"]: w for w in bundle["works"]}
+            ok, _, errs = stimulus_builder_v5.verify_gate_s2_approval_manifest(
+                manifest_path=s2_path, stage3a_evidence_path=ev_path, revision_history_path=hist_path,
+                require_live_production_evidence=True, works_by_key=works_by_key,
+            )
+            self.assertFalse(ok)
+            self.assertTrue(any("ROUND_HISTORY_TYPE_ERROR:works_pass_count" in e for e in errs), errs)
+
+    def test_R119_gate_s2_history_works_fail_count_bool_false_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stim_path, bundle, _ = _write_synthetic_stimulus_lock(root, self.v3_protos)
+            s2_path, _, ev_path, hist_path = _build_simulated_live_gate_s2_package(root, stim_path, bundle)
+            hist_doc = json.loads(hist_path.read_text(encoding="utf-8"))
+            hist_doc["rounds"][0]["works_fail_count"] = False
+            hbytes = (json.dumps(hist_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+            hist_path.write_bytes(hbytes)
+            s2_doc = json.loads(s2_path.read_text(encoding="utf-8"))
+            s2_doc["revision_history_sha256"] = hashlib.sha256(hbytes).hexdigest()
+            s2_path.write_bytes((json.dumps(s2_doc, indent=2) + "\n").encode("utf-8"))
+            works_by_key = {w["work_key"]: w for w in bundle["works"]}
+            ok, _, errs = stimulus_builder_v5.verify_gate_s2_approval_manifest(
+                manifest_path=s2_path, stage3a_evidence_path=ev_path, revision_history_path=hist_path,
+                require_live_production_evidence=True, works_by_key=works_by_key,
+            )
+            self.assertFalse(ok)
+            self.assertTrue(any("ROUND_HISTORY_TYPE_ERROR:works_fail_count" in e for e in errs), errs)
+
+    # --- WP-BD: Independent Raw Response Hash Verification for INVALID/UNKNOWN (R-120..R-121) ---
+
+    def test_R120_invalid_raw_response_tampered_alone_rejected_hash_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            ordered = run_stage3a_96_v5.build_round_interleaved_order(
+                [f"{p}__{c}" for p in stage3a_gate_v5.EXPECTED_PROTOTYPES for c in stage3a_gate_v5.CONDITIONS], 1
+            )
+            wk_null = ordered[0]
+
+            def api_fn(st: str, m: str, p: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                if ctx["work_key"] == wk_null:
+                    return {"raw_text": "null", "parsed": None, "parse_error": "", "finish_reason": "STOP"}
+                return run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+
+            stim_path, bundle, out_dir, budget_p = self._run_round1_to_n(root, 31, api_fn=api_fn, mode="mock-run")
+            log_p = out_dir / "stage3a_mock_run" / "stage3a_log.jsonl"
+            rows = run_stage3a_96_v5._read_jsonl(log_p)
+            for r in rows:
+                if r["work_key"] == wk_null:
+                    r["raw_response"] = "tampered_invalid_raw_payload"
+                    break
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError) as ctx:
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="mock-run", round_id=1, revision="rev_1",
+                    stimulus_lock_path=stim_path, expected_stimulus_sha256=bundle["bundle_sha256"],
+                    out_dir=out_dir, resume=True, max_api_calls=96, api_fn=api_fn, budget_checkpoint_path=budget_p,
+                )
+            self.assertIn("RAW_RESPONSE_SHA256_MISMATCH", str(ctx.exception))
+            self.assertEqual(len(run_stage3a_96_v5._read_jsonl(budget_p)), 31)
+
+    def test_R121_invalid_raw_response_preserved_and_repaired_resumes_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            ordered = run_stage3a_96_v5.build_round_interleaved_order(
+                [f"{p}__{c}" for p in stage3a_gate_v5.EXPECTED_PROTOTYPES for c in stage3a_gate_v5.CONDITIONS], 1
+            )
+            wk_null = ordered[0]
+
+            def api_fn(st: str, m: str, p: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+                if ctx["work_key"] == wk_null:
+                    return {"raw_text": "null", "parsed": None, "parse_error": "", "finish_reason": "STOP"}
+                return run_stage3a_96_v5.mock_stage3a_api_call(m, p, ctx)
+
+            stim_path, bundle, out_dir, budget_p = self._run_round1_to_n(root, 31, api_fn=api_fn, mode="mock-run")
+            log_p = out_dir / "stage3a_mock_run" / "stage3a_log.jsonl"
+            orig_bytes = log_p.read_bytes()
+            rows = run_stage3a_96_v5._read_jsonl(log_p)
+            for r in rows:
+                if r["work_key"] == wk_null:
+                    r["raw_response"] = "tampered_invalid_raw_payload"
+                    break
+            log_p.write_bytes(("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode("utf-8"))
+            with self.assertRaises(run_stage3a_96_v5.Stage3AGuardError):
+                run_stage3a_96_v5.run_stage3a_round(
+                    mode="mock-run", round_id=1, revision="rev_1",
+                    stimulus_lock_path=stim_path, expected_stimulus_sha256=bundle["bundle_sha256"],
+                    out_dir=out_dir, resume=True, max_api_calls=96, api_fn=api_fn, budget_checkpoint_path=budget_p,
+                )
+            # Repair log back to original preserved INVALID raw_response and resume -> finishes remaining 1 slot cleanly
+            log_p.write_bytes(orig_bytes)
+            res = run_stage3a_96_v5.run_stage3a_round(
+                mode="mock-run", round_id=1, revision="rev_1",
+                stimulus_lock_path=stim_path, expected_stimulus_sha256=bundle["bundle_sha256"],
+                out_dir=out_dir, resume=True, max_api_calls=96, api_fn=api_fn, budget_checkpoint_path=budget_p,
+            )
+            self.assertEqual(res["decision"], "GATE_S1_REVISION_REQUIRED")
+            self.assertEqual(res["api_calls_made_this_run"], 1)
+            self.assertEqual(res["total_attempted_slots"], 32)
+            self.assertEqual(res["works_invalid_count"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1132,6 +1132,12 @@ def verify_gate_s2_approval_manifest(
                     if not isinstance(h_entry, dict):
                         errors.append(f"GATE_S2_HISTORY_ROUND_ENTRY_NOT_DICT:{hidx}")
                         continue
+                    # WP-BC: Strict type checks BEFORE value comparisons (blocks bool/float coercion)
+                    h_type_errs = stage3a_gate_v5.validate_round_history_entry_types(
+                        h_entry, require_shas=False
+                    )
+                    if h_type_errs:
+                        errors.extend(f"GATE_S2_HISTORY_{e}" for e in h_type_errs)
                     hrid = h_entry.get("round_id")
                     if type(hrid) is not int or hrid != exp_rid:
                         errors.append(
@@ -1139,13 +1145,15 @@ def verify_gate_s2_approval_manifest(
                         )
                     if h_entry.get("status") != "TERMINAL":
                         errors.append(f"GATE_S2_HISTORY_ROUND_NOT_TERMINAL:{exp_rid}")
-                    if h_entry.get("api_calls_this_round") != stage3a_gate_v5.WORKS_PER_ROUND:
+                    api_r = h_entry.get("api_calls_this_round")
+                    if type(api_r) is not int or api_r != stage3a_gate_v5.WORKS_PER_ROUND:
                         errors.append(
-                            f"GATE_S2_HISTORY_API_CALLS_INVALID:{exp_rid}:{h_entry.get('api_calls_this_round')!r}"
+                            f"GATE_S2_HISTORY_API_CALLS_INVALID:{exp_rid}:{api_r!r}"
                         )
-                    if h_entry.get("cumulative_api_calls") != exp_rid * stage3a_gate_v5.WORKS_PER_ROUND:
+                    cum_r = h_entry.get("cumulative_api_calls")
+                    if type(cum_r) is not int or cum_r != exp_rid * stage3a_gate_v5.WORKS_PER_ROUND:
                         errors.append(
-                            f"GATE_S2_HISTORY_CUMULATIVE_CALLS_INVALID:{exp_rid}:{h_entry.get('cumulative_api_calls')!r}"
+                            f"GATE_S2_HISTORY_CUMULATIVE_CALLS_INVALID:{exp_rid}:{cum_r!r}"
                         )
                     if exp_rid >= 2:
                         hreason = h_entry.get("revision_reason", "")
@@ -1164,52 +1172,61 @@ def verify_gate_s2_approval_manifest(
                     pass_entry = hist_rounds[first_pass_idx]
                     if pass_entry.get("round_id") != acc_rid or pass_entry.get("revision") != acc_rev:
                         errors.append("GATE_S2_HISTORY_FIRST_PASS_MISMATCH")
-                    # WP-AX (V53-X30/X31): Strict reconciliation of passing round history fields
+                    # WP-AX & WP-BC: Strict type + value reconciliation of passing round history fields
+                    pass_type_errs = stage3a_gate_v5.validate_round_history_entry_types(
+                        pass_entry, require_shas=True
+                    )
+                    if pass_type_errs:
+                        errors.extend(f"GATE_S2_HISTORY_{e}" for e in pass_type_errs)
                     if pass_entry.get("stimulus_bundle_sha256") != doc.get("stimulus_bundle_sha256"):
                         errors.append("GATE_S2_HISTORY_STIMULUS_BUNDLE_MISMATCH")
                     if pass_entry.get("skeleton_sha256") != doc.get("skeleton_sha256"):
                         errors.append("GATE_S2_HISTORY_SKELETON_SHA_MISMATCH")
-                    if pass_entry.get("works_pass_count") != stage3a_gate_v5.WORKS_PER_ROUND:
-                        errors.append(
-                            f"GATE_S2_HISTORY_PASS_COUNT_MISMATCH:{pass_entry.get('works_pass_count')!r}"
-                        )
-                    if pass_entry.get("works_fail_count") != 0:
-                        errors.append(
-                            f"GATE_S2_HISTORY_FAIL_COUNT_MISMATCH:{pass_entry.get('works_fail_count')!r}"
-                        )
-                    if pass_entry.get("works_invalid_count") != 0:
-                        errors.append(
-                            f"GATE_S2_HISTORY_INVALID_COUNT_MISMATCH:{pass_entry.get('works_invalid_count')!r}"
-                        )
+                    wpc = pass_entry.get("works_pass_count")
+                    if type(wpc) is not int or wpc != stage3a_gate_v5.WORKS_PER_ROUND:
+                        errors.append(f"GATE_S2_HISTORY_PASS_COUNT_MISMATCH:{wpc!r}")
+                    wfc = pass_entry.get("works_fail_count")
+                    if type(wfc) is not int or wfc != 0:
+                        errors.append(f"GATE_S2_HISTORY_FAIL_COUNT_MISMATCH:{wfc!r}")
+                    wic = pass_entry.get("works_invalid_count")
+                    if type(wic) is not int or wic != 0:
+                        errors.append(f"GATE_S2_HISTORY_INVALID_COUNT_MISMATCH:{wic!r}")
                     if pass_entry.get("prototype_failures") != []:
                         errors.append(
                             f"GATE_S2_HISTORY_PROTOTYPE_FAILURES_MISMATCH:{pass_entry.get('prototype_failures')!r}"
                         )
 
-            # WP-AS: Production live provenance enforcement on all 32 evidence works
+            # WP-AS & WP-BB: Production live provenance + common COMPLETED integrity enforcement on all 32 evidence works
             raw_works_recs = ev_doc.get("works_records", [])
-            if require_live_production_evidence and isinstance(raw_works_recs, list):
+            if isinstance(raw_works_recs, list):
                 for widx, wrec in enumerate(raw_works_recs):
                     if not isinstance(wrec, dict):
                         continue
                     wk_label = wrec.get("work_key", f"idx_{widx}")
-                    if wrec.get("execution_mode") != "run":
-                        errors.append(
-                            f"GATE_S2_NON_PRODUCTION_EVIDENCE_MODE:{wk_label}:{wrec.get('execution_mode')!r}"
-                        )
-                    if wrec.get("is_mock") is not False:
-                        errors.append(
-                            f"GATE_S2_MOCK_EVIDENCE_FORBIDDEN:{wk_label}:{wrec.get('is_mock')!r}"
-                        )
-                    if wrec.get("response_origin") != "LIVE_GEMINI_API":
-                        errors.append(
-                            f"GATE_S2_NON_LIVE_RESPONSE_ORIGIN:{wk_label}:{wrec.get('response_origin')!r}"
-                        )
-                    mver = wrec.get("model_version", "")
-                    if isinstance(mver, str) and "mock" in mver.lower():
-                        errors.append(
-                            f"GATE_S2_MOCK_MODEL_VERSION_FORBIDDEN:{wk_label}:{mver!r}"
-                        )
+                    # WP-BB: Common COMPLETED record integrity check (terminal_status, finish_reason, parse_error, raw/parsed, schema)
+                    ok_comp, comp_errs = stage3a_gate_v5.validate_completed_record_integrity(
+                        wrec, require_raw_binding=True
+                    )
+                    if not ok_comp:
+                        errors.extend(f"GATE_S2_EVIDENCE_{e}" for e in comp_errs)
+                    if require_live_production_evidence:
+                        if wrec.get("execution_mode") != "run":
+                            errors.append(
+                                f"GATE_S2_NON_PRODUCTION_EVIDENCE_MODE:{wk_label}:{wrec.get('execution_mode')!r}"
+                            )
+                        if wrec.get("is_mock") is not False:
+                            errors.append(
+                                f"GATE_S2_MOCK_EVIDENCE_FORBIDDEN:{wk_label}:{wrec.get('is_mock')!r}"
+                            )
+                        if wrec.get("response_origin") != "LIVE_GEMINI_API":
+                            errors.append(
+                                f"GATE_S2_NON_LIVE_RESPONSE_ORIGIN:{wk_label}:{wrec.get('response_origin')!r}"
+                            )
+                        mver = wrec.get("model_version", "")
+                        if isinstance(mver, str) and "mock" in mver.lower():
+                            errors.append(
+                                f"GATE_S2_MOCK_MODEL_VERSION_FORBIDDEN:{wk_label}:{mver!r}"
+                            )
 
             # WP-AX (V53-X32): Independently reconstruct expected prompt_sha256 & payload_sha256 across all 32 works
             if works_by_key is not None and isinstance(raw_works_recs, list):
