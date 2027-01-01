@@ -93,8 +93,34 @@ def build_human_reader_html(
         + "\n".join(cards)
         + "\n"
         + survey_html
-        + f'\n<button id="dl">投票JSON保存 ({html.escape(ballot_filename)})</button>\n'
-        + "<script>/* client-side JSON export */</script>\n</body>\n</html>\n"
+        + f'\n<button id="dl" style="padding:10px 18px;font-size:16px;cursor:pointer">投票JSON保存 ({html.escape(ballot_filename)})</button>\n'
+        + "<script>\n"
+        + "document.getElementById('dl').addEventListener('click', () => {\n"
+        + "  const ballots = [];\n"
+        + "  document.querySelectorAll('section.card[data-id]').forEach(c => {\n"
+        + "    const dv = c.querySelector('.sec-deja-vu').value;\n"
+        + "    ballots.push({\n"
+        + "      blind_id: c.dataset.id,\n"
+        + "      rank: Number(c.querySelector('.rank-in').value || 0),\n"
+        + "      score_100: Number(c.querySelector('.score-in').value || 0),\n"
+        + "      comment: c.querySelector('.note-in').value || '',\n"
+        + "      secondary_ratings: {\n"
+        + "        humor: Number(c.querySelector('.sec-humor').value || 0),\n"
+        + "        duo_identity: Number(c.querySelector('.sec-duo').value || 0),\n"
+        + "        deja_vu: dv === 'NOT_APPLICABLE' ? 'NOT_APPLICABLE' : Number(dv || 0),\n"
+        + "        naturalness: Number(c.querySelector('.sec-nat').value || 0),\n"
+        + "        want_more: Number(c.querySelector('.sec-more').value || 0)\n"
+        + "      }\n"
+        + "    });\n"
+        + "  });\n"
+        + f"  const payload = {{ round_stage: '{html.escape(round_stage)}', ballots }};\n"
+        + "  const sv = document.getElementById('sv-vets');\n"
+        + "  if (sv) { payload.post_reveal_survey = { recognized_v1_veterans: sv.value.split(',').map(x=>x.trim()).filter(Boolean), free_feedback: (document.getElementById('sv-free')||{}).value || '' }; }\n"
+        + "  const blob = new Blob([JSON.stringify(payload, null, 2) + '\\n'], {type: 'application/json'});\n"
+        + "  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);\n"
+        + f"  a.download = '{html.escape(ballot_filename)}'; a.click();\n"
+        + "});\n"
+        + "</script>\n</body>\n</html>\n"
     )
 
 

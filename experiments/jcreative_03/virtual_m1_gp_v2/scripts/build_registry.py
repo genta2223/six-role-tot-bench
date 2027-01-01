@@ -39,7 +39,37 @@ def load_technique_catalog() -> dict[str, Any]:
     return json.loads((CONFIG_DIR / "technique_catalog_v2.json").read_text(encoding="utf-8"))
 
 
-def build_duo_registry(seed: int = 20270101) -> dict[str, Any]:
+def _load_v1_veterans_sanitized(v1_run_root: pathlib.Path | None) -> list[tuple[str, str, str, str, str, str]]:
+    """Load V1 veterans from --v1-run-root strictly extracting only persona/engine/strategy (B-08 isolation)."""
+    if v1_run_root is None:
+        return list(V1_VETERAN_PROFILES)
+    bp_path = v1_run_root / "PRIVATE_SOURCE" / "duo_blueprints.json"
+    st_path = v1_run_root / "PRIVATE_KEY" / "strategy_assignment.json"
+    if not bp_path.is_file() or not st_path.is_file():
+        return list(V1_VETERAN_PROFILES)
+    bps = {b["internal_slot"]: b for b in json.loads(bp_path.read_text(encoding="utf-8")).get("duos", []) if "internal_slot" in b}
+    st_map = json.loads(st_path.read_text(encoding="utf-8"))
+    by_slot: dict[str, dict[str, Any]] = {}
+    for info in st_map.values():
+        if isinstance(info, dict) and "internal_slot" in info:
+            by_slot[str(info["internal_slot"])] = info
+    out: list[tuple[str, str, str, str, str, str]] = []
+    for idx in range(1, 9):
+        slot = f"SLOT_{idx}"
+        sinfo = by_slot.get(slot)
+        binfo = bps.get(slot)
+        if sinfo and binfo:
+            eng = str(sinfo["engine"])[:2]
+            strat = str(sinfo["strategy"])
+            name = str(binfo.get("stage_name") or sinfo.get("stage_name") or f"V1組{idx}")
+            belief = str(binfo.get("character_invariant") or f"V1継承キャラクター信念{idx}")
+            rel = f"{binfo.get('speaker_A', 'A')}と{binfo.get('speaker_B', 'B')}の掛け合い"
+            react = "V1継承反応スタイル"
+            out.append((eng, strat, name, belief, rel, react))
+    return out if len(out) == 8 else list(V1_VETERAN_PROFILES)
+
+
+def build_duo_registry(seed: int = 20270101, v1_run_root: pathlib.Path | None = None) -> dict[str, Any]:
     """Build 16-duo registry covering all 16 (engine, strategy) cells with zero V1 score leakage."""
     catalog = load_technique_catalog()
     prim_ids = [t["id"] for t in catalog["primary_techniques"]]
@@ -48,7 +78,8 @@ def build_duo_registry(seed: int = 20270101) -> dict[str, Any]:
 
     rng = random.Random(seed + 10)
     duos: list[dict[str, Any]] = []
-    all_specs = [("V1_VETERAN", p) for p in V1_VETERAN_PROFILES] + [("V2_ROOKIE", p) for p in V2_ROOKIE_PROFILES]
+    vet_specs = _load_v1_veterans_sanitized(v1_run_root)
+    all_specs = [("V1_VETERAN", p) for p in vet_specs] + [("V2_ROOKIE", p) for p in V2_ROOKIE_PROFILES]
 
     for idx, (cohort, (eng, strat, name, belief, rel, react)) in enumerate(all_specs, start=1):
         duo_id = f"V2_D{idx:02d}"
