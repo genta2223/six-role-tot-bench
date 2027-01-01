@@ -17,10 +17,12 @@ from build_registry import build_duo_registry, extract_generator_profile  # noqa
 from compute_cdoi_light import compute_cdoi_pair  # noqa: E402
 from run_virtual_m1_v2 import (  # noqa: E402
     ApiBudgetLedgerV2,
+    V2StateGuardError,
     V2TransientApiError,
     _build_abs100_eval_prompt,
     _build_blueprint_prompt,
     _build_grand_final_eval_prompt,
+    _build_live_generate_content_config,
     _build_pairwise_eval_prompt,
     _build_script_prompt,
     _build_wildcard_eval_prompt,
@@ -30,6 +32,7 @@ from run_virtual_m1_v2 import (  # noqa: E402
     _normalize_pairwise_result,
     _normalize_script_payload,
     _read_jsonl,
+    _resolve_reserve_caps,
     main,
 )
 from validate_blueprints import load_forbidden_templates  # noqa: E402
@@ -252,3 +255,70 @@ def test_06_multi_failed_mandatory_slots_no_double_counting_headroom(tmp_path: p
     future_ids = [f"BP_V2_D{i:02d}" for i in range(2, 17)]  # 15 slots, but BP_V2_D02 is already reserved!
     unreserved = ledger.count_unreserved_mandatory(future_ids)
     _expect(unreserved == 14, f"Expected 14 unreserved mandatory slots (excluding already-reserved BP_V2_D02), got {unreserved}")
+
+
+def test_07_live_generate_content_config_floor_32768_and_thinking_budget() -> None:
+    class _FakeThinkingConfig:
+        def __init__(self, thinking_budget: int) -> None:
+            self.thinking_budget = thinking_budget
+
+    class _FakeGenerateContentConfig:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+    class _FakeTypes:
+        ThinkingConfig = _FakeThinkingConfig
+        GenerateContentConfig = _FakeGenerateContentConfig
+
+    cfg1, eff1, bud1 = _build_live_generate_content_config(_FakeTypes, temperature=0.4, max_output_tokens=8192, thinking_budget=4096)
+    _expect(eff1 == 32768 and cfg1.kwargs["max_output_tokens"] == 32768, f"Expected 32768 floor, got {eff1} / {cfg1.kwargs}")
+    _expect(bud1 == 4096 and cfg1.kwargs["thinking_config"].thinking_budget == 4096, f"Expected thinking_budget=4096, got {bud1}")
+
+    cfg2, eff2, bud2 = _build_live_generate_content_config(_FakeTypes, temperature=0.6, max_output_tokens=49152, thinking_budget=0)
+    _expect(eff2 == 49152 and cfg2.kwargs["max_output_tokens"] == 49152, f"Expected CLI override 49152 preserved, got {eff2}")
+    _expect(bud2 is None and "thinking_config" not in cfg2.kwargs, f"Expected thinking_config omitted for budget=0: {cfg2.kwargs}")
+
+
+def test_08_reserve_reallocation_addendum_preserves_25_and_250_and_allows_tech_10_plus(tmp_path: pathlib.Path) -> None:
+    out_root = tmp_path / "addendum_run"
+    caps = _resolve_reserve_caps(out_root, reserve_reallocation_addendum=True)
+    _expect(caps == {"blueprint_regen": 0, "script_repair": 8, "tech_recovery": 17}, f"Unexpected addendum caps: {caps}")
+    _expect(sum(caps.values()) == 25, f"Total reserve must remain 25, got {sum(caps.values())}")
+
+    addendum_path = out_root / "PRIVATE_KEY" / "incident_addendum_v2.json"
+    _expect(addendum_path.is_file(), "incident_addendum_v2.json must be written when addendum flag is enabled")
+    addendum = json.loads(addendum_path.read_text(encoding="utf-8"))
+    _expect(
+        addendum["addendum_id"] == "INCIDENT_ADDENDUM_V2_RESERVE_REALLOC"
+        and addendum["hard_stop_total"] == 250
+        and addendum["reserve_total"] == 25
+        and addendum["before_reserve_pools"] == {"blueprint_regen": 4, "script_repair": 12, "tech_recovery": 9}
+        and addendum["after_reserve_pools"] == {"blueprint_regen": 0, "script_repair": 8, "tech_recovery": 17},
+        f"Unexpected addendum payload: {addendum}",
+    )
+
+    ledger = ApiBudgetLedgerV2(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl", hard_stop=250, reserve_caps=caps)
+    with pytest.raises(V2StateGuardError, match="RESERVE_POOL_EXHAUSTED:blueprint_regen"):
+        ledger.reserve("gen_blueprints", "BPR_1", "blueprint_regen", mandatory_remaining_after_this=0)
+
+    # 17 tech_recovery calls must succeed (including 10th..17th); 18th must fail
+    for i in range(1, 18):
+        ledger.reserve("gen_scripts_b", f"TR_{i}", "tech_recovery", mandatory_remaining_after_this=0)
+    with pytest.raises(V2StateGuardError, match="RESERVE_POOL_EXHAUSTED:tech_recovery"):
+        ledger.reserve("gen_scripts_b", "TR_18", "tech_recovery", mandatory_remaining_after_this=0)
+
+    # CLI integration check: after 9 tech_recovery calls already in ledger, --reserve-reallocation-addendum allows 10th
+    cli_root = tmp_path / "cli_addendum"
+    base_args = ["--out-root", str(cli_root), "--seed", "20270101", "--dry-run"]
+    _expect(main(["--mode", "init-preflight", *base_args]) == 0, "init-preflight failed")
+    _expect(main(["--mode", "qualify", *base_args]) == 0, "qualify failed")
+    cli_ledger = ApiBudgetLedgerV2(cli_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl", hard_stop=250)
+    cli_ledger.reserve("gen_blueprints", "BP_V2_D01", "mandatory", 208)
+    for k in range(1, 10):
+        cli_ledger.reserve("gen_blueprints", f"BP_V2_D01__tech_{k}", "tech_recovery", 208)
+    # Without addendum: 10th tech_recovery fails
+    with pytest.raises(V2StateGuardError, match="RESERVE_POOL_EXHAUSTED:tech_recovery"):
+        main(["--mode", "generate-blueprints", *base_args])
+    # With addendum: 10th tech_recovery succeeds and writes incident_addendum_v2.json
+    _expect(main(["--mode", "generate-blueprints", *base_args, "--reserve-reallocation-addendum"]) == 0, "CLI addendum resume failed")
+    _expect((cli_root / "PRIVATE_KEY" / "incident_addendum_v2.json").is_file(), "CLI addendum must write incident_addendum_v2.json")

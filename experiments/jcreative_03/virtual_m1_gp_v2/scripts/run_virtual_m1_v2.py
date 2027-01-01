@@ -26,6 +26,7 @@ Verification Modes (3): gate-d, e2e-mock, budget-sim
 from __future__ import annotations
 
 import argparse
+import datetime
 import errno
 import hashlib
 import html
@@ -84,6 +85,13 @@ HARD_STOP_TOTAL = int(BUDGET_CFG["hard_stop_total"])
 DEFAULT_MODEL = "gemini-4-helium"
 DEFAULT_SEED = 20270101
 DEFAULT_MAX_OUTPUT_TOKENS = 8192
+MIN_LIVE_MAX_OUTPUT_TOKENS = 32768
+DEFAULT_THINKING_BUDGET = 4096
+RESERVE_REALLOCATION_ADDENDUM_POOLS: dict[str, int] = {
+    "blueprint_regen": 0,
+    "script_repair": 8,
+    "tech_recovery": 17,
+}
 
 MANDATORY_REMAINING_AFTER_STAGE = {
     "qualify": 209,
@@ -167,10 +175,18 @@ def _unlock_fd(fd: int) -> None:
 class ApiBudgetLedgerV2:
     """OS-locked trial-based API budget ledger enforcing consumed + 1 + mandatory_remaining <= max_budget_total."""
 
-    def __init__(self, ledger_path: pathlib.Path, hard_stop: int = HARD_STOP_TOTAL) -> None:
+    def __init__(
+        self,
+        ledger_path: pathlib.Path,
+        hard_stop: int = HARD_STOP_TOTAL,
+        reserve_caps: dict[str, int] | None = None,
+    ) -> None:
         self.ledger_path = ledger_path
         self.hard_stop = hard_stop
-        self.reserve_caps = dict(BUDGET_CFG["reserve_pools"])
+        caps = dict(BUDGET_CFG["reserve_pools"]) if reserve_caps is None else dict(reserve_caps)
+        if sum(caps.values()) != int(BUDGET_CFG["reserve_total"]):
+            raise V2StateGuardError(f"INVALID_RESERVE_TOTAL:{sum(caps.values())}!={BUDGET_CFG['reserve_total']}")
+        self.reserve_caps = caps
 
     def read_rows(self) -> list[dict[str, Any]]:
         return _read_jsonl(self.ledger_path)
@@ -310,13 +326,68 @@ def _strip_json_fences(raw_text: str) -> str:
     return txt
 
 
+def _resolve_reserve_caps(out_root: pathlib.Path, reserve_reallocation_addendum: bool) -> dict[str, int] | None:
+    """Return addendum reserve pool allocation (0/8/17, sum=25 invariant) and log audit addendum."""
+    if not reserve_reallocation_addendum:
+        return None
+    before_pools = dict(BUDGET_CFG["reserve_pools"])
+    after_pools = dict(RESERVE_REALLOCATION_ADDENDUM_POOLS)
+    if sum(after_pools.values()) != int(BUDGET_CFG["reserve_total"]):
+        raise V2StateGuardError("ADDENDUM_RESERVE_TOTAL_MISMATCH")
+    addendum_doc = {
+        "addendum_id": "INCIDENT_ADDENDUM_V2_RESERVE_REALLOC",
+        "recorded_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+        "reason": (
+            "MAX_TOKENS empty response during generate-final-r1 (REV_B_V2_D03) exhausted initial "
+            "tech_recovery (9/9) at 125/250 API; reallocate unused blueprint_regen (post-BLUEPRINTS_LOCKED) "
+            "and 4 script_repair slots to tech_recovery within fixed 25-API reserve and 250-API hard stop."
+        ),
+        "hard_stop_total": HARD_STOP_TOTAL,
+        "reserve_total": int(BUDGET_CFG["reserve_total"]),
+        "before_reserve_pools": before_pools,
+        "after_reserve_pools": after_pools,
+    }
+    _write_json_lf(out_root / "PRIVATE_KEY" / "incident_addendum_v2.json", addendum_doc)
+    return after_pools
+
+
+def _build_live_generate_content_config(
+    types_mod: Any,
+    temperature: float,
+    max_output_tokens: int,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+) -> tuple[Any, int, int | None]:
+    """Build GenerateContentConfig with >=32768 output floor and optional ThinkingConfig(thinking_budget)."""
+    effective_max_tokens = max(int(max_output_tokens), MIN_LIVE_MAX_OUTPUT_TOKENS)
+    cfg_kwargs: dict[str, Any] = {
+        "temperature": temperature,
+        "max_output_tokens": effective_max_tokens,
+        "response_mime_type": "application/json",
+    }
+    applied_budget: int | None = None
+    if thinking_budget is not None and int(thinking_budget) > 0 and hasattr(types_mod, "ThinkingConfig"):
+        try:
+            cfg_kwargs["thinking_config"] = types_mod.ThinkingConfig(thinking_budget=int(thinking_budget))
+            applied_budget = int(thinking_budget)
+        except Exception:
+            applied_budget = None
+    try:
+        cfg = types_mod.GenerateContentConfig(**cfg_kwargs)
+    except Exception:
+        cfg_kwargs.pop("thinking_config", None)
+        applied_budget = None
+        cfg = types_mod.GenerateContentConfig(**cfg_kwargs)
+    return cfg, effective_max_tokens, applied_budget
+
+
 def _live_gemini_json_call(
     model: str,
     prompt_text: str,
     max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
     temperature: float = 0.4,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
 ) -> dict[str, Any]:
-    """Single independent Gemini API call via google-genai SDK (V1 pattern + bare-list normalization)."""
+    """Single independent Gemini API call via google-genai SDK (V1 pattern + >=32768 floor + ThinkingConfig + bare-list recovery)."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise V2StateGuardError("PRECHECK_FAILED_GEMINI_API_KEY_MISSING")
@@ -327,12 +398,19 @@ def _live_gemini_json_call(
     retry_opts = types.HttpRetryOptions(attempts=1)
     http_opts = types.HttpOptions(retry_options=retry_opts)
     client = genai.Client(api_key=api_key, http_options=http_opts)
-    cfg = types.GenerateContentConfig(
-        temperature=temperature,
-        max_output_tokens=max_output_tokens,
-        response_mime_type="application/json",
+    cfg, effective_max_tokens, applied_budget = _build_live_generate_content_config(
+        types, temperature=temperature, max_output_tokens=max_output_tokens, thinking_budget=thinking_budget
     )
-    resp = client.models.generate_content(model=model, contents=prompt_text, config=cfg)
+    try:
+        resp = client.models.generate_content(model=model, contents=prompt_text, config=cfg)
+    except Exception as exc:
+        if applied_budget is not None and "thinking" in str(exc).lower():
+            fallback_cfg, _, _ = _build_live_generate_content_config(
+                types, temperature=temperature, max_output_tokens=effective_max_tokens, thinking_budget=0
+            )
+            resp = client.models.generate_content(model=model, contents=prompt_text, config=fallback_cfg)
+        else:
+            raise
     latency = round(time.perf_counter() - t0, 4)
     raw_text = str(getattr(resp, "text", None) or "")
     cands = getattr(resp, "candidates", None) or []
@@ -868,9 +946,22 @@ def prod_01_init_preflight(out_root: pathlib.Path, seed: int, v1_run_root: pathl
     return {"mode": "init-preflight", "state": "PREFLIGHT_LOCKED", "duos": 16, "topics": 48, "lock_sha256": sha}
 
 
-def prod_02_qualify(out_root: pathlib.Path, model: str, max_output_tokens: int, max_budget_total: int, dry_run: bool) -> dict[str, Any]:
+def prod_02_qualify(
+    out_root: pathlib.Path,
+    model: str,
+    max_output_tokens: int,
+    max_budget_total: int,
+    dry_run: bool,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+    reserve_reallocation_addendum: bool = False,
+) -> dict[str, Any]:
     sm = V2StateMachine(out_root)
-    ledger = ApiBudgetLedgerV2(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl", hard_stop=max_budget_total)
+    reserve_caps = _resolve_reserve_caps(out_root, reserve_reallocation_addendum)
+    ledger = ApiBudgetLedgerV2(
+        out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl",
+        hard_stop=max_budget_total,
+        reserve_caps=reserve_caps,
+    )
     log_path = out_root / "PRIVATE_EVAL" / "qualification_log.jsonl"
     done = {r["slot_id"]: r for r in _read_jsonl(log_path)}
 
@@ -893,7 +984,7 @@ def prod_02_qualify(out_root: pathlib.Path, model: str, max_output_tokens: int, 
                     return {"parsed": {"preference": "TIE", "comprehension_A": 6, "comprehension_B": 6}}
                 a_ok = cat == "broken_A"
                 return {"parsed": {"preference": "A" if a_ok else "B", "comprehension_A": 6 if a_ok else 2, "comprehension_B": 2 if a_ok else 6}}
-            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3, thinking_budget=thinking_budget)
             raw_res["parsed"] = _normalize_pairwise_result(raw_res["parsed"])
             return raw_res
 
@@ -907,11 +998,24 @@ def prod_02_qualify(out_root: pathlib.Path, model: str, max_output_tokens: int, 
     return {"mode": "qualify", "state": "QUALIFIED", "slots": len(done), "budget_used": len(ledger.read_rows())}
 
 
-def prod_03_generate_blueprints(out_root: pathlib.Path, model: str, max_output_tokens: int, max_budget_total: int, dry_run: bool) -> dict[str, Any]:
+def prod_03_generate_blueprints(
+    out_root: pathlib.Path,
+    model: str,
+    max_output_tokens: int,
+    max_budget_total: int,
+    dry_run: bool,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+    reserve_reallocation_addendum: bool = False,
+) -> dict[str, Any]:
     sm = V2StateMachine(out_root)
     reg = json.loads((out_root / "PRIVATE_KEY" / "duo_registry.json").read_text(encoding="utf-8"))
     topics = json.loads((out_root / "PRIVATE_KEY" / "topics_48.json").read_text(encoding="utf-8"))
-    ledger = ApiBudgetLedgerV2(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl", hard_stop=max_budget_total)
+    reserve_caps = _resolve_reserve_caps(out_root, reserve_reallocation_addendum)
+    ledger = ApiBudgetLedgerV2(
+        out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl",
+        hard_stop=max_budget_total,
+        reserve_caps=reserve_caps,
+    )
     prog_path = out_root / "PRIVATE_SOURCE" / "blueprints_progress.jsonl"
     done_by_duo = {r["duo_id"]: r["blueprints"] for r in _read_jsonl(prog_path)}
 
@@ -931,7 +1035,7 @@ def prod_03_generate_blueprints(out_root: pathlib.Path, model: str, max_output_t
                 base_seq = int(did.split("_D")[1]) * 3
                 raw_bps = [_mk_mock_blueprint(d, sr, t_assign[sr], base_seq + j) for j, sr in enumerate(("A", "B", "C"))]
                 return {"parsed": {"blueprints": _normalize_duo_blueprints({"blueprints": raw_bps}, d, t_assign)}}
-            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=bp_max_tokens, temperature=0.7)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=bp_max_tokens, temperature=0.7, thinking_budget=thinking_budget)
             raw_res["parsed"] = {"blueprints": _normalize_duo_blueprints(raw_res["parsed"], d, t_assign)}
             return raw_res
 
@@ -964,13 +1068,20 @@ def _generate_scripts_for_round(
     max_budget_total: int,
     dry_run: bool,
     past_scripts: list[dict[str, Any]],
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+    reserve_reallocation_addendum: bool = False,
 ) -> dict[str, dict[str, Any]]:
     reg = json.loads((out_root / "PRIVATE_KEY" / "duo_registry.json").read_text(encoding="utf-8"))
     duo_by_id = {d["duo_id"]: d for d in reg["duos"]}
     bps = json.loads((out_root / "PRIVATE_SOURCE" / "blueprints_48.json").read_text(encoding="utf-8"))["blueprints"]
     bp_by_key = {(b["duo_id"], b["slot_round"]): b for b in bps}
 
-    ledger = ApiBudgetLedgerV2(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl", hard_stop=max_budget_total)
+    reserve_caps = _resolve_reserve_caps(out_root, reserve_reallocation_addendum)
+    ledger = ApiBudgetLedgerV2(
+        out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl",
+        hard_stop=max_budget_total,
+        reserve_caps=reserve_caps,
+    )
     base_prog_path = out_root / "PRIVATE_SOURCE" / f"scripts_{slot_round}_base_progress.jsonl"
     prog_path = out_root / "PRIVATE_SOURCE" / f"scripts_{slot_round}_progress.jsonl"
     done_base = {r["duo_id"]: r for r in _read_jsonl(base_prog_path)}
@@ -997,7 +1108,7 @@ def _generate_scripts_for_round(
         def _inv() -> dict[str, Any]:
             if dry_run:
                 return {"parsed": _normalize_script_payload(_mk_mock_script(bp, duo, seq_no), bp, duo)}
-            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.6)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.6, thinking_budget=thinking_budget)
             raw_res["parsed"] = _normalize_script_payload(raw_res["parsed"], bp, duo)
             return raw_res
 
@@ -1028,12 +1139,24 @@ def _generate_scripts_for_round(
     return done
 
 
-def prod_04_generate_semi(out_root: pathlib.Path, model: str, seed: int, max_output_tokens: int, max_budget_total: int, dry_run: bool) -> dict[str, Any]:
+def prod_04_generate_semi(
+    out_root: pathlib.Path,
+    model: str,
+    seed: int,
+    max_output_tokens: int,
+    max_budget_total: int,
+    dry_run: bool,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+    reserve_reallocation_addendum: bool = False,
+) -> dict[str, Any]:
     sm = V2StateMachine(out_root)
     reg = json.loads((out_root / "PRIVATE_KEY" / "duo_registry.json").read_text(encoding="utf-8"))
     blocks = json.loads((out_root / "PRIVATE_KEY" / "blocks_allocation.json").read_text(encoding="utf-8"))["blocks"]
     all_16 = [d["duo_id"] for d in reg["duos"]]
-    scripts_a = _generate_scripts_for_round(out_root, "A", all_16, "gen_scripts_a", model, max_output_tokens, max_budget_total, dry_run, past_scripts=[])
+    scripts_a = _generate_scripts_for_round(
+        out_root, "A", all_16, "gen_scripts_a", model, max_output_tokens, max_budget_total, dry_run,
+        past_scripts=[], thinking_budget=thinking_budget, reserve_reallocation_addendum=reserve_reallocation_addendum,
+    )
 
     # Export ChatGPT 4 blocks x reverse 2 = 8 blind packs
     cg_maps: dict[str, Any] = {}
@@ -1053,11 +1176,24 @@ def prod_04_generate_semi(out_root: pathlib.Path, model: str, seed: int, max_out
     return {"mode": "generate-semi", "state": "SEMI_SUBMISSION_LOCKED", "scripts": 16, "chatgpt_packs": 8, "budget_used": len(_read_jsonl(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl"))}
 
 
-def prod_05_eval_semi_gemini(out_root: pathlib.Path, model: str, max_output_tokens: int, max_budget_total: int, dry_run: bool) -> dict[str, Any]:
+def prod_05_eval_semi_gemini(
+    out_root: pathlib.Path,
+    model: str,
+    max_output_tokens: int,
+    max_budget_total: int,
+    dry_run: bool,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+    reserve_reallocation_addendum: bool = False,
+) -> dict[str, Any]:
     sm = V2StateMachine(out_root)
     blocks = json.loads((out_root / "PRIVATE_KEY" / "blocks_allocation.json").read_text(encoding="utf-8"))["blocks"]
     sc_a = {s["duo_id"]: s for s in json.loads((out_root / "PRIVATE_SOURCE" / "scripts_A.json").read_text(encoding="utf-8"))["scripts"]}
-    ledger = ApiBudgetLedgerV2(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl", hard_stop=max_budget_total)
+    reserve_caps = _resolve_reserve_caps(out_root, reserve_reallocation_addendum)
+    ledger = ApiBudgetLedgerV2(
+        out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl",
+        hard_stop=max_budget_total,
+        reserve_caps=reserve_caps,
+    )
     log_path = out_root / "PRIVATE_EVAL" / "gemini_semi_pairwise.jsonl"
     done = {r["slot_id"]: r for r in _read_jsonl(log_path)}
 
@@ -1078,7 +1214,7 @@ def prod_05_eval_semi_gemini(out_root: pathlib.Path, model: str, max_output_toke
         def _inv() -> dict[str, Any]:
             if dry_run:
                 return {"parsed": {"preference": _mock_pair_pref(sa, sb)}}
-            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3, thinking_budget=thinking_budget)
             raw_res["parsed"] = _normalize_pairwise_result(raw_res["parsed"])
             return raw_res
 
@@ -1127,11 +1263,24 @@ def prod_06_select_direct8(out_root: pathlib.Path, chatgpt_semi_dir: pathlib.Pat
     return {"mode": "select-direct8", "state": "DIRECT8_LOCKED", "direct_8": len(direct_8), "eliminated_8": len(elim_8)}
 
 
-def prod_07_eval_wildcard_ai(out_root: pathlib.Path, model: str, max_output_tokens: int, max_budget_total: int, dry_run: bool) -> dict[str, Any]:
+def prod_07_eval_wildcard_ai(
+    out_root: pathlib.Path,
+    model: str,
+    max_output_tokens: int,
+    max_budget_total: int,
+    dry_run: bool,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+    reserve_reallocation_addendum: bool = False,
+) -> dict[str, Any]:
     sm = V2StateMachine(out_root)
     elim_8 = json.loads((out_root / "PRIVATE_KEY" / "direct8_lock.json").read_text(encoding="utf-8"))["eliminated_8"]
     sc_a = {s["duo_id"]: s for s in json.loads((out_root / "PRIVATE_SOURCE" / "scripts_A.json").read_text(encoding="utf-8"))["scripts"]}
-    ledger = ApiBudgetLedgerV2(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl", hard_stop=max_budget_total)
+    reserve_caps = _resolve_reserve_caps(out_root, reserve_reallocation_addendum)
+    ledger = ApiBudgetLedgerV2(
+        out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl",
+        hard_stop=max_budget_total,
+        reserve_caps=reserve_caps,
+    )
     log_path = out_root / "PRIVATE_EVAL" / "gemini_wildcard_reeval.jsonl"
     done = {r["slot_id"]: r for r in _read_jsonl(log_path)}
 
@@ -1148,7 +1297,7 @@ def prod_07_eval_wildcard_ai(out_root: pathlib.Path, model: str, max_output_toke
                 ranked = sorted(duo_list, key=lambda d: -int(hashlib.sha256(sc_a[d]["script_text"].encode()).hexdigest()[:8], 16))
                 parsed_mock = {"evaluations": [{"blind_id": d, "rank": i} for i, d in enumerate(ranked, 1)]}
                 return {"parsed": parse_and_validate_chatgpt_rankings(parsed_mock, duo_list)}
-            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3, thinking_budget=thinking_budget)
             try:
                 raw_res["parsed"] = parse_and_validate_chatgpt_rankings(raw_res["parsed"], duo_list)
             except ChatGPTImportError as exc:
@@ -1213,12 +1362,24 @@ def prod_09_lock_human_wildcard(out_root: pathlib.Path) -> dict[str, Any]:
     return {"mode": "lock-human-wildcard", "state": "FINAL9_LOCKED", "finalists_9": 9}
 
 
-def prod_10_generate_final_r1(out_root: pathlib.Path, model: str, seed: int, max_output_tokens: int, max_budget_total: int, dry_run: bool) -> dict[str, Any]:
+def prod_10_generate_final_r1(
+    out_root: pathlib.Path,
+    model: str,
+    seed: int,
+    max_output_tokens: int,
+    max_budget_total: int,
+    dry_run: bool,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+    reserve_reallocation_addendum: bool = False,
+) -> dict[str, Any]:
     sm = V2StateMachine(out_root)
     reg = json.loads((out_root / "PRIVATE_KEY" / "duo_registry.json").read_text(encoding="utf-8"))
     finalists_9 = json.loads((out_root / "PRIVATE_KEY" / "final9_lock.json").read_text(encoding="utf-8"))["finalists_9"]
     past_a = json.loads((out_root / "PRIVATE_SOURCE" / "scripts_A.json").read_text(encoding="utf-8"))["scripts"]
-    scripts_b = _generate_scripts_for_round(out_root, "B", finalists_9, "gen_scripts_b", model, max_output_tokens, max_budget_total, dry_run, past_scripts=past_a)
+    scripts_b = _generate_scripts_for_round(
+        out_root, "B", finalists_9, "gen_scripts_b", model, max_output_tokens, max_budget_total, dry_run,
+        past_scripts=past_a, thinking_budget=thinking_budget, reserve_reallocation_addendum=reserve_reallocation_addendum,
+    )
 
     rng = random.Random(seed + 404)
     shuffled = list(finalists_9)
@@ -1265,13 +1426,26 @@ def prod_11_lock_human_r1(out_root: pathlib.Path) -> dict[str, Any]:
     return {"mode": "lock-human-r1", "state": "HUMAN_R1_LOCKED", "lock_sha256": sha}
 
 
-def prod_12_eval_final_r1_gemini(out_root: pathlib.Path, model: str, max_output_tokens: int, max_budget_total: int, dry_run: bool) -> dict[str, Any]:
+def prod_12_eval_final_r1_gemini(
+    out_root: pathlib.Path,
+    model: str,
+    max_output_tokens: int,
+    max_budget_total: int,
+    dry_run: bool,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+    reserve_reallocation_addendum: bool = False,
+) -> dict[str, Any]:
     sm = V2StateMachine(out_root)
     if not (out_root / "HUMAN_BLIND" / "human_r1_ballot_lock.json").is_file():
         raise V2StateGuardError("HUMAN_R1_BALLOT_NOT_LOCKED")
     finalists_9 = json.loads((out_root / "PRIVATE_KEY" / "final9_lock.json").read_text(encoding="utf-8"))["finalists_9"]
     sc_b = {s["duo_id"]: s for s in json.loads((out_root / "PRIVATE_SOURCE" / "scripts_B.json").read_text(encoding="utf-8"))["scripts"]}
-    ledger = ApiBudgetLedgerV2(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl", hard_stop=max_budget_total)
+    reserve_caps = _resolve_reserve_caps(out_root, reserve_reallocation_addendum)
+    ledger = ApiBudgetLedgerV2(
+        out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl",
+        hard_stop=max_budget_total,
+        reserve_caps=reserve_caps,
+    )
     pw_path = out_root / "PRIVATE_EVAL" / "gemini_final9_pairwise.jsonl"
     abs_path = out_root / "PRIVATE_EVAL" / "gemini_final9_abs100.jsonl"
     pw_done = {r["slot_id"]: r for r in _read_jsonl(pw_path)}
@@ -1293,7 +1467,7 @@ def prod_12_eval_final_r1_gemini(out_root: pathlib.Path, model: str, max_output_
         def _inv() -> dict[str, Any]:
             if dry_run:
                 return {"parsed": {"preference": _mock_pair_pref(sa, sb)}}
-            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3, thinking_budget=thinking_budget)
             raw_res["parsed"] = _normalize_pairwise_result(raw_res["parsed"])
             return raw_res
 
@@ -1313,7 +1487,7 @@ def prod_12_eval_final_r1_gemini(out_root: pathlib.Path, model: str, max_output_
             if dry_run:
                 sc = 80 + (int(hashlib.sha256(txt.encode()).hexdigest()[:4], 16) % 18)
                 return {"parsed": {"score_100": sc, "comment": "構成とテンポが優れている。"}}
-            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3, thinking_budget=thinking_budget)
             raw_res["parsed"] = _normalize_abs100_result(raw_res["parsed"])
             return raw_res
 
@@ -1353,12 +1527,24 @@ def prod_13_select_grand_final(out_root: pathlib.Path) -> dict[str, Any]:
     return {"mode": "select-grand-final", "state": "GRAND_FINAL3_LOCKED", "grand_final_3": 3, "official_points_sum": final9_res["official"]["official_points_sum"]}
 
 
-def prod_14_generate_grand_final(out_root: pathlib.Path, model: str, seed: int, max_output_tokens: int, max_budget_total: int, dry_run: bool) -> dict[str, Any]:
+def prod_14_generate_grand_final(
+    out_root: pathlib.Path,
+    model: str,
+    seed: int,
+    max_output_tokens: int,
+    max_budget_total: int,
+    dry_run: bool,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+    reserve_reallocation_addendum: bool = False,
+) -> dict[str, Any]:
     sm = V2StateMachine(out_root)
     reg = json.loads((out_root / "PRIVATE_KEY" / "duo_registry.json").read_text(encoding="utf-8"))
     gf3 = json.loads((out_root / "PRIVATE_KEY" / "final9_results_lock.json").read_text(encoding="utf-8"))["grand_final_3"]
     past = json.loads((out_root / "PRIVATE_SOURCE" / "scripts_A.json").read_text(encoding="utf-8"))["scripts"] + json.loads((out_root / "PRIVATE_SOURCE" / "scripts_B.json").read_text(encoding="utf-8"))["scripts"]
-    scripts_c = _generate_scripts_for_round(out_root, "C", gf3, "gen_scripts_c", model, max_output_tokens, max_budget_total, dry_run, past_scripts=past)
+    scripts_c = _generate_scripts_for_round(
+        out_root, "C", gf3, "gen_scripts_c", model, max_output_tokens, max_budget_total, dry_run,
+        past_scripts=past, thinking_budget=thinking_budget, reserve_reallocation_addendum=reserve_reallocation_addendum,
+    )
 
     rng = random.Random(seed + 606)
     shuffled = list(gf3)
@@ -1397,13 +1583,26 @@ def prod_15_lock_human_grand_final(out_root: pathlib.Path) -> dict[str, Any]:
     return {"mode": "lock-human-grand-final", "state": "HUMAN_GRAND_FINAL_LOCKED", "lock_sha256": sha}
 
 
-def prod_16_eval_grand_final_gemini(out_root: pathlib.Path, model: str, max_output_tokens: int, max_budget_total: int, dry_run: bool) -> dict[str, Any]:
+def prod_16_eval_grand_final_gemini(
+    out_root: pathlib.Path,
+    model: str,
+    max_output_tokens: int,
+    max_budget_total: int,
+    dry_run: bool,
+    thinking_budget: int | None = DEFAULT_THINKING_BUDGET,
+    reserve_reallocation_addendum: bool = False,
+) -> dict[str, Any]:
     sm = V2StateMachine(out_root)
     if not (out_root / "HUMAN_BLIND" / "human_grand_final_ballot_lock.json").is_file():
         raise V2StateGuardError("HUMAN_GRAND_FINAL_NOT_LOCKED")
     gf3 = json.loads((out_root / "PRIVATE_KEY" / "final9_results_lock.json").read_text(encoding="utf-8"))["grand_final_3"]
     sc_c = {s["duo_id"]: s for s in json.loads((out_root / "PRIVATE_SOURCE" / "scripts_C.json").read_text(encoding="utf-8"))["scripts"]}
-    ledger = ApiBudgetLedgerV2(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl", hard_stop=max_budget_total)
+    reserve_caps = _resolve_reserve_caps(out_root, reserve_reallocation_addendum)
+    ledger = ApiBudgetLedgerV2(
+        out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl",
+        hard_stop=max_budget_total,
+        reserve_caps=reserve_caps,
+    )
     log_path = out_root / "PRIVATE_EVAL" / "gemini_grand_final_6perm.jsonl"
     done = {r["slot_id"]: r for r in _read_jsonl(log_path)}
 
@@ -1418,7 +1617,7 @@ def prod_16_eval_grand_final_gemini(out_root: pathlib.Path, model: str, max_outp
             if dry_run:
                 ranked = sorted(perm, key=lambda d: -int(hashlib.sha256(sc_c[d]["script_text"].encode()).hexdigest()[:8], 16))
                 return {"parsed": {"ranking": ranked}}
-            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3, thinking_budget=thinking_budget)
             try:
                 validated = parse_and_validate_chatgpt_rankings(raw_res["parsed"], perm)
             except ChatGPTImportError as exc:
@@ -1782,9 +1981,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", default=DEFAULT_MODEL)
     p.add_argument("--seed", type=int, default=DEFAULT_SEED)
     p.add_argument("--max-output-tokens", type=int, default=DEFAULT_MAX_OUTPUT_TOKENS)
+    p.add_argument("--thinking-budget", type=int, default=DEFAULT_THINKING_BUDGET)
     p.add_argument("--max-budget-total", type=int, default=HARD_STOP_TOTAL)
+    p.add_argument("--reserve-reallocation-addendum", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args(argv)
+    tb_arg = args.thinking_budget if args.thinking_budget > 0 else None
+    rr_arg = bool(args.reserve_reallocation_addendum)
 
     if args.mode == "gate-d":
         res = run_gate_d_calibration()
@@ -1799,35 +2002,35 @@ def main(argv: list[str] | None = None) -> int:
         elif m == "init-preflight":
             res = prod_01_init_preflight(args.out_root, seed=args.seed, v1_run_root=args.v1_run_root)
         elif m == "qualify":
-            res = prod_02_qualify(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run)
+            res = prod_02_qualify(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run, thinking_budget=tb_arg, reserve_reallocation_addendum=rr_arg)
         elif m == "generate-blueprints":
-            res = prod_03_generate_blueprints(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run)
+            res = prod_03_generate_blueprints(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run, thinking_budget=tb_arg, reserve_reallocation_addendum=rr_arg)
         elif m == "generate-semi":
-            res = prod_04_generate_semi(args.out_root, args.model, args.seed, args.max_output_tokens, args.max_budget_total, args.dry_run)
+            res = prod_04_generate_semi(args.out_root, args.model, args.seed, args.max_output_tokens, args.max_budget_total, args.dry_run, thinking_budget=tb_arg, reserve_reallocation_addendum=rr_arg)
         elif m == "eval-semi-gemini":
-            res = prod_05_eval_semi_gemini(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run)
+            res = prod_05_eval_semi_gemini(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run, thinking_budget=tb_arg, reserve_reallocation_addendum=rr_arg)
         elif m == "select-direct8":
             res = prod_06_select_direct8(args.out_root, args.chatgpt_semi_dir)
         elif m == "eval-wildcard-ai":
-            res = prod_07_eval_wildcard_ai(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run)
+            res = prod_07_eval_wildcard_ai(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run, thinking_budget=tb_arg, reserve_reallocation_addendum=rr_arg)
         elif m == "prepare-wildcard-human":
             res = prod_08_prepare_wildcard_human(args.out_root, seed=args.seed)
         elif m == "lock-human-wildcard":
             res = prod_09_lock_human_wildcard(args.out_root)
         elif m == "generate-final-r1":
-            res = prod_10_generate_final_r1(args.out_root, args.model, args.seed, args.max_output_tokens, args.max_budget_total, args.dry_run)
+            res = prod_10_generate_final_r1(args.out_root, args.model, args.seed, args.max_output_tokens, args.max_budget_total, args.dry_run, thinking_budget=tb_arg, reserve_reallocation_addendum=rr_arg)
         elif m == "lock-human-r1":
             res = prod_11_lock_human_r1(args.out_root)
         elif m == "eval-final-r1-gemini":
-            res = prod_12_eval_final_r1_gemini(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run)
+            res = prod_12_eval_final_r1_gemini(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run, thinking_budget=tb_arg, reserve_reallocation_addendum=rr_arg)
         elif m == "select-grand-final":
             res = prod_13_select_grand_final(args.out_root)
         elif m == "generate-grand-final":
-            res = prod_14_generate_grand_final(args.out_root, args.model, args.seed, args.max_output_tokens, args.max_budget_total, args.dry_run)
+            res = prod_14_generate_grand_final(args.out_root, args.model, args.seed, args.max_output_tokens, args.max_budget_total, args.dry_run, thinking_budget=tb_arg, reserve_reallocation_addendum=rr_arg)
         elif m == "lock-human-grand-final":
             res = prod_15_lock_human_grand_final(args.out_root)
         elif m == "eval-grand-final-gemini":
-            res = prod_16_eval_grand_final_gemini(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run)
+            res = prod_16_eval_grand_final_gemini(args.out_root, args.model, args.max_output_tokens, args.max_budget_total, args.dry_run, thinking_budget=tb_arg, reserve_reallocation_addendum=rr_arg)
         else:
             res = prod_17_finalize(args.out_root, seed=args.seed)
 
