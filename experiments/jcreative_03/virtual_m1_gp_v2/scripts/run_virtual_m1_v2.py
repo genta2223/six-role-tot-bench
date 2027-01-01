@@ -507,8 +507,13 @@ def _mk_mock_blueprint(duo: dict[str, Any], slot_round: str, topic_info: dict[st
     }
 
 
-def _mk_mock_script(bp: dict[str, Any], duo: dict[str, Any], seq: int) -> dict[str, Any]:
-    plan = bp["primary_plan"]
+def _mk_mock_script(
+    bp: dict[str, Any],
+    duo: dict[str, Any],
+    seq: int,
+    plan_override: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    plan = plan_override if plan_override is not None else get_active_plan(bp)
     turns: list[dict[str, str]] = []
     n_turns = 32 if bp["slot_round"] == "A" else 36
     for t in range(n_turns):
@@ -754,6 +759,116 @@ def _build_script_prompt(
         f"【厳密JSONスキーマ例】\n{json.dumps(schema_example, ensure_ascii=False)}\n"
         "Markdownフェンスや前置きは不要。純粋なJSONオブジェクトのみ出力せよ。"
     )
+
+
+def _build_script_repair_prompt(
+    bp: dict[str, Any],
+    duo: dict[str, Any],
+    slot_round: str,
+    avoid_axes: list[str],
+    hard_gates: list[str],
+    alt_plan: dict[str, Any] | None = None,
+) -> str:
+    """Build CDOI conflict repair prompt using unused alt_plan & abstract structural avoidance cues only (zero opponent leak)."""
+    prof = extract_generator_profile(duo)
+    plan = alt_plan if alt_plan is not None else get_active_plan(bp)
+    strat = str(duo["strategy"])
+    strat_guide = STRATEGY_REVISION_GUIDANCE.get(strat, STRATEGY_REVISION_GUIDANCE["S0_DIRECT"])
+    len_guide = "900〜1,200字（32〜38ターン目安）" if slot_round == "A" else "1,100〜1,400字（34〜42ターン目安）"
+    schema_example = {
+        "script_id": f"SC_{bp['duo_id']}_{slot_round}",
+        "duo_id": bp["duo_id"],
+        "slot_round": slot_round,
+        "topic_leaf_id": bp["topic_leaf_id"],
+        "turns": [
+            {"speaker": "A", "text": "別構成・別切り口の自然な掛け合い台詞"},
+            {"speaker": "B", "text": "相手の台詞へのテンポ良い返し"},
+        ],
+        "metadata_features": {
+            "premise": "40〜80字以内の新しい前提・設定要約",
+            "progression": "40〜80字以内の新しい展開ステップ要約",
+            "punchline": "40〜80字以内の新しいオチの仕組み要約",
+            "techniques": list(plan.get("declared_techniques") or [duo["technique_profile"]["assigned"]["primary"]]),
+            "turn_rhythm": 36,
+        },
+    }
+    plan_label = "未使用代替企画（alt_plan・優先採用）" if alt_plan is not None else "別切り口再構成用設計票"
+    avoid_block = "、".join(avoid_axes) if avoid_axes else "前提・展開・オチの構造全般"
+    hg_line = f"\n- 検知された重複ゲート: {', '.join(hard_gates)}" if hard_gates else ""
+    return (
+        f"あなたは日本語の漫才台本作家です。演目{slot_round}の台本について、他作品との構造重複を解消するため、"
+        "完全に別の構成・別の切り口で書き直し、JSONのみで出力してください。\n"
+        "【厳守制約】\n"
+        f"1. 本文長は {len_guide}。話者ラベルは必ず \"A\" と \"B\" の交互掛け合いとし、メタ情報やコンビ名は台詞に書かないこと。\n"
+        f"2. 重複回避すべき構造要素: {avoid_block}{hg_line}\n"
+        "   上記要素の切り口・展開順序・オチ機構を前稿から抜本的に刷新すること。\n"
+        f"3. 戦略方針（{strat}）: {strat_guide}\n"
+        "4. 以下のV1禁止7テンプレートは絶対に使用禁止:\n"
+        f"{_format_forbidden_templates_brief()}\n"
+        "5. script_text はローカルで turns から自動連結するため出力不要（turns と metadata_features を厳密に出力すること）。\n\n"
+        f"【コンビプロファイル】\n{json.dumps(prof, ensure_ascii=False)}\n\n"
+        f"【{plan_label}】\n{json.dumps(plan, ensure_ascii=False)}\n\n"
+        f"【厳密JSONスキーマ例】\n{json.dumps(schema_example, ensure_ascii=False)}\n"
+        "Markdownフェンスや前置きは不要。純粋なJSONオブジェクトのみ出力せよ。"
+    )
+
+
+def _describe_conflict_axes(components: dict[str, Any]) -> list[str]:
+    axis_map = [
+        ("q2_premise", "前提・設定の切り口（premise）"),
+        ("q3_progression", "展開ステップ（progression）"),
+        ("q4_punchline", "オチの仕組み（punchline）"),
+        ("q5_rhythm_and_technique", "使用技法・掛け合いリズム（techniques / turn_rhythm）"),
+        ("q1_surface", "表層フレーズ・語彙表現（surface）"),
+    ]
+    scored = [(float(components.get(k) or 0.0), label) for k, label in axis_map]
+    high = [label for score, label in scored if score >= 0.35]
+    if high:
+        return high
+    scored.sort(key=lambda x: -x[0])
+    return [label for _, label in scored[:2]]
+
+
+def _scan_round_cdoi(
+    new_list: list[dict[str, Any]],
+    past_scripts: list[dict[str, Any]],
+) -> tuple[dict[str, float], list[dict[str, Any]], list[dict[str, Any]]]:
+    cdoi_pairs: dict[str, float] = {}
+    new_conflicts: list[dict[str, Any]] = []
+    past_conflicts: list[dict[str, Any]] = []
+
+    for sa, sb in itertools.combinations(new_list, 2):
+        cr = compute_cdoi_pair(sa, sb)
+        if cr["cdoi_unrounded"] is not None:
+            cdoi_pairs[f"{sa['duo_id']}__{sb['duo_id']}"] = float(cr["cdoi_unrounded"])
+        if cr["status"] != "PASS":
+            new_conflicts.append(
+                {
+                    "duo_a": sa["duo_id"],
+                    "duo_b": sb["duo_id"],
+                    "script_a": sa["script_id"],
+                    "script_b": sb["script_id"],
+                    "cdoi": cr["cdoi_unrounded"],
+                    "components": cr.get("components") or {},
+                    "hard_gate_triggers": list(cr.get("hard_gate_triggers") or []),
+                }
+            )
+
+    for sn in new_list:
+        for sp in past_scripts:
+            cr = compute_cdoi_pair(sn, sp)
+            if cr["status"] != "PASS":
+                past_conflicts.append(
+                    {
+                        "duo_id": sn["duo_id"],
+                        "script_id": sn["script_id"],
+                        "other_script_id": sp["script_id"],
+                        "cdoi": cr["cdoi_unrounded"],
+                        "components": cr.get("components") or {},
+                        "hard_gate_triggers": list(cr.get("hard_gate_triggers") or []),
+                    }
+                )
+    return cdoi_pairs, new_conflicts, past_conflicts
 
 
 def _normalize_script_payload(parsed: Any, bp: dict[str, Any], duo: dict[str, Any]) -> dict[str, Any]:
@@ -1121,21 +1236,123 @@ def _generate_scripts_for_round(
             _append_jsonl_lf(prog_path, sc)
             done[did] = sc
 
-    # CDOI_V1_LIGHT check across new scripts & against past scripts (never mutating past scored scripts!)
-    new_list = [done[d] for d in target_duo_ids]
-    cdoi_pairs: dict[str, float] = {}
-    for sa, sb in itertools.combinations(new_list, 2):
-        cr = compute_cdoi_pair(sa, sb)
-        if cr["status"] != "PASS":
-            raise V2StateGuardError(f"CDOI_FAILED:{sa['script_id']}:{sb['script_id']}")
-        cdoi_pairs[f"{sa['duo_id']}__{sb['duo_id']}"] = float(cr["cdoi_unrounded"])
-    for sn in new_list:
-        for sp in past_scripts:
-            cr = compute_cdoi_pair(sn, sp)
-            if cr["status"] != "PASS":
-                raise V2StateGuardError(f"CDOI_PAST_FAILED:{sn['script_id']}:{sp['script_id']}")
+    # CDOI_V1_LIGHT check across new scripts & against past scripts with bounded script_repair resolution loop
+    # (past_scripts are strictly immutable; scripts_{slot_round}_progress.jsonl is strictly append-only)
+    max_repairs_per_duo = 2
+    repair_attempts: dict[str, int] = {}
+    cdoi_repairs: list[dict[str, Any]] = []
 
-    _write_json_lf(out_root / "PRIVATE_SOURCE" / f"scripts_{slot_round}.json", {"scripts": new_list, "cdoi_pairs": cdoi_pairs})
+    while True:
+        new_list = [done[d] for d in target_duo_ids]
+        cdoi_pairs, new_conflicts, past_conflicts = _scan_round_cdoi(new_list, past_scripts)
+        if not past_conflicts and not new_conflicts:
+            break
+
+        # 1. Pick single repair target (PAST conflict always targets new duo_id; NEW conflict targets highest degree then lexicographically largest duo_id)
+        if past_conflicts:
+            conflict_type = "PAST"
+            counts: dict[str, int] = {}
+            for c in past_conflicts:
+                counts[c["duo_id"]] = counts.get(c["duo_id"], 0) + 1
+            eligible = [d for d in counts if repair_attempts.get(d, 0) < max_repairs_per_duo]
+            if not eligible:
+                c0 = past_conflicts[0]
+                raise V2StateGuardError(f"CDOI_PAST_FAILED:{c0['script_id']}:{c0['other_script_id']}")
+            target_did = max(eligible, key=lambda d: (counts[d], d))
+            rel_conflicts = [c for c in past_conflicts if c["duo_id"] == target_did]
+            partner_ids = [c["other_script_id"] for c in rel_conflicts]
+        else:
+            conflict_type = "NEW"
+            counts = {}
+            for c in new_conflicts:
+                counts[c["duo_a"]] = counts.get(c["duo_a"], 0) + 1
+                counts[c["duo_b"]] = counts.get(c["duo_b"], 0) + 1
+            eligible = [d for d in counts if repair_attempts.get(d, 0) < max_repairs_per_duo]
+            if not eligible:
+                c0 = new_conflicts[0]
+                raise V2StateGuardError(f"CDOI_FAILED:{c0['script_a']}:{c0['script_b']}")
+            target_did = max(eligible, key=lambda d: (counts[d], d))
+            rel_conflicts = [c for c in new_conflicts if target_did in (c["duo_a"], c["duo_b"])]
+            partner_ids = [c["script_b"] if c["duo_a"] == target_did else c["script_a"] for c in rel_conflicts]
+
+        before_cdois = [float(c["cdoi"]) for c in rel_conflicts if c["cdoi"] is not None]
+        before_cdoi = round(max(before_cdois), 4) if before_cdois else None
+
+        # Aggregate abstract conflict axes & hard gate codes (zero opponent text or stage name!)
+        avoid_axes: list[str] = []
+        hard_gates: list[str] = []
+        for c in rel_conflicts:
+            for ax in _describe_conflict_axes(c["components"]):
+                if ax not in avoid_axes:
+                    avoid_axes.append(ax)
+            for hg in c["hard_gate_triggers"]:
+                if hg not in hard_gates:
+                    hard_gates.append(hg)
+
+        attempt = repair_attempts.get(target_did, 0) + 1
+        repair_attempts[target_did] = attempt
+        bp = bp_by_key[(target_did, slot_round)]
+        duo = duo_by_id[target_did]
+
+        # Select an unused alt_plan if available in blueprints_48.json
+        active_idx = int(bp.get("active_plan_index", 0))
+        alts = bp.get("alt_plans") or []
+        unused_alt_indices = [i for i in range(1, len(alts) + 1) if i != active_idx]
+        chosen_alt_idx = unused_alt_indices[attempt - 1] if (attempt - 1) < len(unused_alt_indices) else None
+        chosen_alt_plan = alts[chosen_alt_idx - 1] if chosen_alt_idx is not None else None
+        bp_for_norm = dict(bp, active_plan_index=chosen_alt_idx) if chosen_alt_idx is not None else bp
+
+        existing_sids = {str(r.get("slot_id", "")) for r in ledger.read_rows()}
+        sid_num = attempt
+        while f"REPAIR_{slot_round}_{target_did}_{sid_num}" in existing_sids:
+            sid_num += 1
+        repair_sid = f"REPAIR_{slot_round}_{target_did}_{sid_num}"
+
+        repair_prompt = _build_script_repair_prompt(
+            bp, duo, slot_round, avoid_axes=avoid_axes, hard_gates=hard_gates, alt_plan=chosen_alt_plan
+        )
+        seq_no = int(target_did.split("_D")[1]) + (0 if slot_round == "A" else (100 if slot_round == "B" else 200)) + 500 * attempt
+
+        def _inv_repair() -> dict[str, Any]:
+            if dry_run:
+                return {"parsed": _normalize_script_payload(_mk_mock_script(bp_for_norm, duo, seq_no, plan_override=chosen_alt_plan), bp_for_norm, duo)}
+            raw_res = _live_gemini_json_call(
+                model, repair_prompt, max_output_tokens=max_output_tokens, temperature=0.7, thinking_budget=thinking_budget
+            )
+            raw_res["parsed"] = _normalize_script_payload(raw_res["parsed"], bp_for_norm, duo)
+            return raw_res
+
+        res = _call_slot_with_ledger(ledger, stage_name, repair_sid, rem_base, _inv_repair, pool="script_repair")
+        repaired_sc = res["parsed"]
+        _append_jsonl_lf(prog_path, repaired_sc)
+        done[target_did] = repaired_sc
+
+        # Measure post-repair CDOI against previous conflicting partner(s) for audit log
+        all_by_sid = {s["script_id"]: s for s in [done[d] for d in target_duo_ids] + past_scripts}
+        after_vals: list[float] = []
+        for pid in partner_ids:
+            if pid in all_by_sid:
+                cr_after = compute_cdoi_pair(repaired_sc, all_by_sid[pid])
+                if cr_after["cdoi_unrounded"] is not None:
+                    after_vals.append(float(cr_after["cdoi_unrounded"]))
+        after_cdoi = round(max(after_vals), 4) if after_vals else None
+        cdoi_repairs.append(
+            {
+                "script_id": repaired_sc["script_id"],
+                "duo_id": target_did,
+                "attempt": attempt,
+                "slot_id": repair_sid,
+                "conflict_type": conflict_type,
+                "used_alt_plan_index": chosen_alt_idx,
+                "cdoi_before": before_cdoi,
+                "cdoi_after": after_cdoi,
+            }
+        )
+
+    _write_json_lf(
+        out_root / "PRIVATE_SOURCE" / f"scripts_{slot_round}.json",
+        {"scripts": new_list, "cdoi_pairs": cdoi_pairs, "cdoi_repairs": cdoi_repairs},
+    )
     return done
 
 

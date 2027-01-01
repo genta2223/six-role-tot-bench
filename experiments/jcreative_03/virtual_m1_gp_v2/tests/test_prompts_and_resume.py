@@ -19,14 +19,18 @@ from run_virtual_m1_v2 import (  # noqa: E402
     ApiBudgetLedgerV2,
     V2StateGuardError,
     V2TransientApiError,
+    _append_jsonl_lf,
     _build_abs100_eval_prompt,
     _build_blueprint_prompt,
     _build_grand_final_eval_prompt,
     _build_live_generate_content_config,
     _build_pairwise_eval_prompt,
     _build_script_prompt,
+    _build_script_repair_prompt,
     _build_wildcard_eval_prompt,
+    _generate_scripts_for_round,
     _mk_mock_blueprint,
+    _mk_mock_script,
     _normalize_abs100_result,
     _normalize_duo_blueprints,
     _normalize_pairwise_result,
@@ -322,3 +326,88 @@ def test_08_reserve_reallocation_addendum_preserves_25_and_250_and_allows_tech_1
     # With addendum: 10th tech_recovery succeeds and writes incident_addendum_v2.json
     _expect(main(["--mode", "generate-blueprints", *base_args, "--reserve-reallocation-addendum"]) == 0, "CLI addendum resume failed")
     _expect((cli_root / "PRIVATE_KEY" / "incident_addendum_v2.json").is_file(), "CLI addendum must write incident_addendum_v2.json")
+
+
+def test_09_cdoi_new_vs_new_conflict_repairs_single_target_and_appends_progress(tmp_path: pathlib.Path) -> None:
+    out_root = tmp_path / "cdoi_new_repair"
+    base_args = ["--out-root", str(out_root), "--seed", "20270101", "--dry-run"]
+    _expect(main(["--mode", "init-preflight", *base_args]) == 0, "init-preflight failed")
+    _expect(main(["--mode", "qualify", *base_args]) == 0, "qualify failed")
+    _expect(main(["--mode", "generate-blueprints", *base_args]) == 0, "generate-blueprints failed")
+
+    reg = json.loads((out_root / "PRIVATE_KEY" / "duo_registry.json").read_text(encoding="utf-8"))
+    duo_by_id = {d["duo_id"]: d for d in reg["duos"]}
+    bps = json.loads((out_root / "PRIVATE_SOURCE" / "blueprints_48.json").read_text(encoding="utf-8"))["blueprints"]
+    bp_by_key = {(b["duo_id"], b["slot_round"]): b for b in bps}
+
+    # Verify repair prompt does not leak opponent stage name or text
+    rp = _build_script_repair_prompt(
+        bp_by_key[("V2_D09", "B")],
+        duo_by_id["V2_D09"],
+        "B",
+        avoid_axes=["前提・設定の切り口（premise）"],
+        hard_gates=["CALIBRATED_PREMISE_AND_PUNCHLINE_HIGH_OVERLAP"],
+        alt_plan=bp_by_key[("V2_D09", "B")]["alt_plans"][0],
+    )
+    _expect(duo_by_id["V2_D03"]["stage_name"] not in rp, "Repair prompt must never include opponent stage_name")
+    _expect("1,100〜1,400字" in rp and "alt_plan" in rp, "Repair prompt must include length target and alt_plan")
+
+    # Seed scripts_B_progress.jsonl with colliding SC_V2_D03_B & SC_V2_D09_B
+    sc_d03 = _mk_mock_script(bp_by_key[("V2_D03", "B")], duo_by_id["V2_D03"], 103)
+    sc_d09_colliding = dict(sc_d03, script_id="SC_V2_D09_B", duo_id="V2_D09", topic_leaf_id=bp_by_key[("V2_D09", "B")]["topic_leaf_id"])
+    prog_path = out_root / "PRIVATE_SOURCE" / "scripts_B_progress.jsonl"
+    _append_jsonl_lf(prog_path, sc_d03)
+    _append_jsonl_lf(prog_path, sc_d09_colliding)
+    orig_lines = prog_path.read_text(encoding="utf-8").splitlines()
+
+    done = _generate_scripts_for_round(
+        out_root, "B", ["V2_D03", "V2_D09"], "gen_scripts_b", "gemini-4-helium", 8192, 250, True, past_scripts=[]
+    )
+    after_lines = prog_path.read_text(encoding="utf-8").splitlines()
+    _expect(after_lines[:2] == orig_lines and len(after_lines) == 3, f"Progress JSONL must be append-only (2->3), got {len(after_lines)}")
+    _expect(done["V2_D03"]["script_text"] == sc_d03["script_text"], "Non-target V2_D03 must remain untouched")
+    _expect(done["V2_D09"]["script_text"] != sc_d09_colliding["script_text"], "Target V2_D09 must be repaired")
+
+    sc_doc = json.loads((out_root / "PRIVATE_SOURCE" / "scripts_B.json").read_text(encoding="utf-8"))
+    repairs = sc_doc.get("cdoi_repairs") or []
+    _expect(len(repairs) == 1 and repairs[0]["duo_id"] == "V2_D09" and repairs[0]["conflict_type"] == "NEW", f"Bad repairs: {repairs}")
+    _expect(repairs[0]["slot_id"] == "REPAIR_B_V2_D09_1" and repairs[0]["used_alt_plan_index"] == 1, f"Bad repair slot: {repairs}")
+
+    ledger_rows = _read_jsonl(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl")
+    sr_rows = [r for r in ledger_rows if r.get("pool") == "script_repair"]
+    _expect(len(sr_rows) == 1 and sr_rows[0]["slot_id"] == "REPAIR_B_V2_D09_1", f"Expected 1 script_repair ledger row, got {sr_rows}")
+
+
+def test_10_cdoi_past_conflict_repairs_only_new_script_and_leaves_past_immutable(tmp_path: pathlib.Path) -> None:
+    out_root = tmp_path / "cdoi_past_repair"
+    base_args = ["--out-root", str(out_root), "--seed", "20270101", "--dry-run"]
+    _expect(main(["--mode", "init-preflight", *base_args]) == 0, "init-preflight failed")
+    _expect(main(["--mode", "qualify", *base_args]) == 0, "qualify failed")
+    _expect(main(["--mode", "generate-blueprints", *base_args]) == 0, "generate-blueprints failed")
+
+    reg = json.loads((out_root / "PRIVATE_KEY" / "duo_registry.json").read_text(encoding="utf-8"))
+    duo_by_id = {d["duo_id"]: d for d in reg["duos"]}
+    bps = json.loads((out_root / "PRIVATE_SOURCE" / "blueprints_48.json").read_text(encoding="utf-8"))["blueprints"]
+    bp_by_key = {(b["duo_id"], b["slot_round"]): b for b in bps}
+
+    past_sc = _mk_mock_script(bp_by_key[("V2_D03", "A")], duo_by_id["V2_D03"], 3)
+    past_snapshot = json.dumps([past_sc], ensure_ascii=False, sort_keys=True)
+
+    # Seed new V2_D03 round-B script colliding with past round-A script, plus clean V2_D09 round-B script
+    colliding_new = dict(past_sc, script_id="SC_V2_D03_B", slot_round="B", topic_leaf_id=bp_by_key[("V2_D03", "B")]["topic_leaf_id"])
+    clean_d09 = _mk_mock_script(bp_by_key[("V2_D09", "B")], duo_by_id["V2_D09"], 109)
+    prog_path = out_root / "PRIVATE_SOURCE" / "scripts_B_progress.jsonl"
+    _append_jsonl_lf(prog_path, colliding_new)
+    _append_jsonl_lf(prog_path, clean_d09)
+
+    past_list = [past_sc]
+    done = _generate_scripts_for_round(
+        out_root, "B", ["V2_D03", "V2_D09"], "gen_scripts_b", "gemini-4-helium", 8192, 250, True, past_scripts=past_list
+    )
+    _expect(json.dumps(past_list, ensure_ascii=False, sort_keys=True) == past_snapshot, "Past scripts MUST remain strictly immutable")
+    _expect(done["V2_D03"]["script_text"] != colliding_new["script_text"], "New V2_D03 must be repaired against past conflict")
+    _expect(done["V2_D09"]["script_text"] == clean_d09["script_text"], "Non-conflicting V2_D09 must remain untouched")
+
+    sc_doc = json.loads((out_root / "PRIVATE_SOURCE" / "scripts_B.json").read_text(encoding="utf-8"))
+    repairs = sc_doc.get("cdoi_repairs") or []
+    _expect(len(repairs) == 1 and repairs[0]["duo_id"] == "V2_D03" and repairs[0]["conflict_type"] == "PAST", f"Bad past repairs: {repairs}")
