@@ -60,3 +60,21 @@ def test_06_grand_final_3_reader_zero_leak() -> None:
     h = build_human_reader_html("最終決戦", "GRAND_FINAL", entries, "grand_final_ballot.json")
     ok, errs = validate_blind_zero_leak([h])
     _expect(ok, f"Grand final reader leak: {errs}")
+
+
+def test_07_human_reader_score_based_auto_ranking_and_tiebreak_ui() -> None:
+    entries = [{"blind_id": f"F9_{i:02d}", "script_text": f"A: 決勝台本{i}\nB: 返し{i}"} for i in range(1, 10)]
+    h = build_human_reader_html("決勝9組", "FINAL", entries, "round1_ballot.json", include_post_reveal_survey=True)
+    _expect('class="rank-in"' not in h, "Manual rank-in input must be removed in auto-ranking UI")
+    for marker in (
+        'class="score-in"',
+        'class="auto-rank-badge"',
+        'id="auto-rank-preview"',
+        'id="tie-guide"',
+        "computeAutoRanking",
+        "swapTie",
+        "round1_ballot.json",
+    ):
+        _expect(marker in h, f"Auto-ranking reader HTML missing marker: {marker}")
+    ok, errs = validate_blind_zero_leak([h])
+    _expect(ok, f"Auto-ranking reader leaked forbidden token: {errs}")
