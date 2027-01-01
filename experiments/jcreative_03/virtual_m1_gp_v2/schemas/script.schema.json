@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ScriptV2",
+  "type": "object",
+  "required": ["script_id", "duo_id", "slot_round", "topic_leaf_id", "turns", "metadata_features"],
+  "properties": {
+    "script_id": {"type": "string"},
+    "duo_id": {"type": "string"},
+    "slot_round": {"type": "string", "enum": ["A", "B", "C"]},
+    "topic_leaf_id": {"type": "string"},
+    "turns": {
+      "type": "array",
+      "minItems": 32,
+      "maxItems": 42,
+      "items": {
+        "type": "object",
+        "required": ["speaker", "text"],
+        "properties": {
+          "speaker": {"type": "string", "enum": ["A", "B"]},
+          "text": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "metadata_features": {
+      "type": "object",
+      "required": ["premise", "progression", "punchline", "techniques", "turn_rhythm"]
+    }
+  }
+}

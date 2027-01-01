@@ -1,0 +1,163 @@
+{
+  "schema_version": "JC03_VIRTUAL_M1_GP_V2_TOPIC_TAXONOMY_V1",
+  "mid_category_count": 12,
+  "minimum_leaves_per_category": 4,
+  "categories": [
+    {
+      "mid_id": "M01",
+      "name": "交通・移動",
+      "leaves": [
+        {"leaf_id": "M01_L01", "label": "夜行バスの座席リクライニング合意"},
+        {"leaf_id": "M01_L02", "label": "レンタサイクル返却ポートの満車巡回"},
+        {"leaf_id": "M01_L03", "label": "地方ローカル線の整理券と運賃表"},
+        {"leaf_id": "M01_L04", "label": "フェリー乗船待ちの車両誘導"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M01_R01", "label": "空港の保安検査トレー並び替え"}
+      ]
+    },
+    {
+      "mid_id": "M02",
+      "name": "食・外食",
+      "leaves": [
+        {"leaf_id": "M02_L01", "label": "回転寿司の注文レーン到着タイミング"},
+        {"leaf_id": "M02_L02", "label": "町中華の謎の日替わり定食略称"},
+        {"leaf_id": "M02_L03", "label": "食べ放題のラストオーダー逆算作戦"},
+        {"leaf_id": "M02_L04", "label": "パン屋のトング選びとトレー配置"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M02_R01", "label": "そば屋の薬味配分と蕎麦湯の作法"}
+      ]
+    },
+    {
+      "mid_id": "M03",
+      "name": "買い物・商業",
+      "leaves": [
+        {"leaf_id": "M03_L01", "label": "商店街の福引ガラガラ回転速度論"},
+        {"leaf_id": "M03_L02", "label": "古本屋の均一ワゴン掘り出し基準"},
+        {"leaf_id": "M03_L03", "label": "花屋のラッピング色と用途ヒアリング"},
+        {"leaf_id": "M03_L04", "label": "ホームセンターの木材カット寸法指定"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M03_R01", "label": "靴修理店の引き換え札と仕上がり確認"}
+      ]
+    },
+    {
+      "mid_id": "M04",
+      "name": "住まい・近所",
+      "leaves": [
+        {"leaf_id": "M04_L01", "label": "町内会の回覧板リレー遅延追跡"},
+        {"leaf_id": "M04_L02", "label": "アパートの宅配ボックス暗証番号忘れ"},
+        {"leaf_id": "M04_L03", "label": "合鍵ショップでの試し差し立ち会い"},
+        {"leaf_id": "M04_L04", "label": "引っ越し見積もりの段ボール数予想"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M04_R01", "label": "ベランダの物干し竿間隔調整"}
+      ]
+    },
+    {
+      "mid_id": "M05",
+      "name": "学校・学び",
+      "leaves": [
+        {"leaf_id": "M05_L01", "label": "図書館の予約本受け取り期限交渉"},
+        {"leaf_id": "M05_L02", "label": "自動車教習所のS字クランク助言"},
+        {"leaf_id": "M05_L03", "label": "英会話教室の初回レベル判定雑談"},
+        {"leaf_id": "M05_L04", "label": "料理教室の包丁持ち方と分量厳守"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M05_R01", "label": "書道教室の半紙文鎮ポジション"}
+      ]
+    },
+    {
+      "mid_id": "M06",
+      "name": "仕事・職場",
+      "leaves": [
+        {"leaf_id": "M06_L01", "label": "会議室のホワイトボード消し忘れ責任"},
+        {"leaf_id": "M06_L02", "label": "名刺交換の同時差し出し高さ競争"},
+        {"leaf_id": "M06_L03", "label": "出張精算の領収書但し書き審査"},
+        {"leaf_id": "M06_L04", "label": "社内備品のボールペン貸出台帳"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M06_R01", "label": "複合機の紙詰まり解除手順書"}
+      ]
+    },
+    {
+      "mid_id": "M07",
+      "name": "健康・身体",
+      "leaves": [
+        {"leaf_id": "M07_L01", "label": "健康診断の視力検査ランドルト環推測"},
+        {"leaf_id": "M07_L02", "label": "整体院の『痛気持ちいい』尺度合わせ"},
+        {"leaf_id": "M07_L03", "label": "銭湯の電気風呂挑戦と番台アドバイス"},
+        {"leaf_id": "M07_L04", "label": "ランニング初心者のシューズ相談"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M07_R01", "label": "人間ドックの検査着ロッカー鍵管理"}
+      ]
+    },
+    {
+      "mid_id": "M08",
+      "name": "娯楽・趣味",
+      "leaves": [
+        {"leaf_id": "M08_L01", "label": "プラネタリウムの解説音声と睡魔対策"},
+        {"leaf_id": "M08_L02", "label": "釣り堀の貸し竿カウンターと釣果申告"},
+        {"leaf_id": "M08_L03", "label": "将棋道場の対局時計押し忘れ裁定"},
+        {"leaf_id": "M08_L04", "label": "ボウリング場の貸し靴サイズ微調整"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M08_R01", "label": "美術館の音声ガイド番号押し間違い"}
+      ]
+    },
+    {
+      "mid_id": "M09",
+      "name": "季節・行事",
+      "leaves": [
+        {"leaf_id": "M09_L01", "label": "花見のブルーシート四隅固定当番"},
+        {"leaf_id": "M09_L02", "label": "夏祭りの金魚すくいポイ角度理論"},
+        {"leaf_id": "M09_L03", "label": "初詣のおみくじ結び場所選定"},
+        {"leaf_id": "M09_L04", "label": "学園祭の焼きそば屋台シフト交代"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M09_R01", "label": "節分の豆まき回収効率会議"}
+      ]
+    },
+    {
+      "mid_id": "M10",
+      "name": "人間関係・連絡",
+      "leaves": [
+        {"leaf_id": "M10_L01", "label": "グループチャットの既読タイミング調整"},
+        {"leaf_id": "M10_L02", "label": "同窓会の幹事引き継ぎと出欠催促"},
+        {"leaf_id": "M10_L03", "label": "お土産の配り順と個数カウント"},
+        {"leaf_id": "M10_L04", "label": "写真館での集合写真立ち位置交渉"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M10_R01", "label": "結婚式の余興打ち合わせ役割分担"}
+      ]
+    },
+    {
+      "mid_id": "M11",
+      "name": "公共・手続き",
+      "leaves": [
+        {"leaf_id": "M11_L01", "label": "市役所の申請書見本と実記入の差"},
+        {"leaf_id": "M11_L02", "label": "郵便局の記念切手窓口と封筒重量"},
+        {"leaf_id": "M11_L03", "label": "免許更新の証明写真やり直し判断"},
+        {"leaf_id": "M11_L04", "label": "公民館の卓球台予約抽選ルール"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M11_R01", "label": "落とし物センターの特徴聞き取り"}
+      ]
+    },
+    {
+      "mid_id": "M12",
+      "name": "SF・架空設定",
+      "leaves": [
+        {"leaf_id": "M12_L01", "label": "火星移住区初の町内運動会種目決め"},
+        {"leaf_id": "M12_L02", "label": "透明人間の証明写真撮影ブース対応"},
+        {"leaf_id": "M12_L03", "label": "宇宙エレベーター定期券の区間変更"},
+        {"leaf_id": "M12_L04", "label": "魔法道具店の保証書と修理受付基準"}
+      ],
+      "reserve_leaves": [
+        {"leaf_id": "M12_R01", "label": "タイムカプセル開封立会人の資格審査"}
+      ]
+    }
+  ]
+}

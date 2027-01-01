@@ -1,0 +1,128 @@
+{
+  "schema_version": "JC03_VIRTUAL_M1_GP_V2_RULES_V1",
+  "spec_id": "JC03_VIRTUAL_M1_GP_V2_FINAL_SPEC_V1",
+  "plan_id": "PLAN_B_9_WILDCARD_2_PLUS_1",
+  "audit_reference": "INDEPENDENT-JC03-VIRTUAL-M1-V2-FINAL-SPEC-AUDIT",
+  "roster": {
+    "total_duos": 16,
+    "v1_veterans": 8,
+    "v2_rookies": 8,
+    "auto_seeds": 0,
+    "engines": ["E1", "E2", "E3", "E4"],
+    "strategies": ["S0_DIRECT", "S1_IMPLICIT", "S2_SIX_ROLE", "S3_CALLBACK"],
+    "v1_inherited_cells": [
+      ["E1", "S0_DIRECT"],
+      ["E1", "S1_IMPLICIT"],
+      ["E2", "S1_IMPLICIT"],
+      ["E2", "S2_SIX_ROLE"],
+      ["E3", "S2_SIX_ROLE"],
+      ["E3", "S3_CALLBACK"],
+      ["E4", "S0_DIRECT"],
+      ["E4", "S3_CALLBACK"]
+    ],
+    "technique_draw_weights": {
+      "primary": 0.45,
+      "secondary": 0.30,
+      "curveball": 0.15,
+      "free": 0.10
+    },
+    "enforce_technique_quota": false
+  },
+  "semifinal": {
+    "blocks": ["A", "B", "C", "D"],
+    "duos_per_block": 4,
+    "direct_qualifiers_per_block": 2,
+    "eliminated_total": 8,
+    "gemini_pairwise_api": 48,
+    "chatgpt_reverse_chats": 8,
+    "rank_weights": {
+      "gemini": 0.5,
+      "chatgpt": 0.5
+    },
+    "block_rank_sum": 10.0,
+    "block_points_sum": 6.0
+  },
+  "wildcard": {
+    "ai_re_eval_pool": 8,
+    "ai_top_k": 2,
+    "distinctiveness_slots": 1,
+    "human_shortlist_size": 3,
+    "human_winner_count": 1,
+    "distinctiveness_formula": "100 - (0.60 * max_CDOI + 0.40 * mean_top3_CDOI)",
+    "distinctiveness_ai_rank_floor": null,
+    "judge_gap_diagnostic_only": true,
+    "disclose_slot_origin_to_human": false,
+    "re_eval_rank_sum": 36.0
+  },
+  "final": {
+    "finalists_n": 9,
+    "official_formula": "100 * sum_j w_j * (N - rank_j) / (N - 1)",
+    "official_weights": {
+      "gemini": 0.3333333333333333,
+      "chatgpt": 0.3333333333333333,
+      "human": 0.3333333333333333
+    },
+    "shadow_weights_human_balanced": {
+      "gemini": 0.25,
+      "chatgpt": 0.25,
+      "human": 0.50
+    },
+    "block_rank_sum": 45.0,
+    "gemini_pairs": 36,
+    "gemini_slots_abba": 72,
+    "gemini_points_sum": 36.0,
+    "official_points_sum": 450.0,
+    "chatgpt_center_fixed_position_1based": 5,
+    "grand_final_advancers": 3
+  },
+  "grand_final": {
+    "finalists_n": 3,
+    "carry_over_points": false,
+    "gemini_permutations": 6,
+    "chatgpt_reverse_chats": 2,
+    "human_votes": 1,
+    "majority_threshold": 2
+  },
+  "script_constraints": {
+    "min_spoken_chars": 1100,
+    "max_spoken_chars": 1400,
+    "target_spoken_chars": 1250,
+    "min_turns": 32,
+    "max_turns": 42,
+    "max_stage_directions": 0,
+    "max_ellipses": 6,
+    "allow_blank_line_theatrics": false
+  },
+  "states_30": [
+    "INIT",
+    "GATE_C_RESOLVED",
+    "GATE_D_CALIBRATED",
+    "REGISTRY_BUILT",
+    "BLOCKS_ALLOCATED",
+    "TOPICS_ASSIGNED",
+    "BLUEPRINTS_GENERATED",
+    "BLUEPRINTS_CONFLICTS_RESOLVED",
+    "BLUEPRINTS_LOCKED",
+    "SCRIPTS_A_GENERATED",
+    "SCRIPTS_A_CDOI_PASSED",
+    "SEMIFINAL_GEMINI_EVAL_DONE",
+    "SEMIFINAL_CHATGPT_IMPORTED",
+    "SEMIFINAL_RESULTS_LOCKED",
+    "WILDCARD_AI_REEVAL_DONE",
+    "WILDCARD_SHORTLIST_LOCKED",
+    "WILDCARD_HUMAN_BLIND_EXPORTED",
+    "WILDCARD_HUMAN_BALLOT_LOCKED",
+    "WILDCARD_WINNER_LOCKED",
+    "SCRIPTS_B_GENERATED",
+    "SCRIPTS_B_CDOI_PASSED",
+    "FINAL_HUMAN_BLIND_EXPORTED",
+    "FINAL_HUMAN_BALLOT_LOCKED",
+    "FINAL_GEMINI_EVAL_DONE",
+    "FINAL_CHATGPT_IMPORTED",
+    "FINAL_RESULTS_LOCKED",
+    "SCRIPTS_C_GENERATED",
+    "GRAND_FINAL_HUMAN_BALLOT_LOCKED",
+    "GRAND_FINAL_AI_EVAL_DONE",
+    "SEALED"
+  ]
+}

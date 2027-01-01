@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BlueprintV2",
+  "type": "object",
+  "required": [
+    "blueprint_id", "duo_id", "slot_round", "topic_mid_id", "topic_leaf_id",
+    "primary_plan", "alt_plans", "active_plan_index"
+  ],
+  "properties": {
+    "blueprint_id": {"type": "string"},
+    "duo_id": {"type": "string"},
+    "slot_round": {"type": "string", "enum": ["A", "B", "C"]},
+    "topic_mid_id": {"type": "string"},
+    "topic_leaf_id": {"type": "string"},
+    "active_plan_index": {"type": "integer", "minimum": 0, "maximum": 2},
+    "primary_plan": {
+      "type": "object",
+      "required": ["core_idea", "abnormal_rule", "escalation_steps", "punchline_structure", "declared_techniques"]
+    },
+    "alt_plans": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2
+    }
+  }
+}

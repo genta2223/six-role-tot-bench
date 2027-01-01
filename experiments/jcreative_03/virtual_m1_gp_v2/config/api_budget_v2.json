@@ -1,0 +1,25 @@
+{
+  "schema_version": "JC03_VIRTUAL_M1_GP_V2_API_BUDGET_V1",
+  "hard_stop_total": 250,
+  "mandatory_total": 225,
+  "reserve_total": 25,
+  "reserve_pools": {
+    "blueprint_regen": 4,
+    "script_repair": 12,
+    "tech_recovery": 9
+  },
+  "stage_mandatory_costs": [
+    {"stage": "qualify", "cost": 16},
+    {"stage": "gen_blueprints", "cost": 16},
+    {"stage": "gen_scripts_a", "cost": 32},
+    {"stage": "eval_semifinal_gemini", "cost": 48},
+    {"stage": "eval_wildcard_gemini", "cost": 2},
+    {"stage": "gen_scripts_b", "cost": 18},
+    {"stage": "eval_final_gemini", "cost": 72},
+    {"stage": "gen_scripts_c", "cost": 6},
+    {"stage": "eval_grand_final_gemini", "cost": 6},
+    {"stage": "eval_abs100_final", "cost": 9}
+  ],
+  "local_reparse_api_cost": 0,
+  "enforce_mandatory_headroom_guard": true
+}

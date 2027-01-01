@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HumanBallotV2",
+  "type": "object",
+  "required": ["round_stage", "ballots"],
+  "properties": {
+    "round_stage": {"type": "string", "enum": ["WILDCARD", "FINAL", "GRAND_FINAL"]},
+    "selected_winner_id": {"type": "string"},
+    "post_reveal_survey": {
+      "type": "object",
+      "properties": {
+        "recognized_v1_veterans": {"type": "array", "items": {"type": "string"}},
+        "suspected_wildcard_origin": {"type": "object"},
+        "free_feedback": {"type": "string"}
+      }
+    },
+    "ballots": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["blind_id", "rank", "secondary_ratings"],
+        "properties": {
+          "blind_id": {"type": "string"},
+          "rank": {"type": "integer", "minimum": 1},
+          "score_100": {"type": "integer", "minimum": 0, "maximum": 100},
+          "comment": {"type": "string"},
+          "secondary_ratings": {
+            "type": "object",
+            "required": ["humor", "duo_identity", "deja_vu", "naturalness", "want_more"],
+            "properties": {
+              "humor": {"type": "integer", "minimum": 0, "maximum": 4},
+              "duo_identity": {"type": "integer", "minimum": 0, "maximum": 4},
+              "deja_vu": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 4}, {"type": "string", "const": "NOT_APPLICABLE"}]},
+              "naturalness": {"type": "integer", "minimum": 0, "maximum": 4},
+              "want_more": {"type": "integer", "minimum": 0, "maximum": 4}
+            }
+          }
+        }
+      }
+    }
+  }
+}

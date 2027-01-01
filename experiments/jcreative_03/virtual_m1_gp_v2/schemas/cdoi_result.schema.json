@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CDOIResultV1Light",
+  "type": "object",
+  "required": ["pair_id", "cdoi_unrounded", "status", "components", "hard_gate_triggers"],
+  "properties": {
+    "pair_id": {"type": "string"},
+    "cdoi_unrounded": {"type": ["number", "null"], "minimum": 0.0, "maximum": 100.0},
+    "status": {"type": "string", "enum": ["PASS", "NG", "HOLD"]},
+    "components": {
+      "type": "object",
+      "required": ["q1_surface", "q2_premise", "q3_progression", "q4_punchline", "q5_rhythm_and_technique"]
+    },
+    "hard_gate_triggers": {"type": "array", "items": {"type": "string"}},
+    "longest_common_substring_chars": {"type": "integer", "minimum": 0}
+  }
+}

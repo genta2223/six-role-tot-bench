@@ -1,0 +1,49 @@
+{
+  "schema_version": "CDOI_V1_LIGHT_CONFIG_V1",
+  "weights": {
+    "O1_surface": 0.10,
+    "O2_premise": 0.35,
+    "O3_progression": 0.20,
+    "O4_punchline": 0.25,
+    "O5_rhythm_and_technique": 0.10
+  },
+  "ng_threshold_strict_gt": 50.0,
+  "calibration_params": {
+    "L_char": 0.08,
+    "U_char": 0.55,
+    "L_span": 14,
+    "U_span": 60,
+    "HG03_distinctive_span_chars": 42,
+    "HG04_premise_q2_threshold": 0.72,
+    "HG04_punchline_q4_threshold": 0.72,
+    "same_duo_core_reuse_cdoi_threshold": 48.0,
+    "calibrated_by_gate_d": true
+  },
+  "hard_gates": [
+    "EXACT_NORMALIZED_DUPLICATE",
+    "CALIBRATED_DISTINCTIVE_CONTIGUOUS_SPAN",
+    "CALIBRATED_PREMISE_AND_PUNCHLINE_HIGH_OVERLAP",
+    "FORBIDDEN_TEMPLATE_REAPPEARANCE",
+    "SAME_DUO_SCRIPT_REUSE",
+    "MISSING_FEATURE_HOLD"
+  ],
+  "frozen_reference_corpus": {
+    "retrain_during_tournament": false,
+    "ngram_range": [2, 4],
+    "corpus_id": "JC03_FROZEN_REF_CORPUS_V1",
+    "reference_documents": [
+      "受付の前で持ち物を全部並べて確認する手続きが延々と続いて本題に入れない掛け合い",
+      "商店街の福引会場で回転速度や玉の角度にこだわりすぎて列が止まる騒動",
+      "町内会の回覧板リレーで印鑑の角度と受け渡し時刻を厳密に記録する係員",
+      "銭湯の番台でロッカー番号の縁起と電気風呂の入り方を講義する常連客",
+      "古本屋の均一ワゴンで値札シールの貼り方から前所有者の性格を推理する店員",
+      "駅前のレンタサイクル返却ポートが満車で隣駅まで延々と移動し続ける二人",
+      "回転寿司の注文レーンに流れる皿のタイミングを実況中継し始める客",
+      "健康診断の視力検査でランドルト環の切れ目を勘で当て続ける奇妙な自信",
+      "図書館の予約本受け取り期限を分単位で計算して司書と交渉する利用者",
+      "火星移住区の町内運動会で重力調整と玉入れの公平性を議論する住民",
+      "透明人間の証明写真ブースで姿勢と目線の高さを細かく指導する写真館",
+      "魔法道具店の保証書と修理受付で自然故障の定義を巡り口論になる客"
+    ]
+  }
+}

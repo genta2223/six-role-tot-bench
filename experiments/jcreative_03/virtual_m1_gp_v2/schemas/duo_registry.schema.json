@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DuoRegistryV2",
+  "type": "object",
+  "required": ["schema_version", "seed", "duos"],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "seed": {"type": "integer"},
+    "duos": {
+      "type": "array",
+      "minItems": 16,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "required": [
+          "duo_id", "stage_name", "cohort", "engine", "strategy",
+          "character_core_belief", "relationship", "reaction_mode",
+          "technique_profile"
+        ],
+        "properties": {
+          "duo_id": {"type": "string", "pattern": "^V2_D(0[1-9]|1[0-6])$"},
+          "stage_name": {"type": "string", "minLength": 1},
+          "cohort": {"type": "string", "enum": ["V1_VETERAN", "V2_ROOKIE"]},
+          "engine": {"type": "string", "enum": ["E1", "E2", "E3", "E4"]},
+          "strategy": {"type": "string", "enum": ["S0_DIRECT", "S1_IMPLICIT", "S2_SIX_ROLE", "S3_CALLBACK"]},
+          "character_core_belief": {"type": "string", "minLength": 1},
+          "relationship": {"type": "string", "minLength": 1},
+          "reaction_mode": {"type": "string", "minLength": 1},
+          "technique_profile": {
+            "type": "object",
+            "required": ["assigned", "declared", "observed", "draw_weights"]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

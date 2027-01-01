@@ -1,0 +1,38 @@
+{
+  "schema_version": "JC03_VIRTUAL_M1_GP_V2_TECHNIQUE_CATALOG_V1",
+  "tracking_fields": ["assigned", "declared", "observed"],
+  "draw_weights": {
+    "primary": 0.45,
+    "secondary": 0.30,
+    "curveball": 0.15,
+    "free": 0.10
+  },
+  "primary_techniques": [
+    {"id": "T01", "name": "勘違い前提の持続", "family": "premise", "tier": "primary"},
+    {"id": "T02", "name": "日常ルールの極端な厳格化", "family": "escalation", "tier": "primary"},
+    {"id": "T03", "name": "比喩の具現化・文字通り解釈", "family": "wordplay", "tier": "primary"},
+    {"id": "T04", "name": "立場逆転・主客転倒", "family": "role_shift", "tier": "primary"},
+    {"id": "T05", "name": "三段エスカレーション", "family": "escalation", "tier": "primary"},
+    {"id": "T06", "name": "言い換え連打・定義ずらし", "family": "wordplay", "tier": "primary"},
+    {"id": "T07", "name": "ノリツッコミ・一時同調", "family": "dialogue", "tier": "primary"},
+    {"id": "T08", "name": "静かな間・無表情受け流し", "family": "rhythm", "tier": "primary"},
+    {"id": "T09", "name": "専門用語・事務手続きの誤用", "family": "register", "tier": "primary"},
+    {"id": "T10", "name": "伏線回収・冒頭要素の再照射", "family": "structure", "tier": "primary"},
+    {"id": "T11", "name": "人物憑依・役柄切替", "family": "embodiment", "tier": "primary"},
+    {"id": "T12", "name": "数値化・過剰な細分化", "family": "escalation", "tier": "primary"},
+    {"id": "T13", "name": "共感からの急旋回", "family": "dialogue", "tier": "primary"},
+    {"id": "T14", "name": "視点ジャンプ・スケール飛躍", "family": "premise", "tier": "primary"},
+    {"id": "T15", "name": "言い切りの強弁・屁理屈押し通し", "family": "dialogue", "tier": "primary"},
+    {"id": "T16", "name": "擬人化・無生物への感情移入", "family": "register", "tier": "primary"}
+  ],
+  "reserve_techniques": [
+    {"id": "T17", "name": "時系列の逆転説明", "family": "structure", "tier": "reserve"},
+    {"id": "T18", "name": "実況中継化", "family": "register", "tier": "reserve"},
+    {"id": "T19", "name": "二択の強制・偽ジレンマ", "family": "dialogue", "tier": "reserve"},
+    {"id": "T20", "name": "小声と大声の温度差", "family": "rhythm", "tier": "reserve"},
+    {"id": "T21", "name": "架空マナー・独自作法の創設", "family": "escalation", "tier": "reserve"},
+    {"id": "T22", "name": "聞き間違いの連鎖", "family": "wordplay", "tier": "reserve"},
+    {"id": "T23", "name": "自己ツッコミ・先回り弁明", "family": "dialogue", "tier": "reserve"},
+    {"id": "T24", "name": "システム音声・機械応答化", "family": "embodiment", "tier": "reserve"}
+  ]
+}

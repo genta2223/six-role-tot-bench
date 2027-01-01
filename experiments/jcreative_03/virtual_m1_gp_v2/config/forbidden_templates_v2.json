@@ -1,0 +1,108 @@
+{
+  "schema_version": "JC03_VIRTUAL_M1_GP_V2_FORBIDDEN_TEMPLATES_V1",
+  "gate_c_resolution": {
+    "target_work": "SLOT_7_R1",
+    "status": "RESOLVED",
+    "primary_topic": "DEMON_KING_FINAL_BATTLE",
+    "secondary_topic": "EVERYDAY_COMMUTE_AND_SCHEDULE_LOGISTICS",
+    "topic_cluster_ids": [
+      "FANTASY_DEMON_KING_BATTLE",
+      "EVERYDAY_LOGISTICS_CONSTRAINT"
+    ],
+    "multi_label_allowed": true,
+    "audit_note": "V1 metadata listed 3 illustrative fantasy examples in topic_A parentheses, whereas the actual premise centers on Demon King castle assault contrasted with everyday return-time/commute/next-day schedule logistics."
+  },
+  "matching_policy": {
+    "single_word_ban_forbidden": true,
+    "scope": "CORE_IDEA_AND_MECHANISM_MATCH",
+    "minimum_cue_groups_required": 2
+  },
+  "forbidden_templates": [
+    {
+      "template_id": "SUBSCRIPTION_CANCELLATION_RETENTION",
+      "label": "サブスク解約引き止めフロー迷宮化",
+      "v1_sources": ["SLOT_3_R1", "SLOT_4_R2", "SLOT_6_R1"],
+      "cue_groups": [
+        ["サブスク", "定額", "月額"],
+        ["解約", "退会"],
+        ["引き止め", "アンケート", "休会プラン", "意思確認"]
+      ]
+    },
+    {
+      "template_id": "DEMON_KING_FINAL_BATTLE",
+      "label": "魔王城の最終決戦と現実的段取り・手続きの対比",
+      "v1_sources": ["SLOT_1_R2", "SLOT_6_R2", "SLOT_7_R1"],
+      "cue_groups": [
+        ["魔王", "魔王城", "四天王", "勇者"],
+        ["最終決戦", "討伐", "決戦前夜", "最終扉"],
+        ["エントリー", "帰宅時間", "食費精算", "スケジュール", "移動費"]
+      ]
+    },
+    {
+      "template_id": "SOCIAL_DINNER_PROMISE_LITERALIZATION",
+      "label": "『また今度ごはん行こう』社交辞令の額面通り予約化",
+      "v1_sources": ["SLOT_3_R2", "SLOT_5_R2"],
+      "cue_groups": [
+        ["また今度", "社交辞令"],
+        ["ごはん", "ご飯", "食事"],
+        ["仮押さえ", "本気度", "言葉通り", "予約"]
+      ]
+    },
+    {
+      "template_id": "REFRIGERATOR_LAST_BITE_OWNERSHIP",
+      "label": "冷蔵庫の『残り一口』所有権・放置心理戦",
+      "v1_sources": ["SLOT_5_R1"],
+      "cue_groups": [
+        ["冷蔵庫", "麦茶", "おかず"],
+        ["残り一口", "最後の一口"],
+        ["放置", "暗黙のルール", "所有権", "心理戦"]
+      ]
+    },
+    {
+      "template_id": "REPEATING_DAY_TIME_LOOP",
+      "label": "同じ一日を繰り返すタイムループ現象の日常適応",
+      "v1_sources": ["SLOT_4_R1"],
+      "cue_groups": [
+        ["タイムループ", "同じ一日", "繰り返して"],
+        ["脱出", "四十七回", "何周目", "ループ"]
+      ]
+    },
+    {
+      "template_id": "GARBAGE_SORTING_RULE_ESCALATION",
+      "label": "ゴミ分別ルールの儀式化・過剰エスカレート",
+      "v1_sources": ["SLOT_1_R1", "SLOT_7_R2"],
+      "cue_groups": [
+        ["ゴミ", "ごみ", "可燃", "不燃", "資源ゴミ"],
+        ["分別", "ゴミ袋"],
+        ["儀式", "封印", "厳格", "分類"]
+      ]
+    },
+    {
+      "template_id": "HOUSEWORK_FAIRNESS_SCORING",
+      "label": "名もなき家事の数値化・ポイント査定制度",
+      "v1_sources": ["SLOT_2_R2", "SLOT_7_R2"],
+      "cue_groups": [
+        ["家事", "名もなき家事", "家事分担"],
+        ["数値化", "ポイント", "査定", "公平"]
+      ]
+    }
+  ],
+  "v1_topic_index_16": [
+    {"script_id": "SLOT_1_R1", "primary_topic": "GARBAGE_SORTING_RULE_ESCALATION", "secondary_topic": "KITCHEN_CLEANING_RITUAL", "multi_label_allowed": true},
+    {"script_id": "SLOT_1_R2", "primary_topic": "DEMON_KING_FINAL_BATTLE", "secondary_topic": "EXPEDITION_BUDGET_SETTLEMENT", "multi_label_allowed": true},
+    {"script_id": "SLOT_2_R1", "primary_topic": "FRIEND_FAVOR_DEBT_SETTLEMENT", "secondary_topic": "MOVING_HELP_GRATITUDE", "multi_label_allowed": true},
+    {"script_id": "SLOT_2_R2", "primary_topic": "HOUSEWORK_FAIRNESS_SCORING", "secondary_topic": "REFRIGERATOR_AND_TRASH_CHORES", "multi_label_allowed": true},
+    {"script_id": "SLOT_3_R1", "primary_topic": "SUBSCRIPTION_CANCELLATION_RETENTION", "secondary_topic": "VIDEO_STREAMING_EXIT_SURVEY", "multi_label_allowed": true},
+    {"script_id": "SLOT_3_R2", "primary_topic": "SOCIAL_DINNER_PROMISE_LITERALIZATION", "secondary_topic": "REUNION_POLITENESS_ETHICS", "multi_label_allowed": true},
+    {"script_id": "SLOT_4_R1", "primary_topic": "REPEATING_DAY_TIME_LOOP", "secondary_topic": "ROUTINE_OPTIMIZATION", "multi_label_allowed": true},
+    {"script_id": "SLOT_4_R2", "primary_topic": "SUBSCRIPTION_CANCELLATION_RETENTION", "secondary_topic": "THREE_STAGE_CONFIRMATION_REVIEW", "multi_label_allowed": true},
+    {"script_id": "SLOT_5_R1", "primary_topic": "REFRIGERATOR_LAST_BITE_OWNERSHIP", "secondary_topic": "ROOMMATE_SILENT_STANDOFF", "multi_label_allowed": true},
+    {"script_id": "SLOT_5_R2", "primary_topic": "SOCIAL_DINNER_PROMISE_LITERALIZATION", "secondary_topic": "RESTAURANT_PREBOOKING", "multi_label_allowed": true},
+    {"script_id": "SLOT_6_R1", "primary_topic": "SUBSCRIPTION_CANCELLATION_RETENTION", "secondary_topic": "CALL_CENTER_PROTOCOL", "multi_label_allowed": true},
+    {"script_id": "SLOT_6_R2", "primary_topic": "DEMON_KING_FINAL_BATTLE", "secondary_topic": "PRE_ENTRY_SCHEDULING", "multi_label_allowed": true},
+    {"script_id": "SLOT_7_R1", "primary_topic": "DEMON_KING_FINAL_BATTLE", "secondary_topic": "EVERYDAY_COMMUTE_AND_SCHEDULE_LOGISTICS", "multi_label_allowed": true},
+    {"script_id": "SLOT_7_R2", "primary_topic": "HOUSEWORK_FAIRNESS_SCORING", "secondary_topic": "GARBAGE_SORTING_RULE_ESCALATION", "multi_label_allowed": true},
+    {"script_id": "SLOT_8_R1", "primary_topic": "BEST_FRIEND_COMPLIANCE_RULES", "secondary_topic": "HONEST_FEEDBACK_BOUNDARY", "multi_label_allowed": true},
+    {"script_id": "SLOT_8_R2", "primary_topic": "DINER_REGULAR_FAIRNESS_AUDIT", "secondary_topic": "MISO_SOUP_EXTRA_PORTION", "multi_label_allowed": true}
+  ]
+}
