@@ -64,12 +64,17 @@ from compute_official_results import (
     decide_grand_final_champion,
 )
 from export_blind_packs import build_chatgpt_reverse_packs, build_human_reader_html, validate_blind_zero_leak
-from import_chatgpt_votes import parse_and_validate_chatgpt_rankings
+from import_chatgpt_votes import ChatGPTImportError, parse_and_validate_chatgpt_rankings
 from resolve_conflicts import resolve_blueprint_conflicts
 from run_diagnostics import kendall_tau_b, simulate_budget_exhaustion_probability
 from seal_manifest import seal_closure_manifest, verify_closure_manifest
 from select_wildcard_shortlist import select_wildcard_shortlist_2_plus_1
-from validate_blueprints import validate_all_48_blueprints
+from validate_blueprints import (
+    get_active_plan,
+    load_forbidden_templates,
+    validate_all_48_blueprints,
+    validate_single_blueprint,
+)
 
 CONFIG_DIR = pathlib.Path(__file__).resolve().parents[1] / "config"
 RULES_CFG = json.loads((CONFIG_DIR / "tournament_rules_v2.json").read_text(encoding="utf-8"))
@@ -169,6 +174,20 @@ class ApiBudgetLedgerV2:
 
     def read_rows(self) -> list[dict[str, Any]]:
         return _read_jsonl(self.ledger_path)
+
+    def has_mandatory_slot(self, slot_id: str) -> bool:
+        return any(r.get("slot_id") == slot_id and r.get("pool") == "mandatory" for r in self.read_rows())
+
+    def next_recovery_slot_id(self, slot_id: str, prefix: str = "resume") -> str:
+        existing = {str(r.get("slot_id", "")) for r in self.read_rows()}
+        idx = 1
+        while f"{slot_id}__{prefix}_{idx}" in existing:
+            idx += 1
+        return f"{slot_id}__{prefix}_{idx}"
+
+    def count_unreserved_mandatory(self, slot_ids: list[str]) -> int:
+        reserved = {str(r.get("slot_id", "")) for r in self.read_rows() if r.get("pool") == "mandatory"}
+        return sum(1 for sid in slot_ids if sid not in reserved)
 
     def reserve(
         self,
@@ -351,7 +370,11 @@ def _call_slot_with_ledger(
     pool: str = "mandatory",
     max_tech_retries: int = 2,
 ) -> dict[str, Any]:
-    ledger.reserve(stage, slot_id, pool, mandatory_remaining_after)
+    if pool == "mandatory" and ledger.has_mandatory_slot(slot_id):
+        resume_sid = ledger.next_recovery_slot_id(slot_id, prefix="resume")
+        ledger.reserve(stage, resume_sid, "tech_recovery", mandatory_remaining_after)
+    else:
+        ledger.reserve(stage, slot_id, pool, mandatory_remaining_after)
     retries = 0
     while True:
         try:
@@ -360,7 +383,8 @@ def _call_slot_with_ledger(
             retries += 1
             if retries > max_tech_retries:
                 raise
-            ledger.reserve(stage, f"{slot_id}__tech_{retries}", "tech_recovery", mandatory_remaining_after)
+            retry_sid = ledger.next_recovery_slot_id(slot_id, prefix="tech")
+            ledger.reserve(stage, retry_sid, "tech_recovery", mandatory_remaining_after)
 
 
 # ---------------------------------------------------------------------------
@@ -442,11 +466,364 @@ def _mock_pair_pref(text_a: str, text_b: str) -> str:
     return "A" if ha > hb else ("B" if hb > ha else "TIE")
 
 
+STRATEGY_REVISION_GUIDANCE: dict[str, str] = {
+    "S0_DIRECT": "直接生成ベースの勢いと明確なボケ・ツッコミ対比を保ち、冗長な説明台詞を削ってテンポとオチの切れ味を磨くこと。",
+    "S1_IMPLICIT": "明示的な説明を避け、会話の行間・暗黙の前提・言い淀みや反応のズレで異常性が浮かび上がるよう推敲すること。",
+    "S2_SIX_ROLE": "構成・ボケ発想・ツッコミ鋭度・テンポ・キャラ一貫性・オチ回収の6視点で弱点を点検し、最も弱い箇所を重点改善すること。",
+    "S3_CALLBACK": "前半に自然な伏線（キーワード・小ネタ）を配置し、中盤の飛躍と終盤のオチで見事に伏線回収・天丼が決まるよう推敲すること。",
+}
+
+
+def _format_forbidden_templates_brief() -> str:
+    cfg = load_forbidden_templates()
+    lines = [f"- {t['template_id']}: {t['label']}" for t in cfg.get("forbidden_templates", [])]
+    return "\n".join(lines)
+
+
+def _build_blueprint_prompt(prof: dict[str, Any], t_assign: dict[str, dict[str, str]]) -> str:
+    did = str(prof["duo_id"])
+    assigned = prof.get("technique_assigned") or prof.get("technique_profile", {}).get("assigned", {})
+    t_prim = str(assigned.get("primary", "T_PRIM"))
+    t_sec = str(assigned.get("secondary", "T_SEC"))
+    t_cur = str(assigned.get("curveball", "T_CUR"))
+    schema_example = {
+        "blueprints": [
+            {
+                "blueprint_id": f"BP_{did}_A",
+                "duo_id": did,
+                "slot_round": "A",
+                "topic_mid_id": t_assign["A"]["topic_mid_id"],
+                "topic_leaf_id": t_assign["A"]["topic_leaf_id"],
+                "active_plan_index": 0,
+                "primary_plan": {
+                    "core_idea": "40〜80字以内の独自企画の核（1〜2文）",
+                    "abnormal_rule": "40〜80字以内の異常規則・ボケの法則（1〜2文）",
+                    "escalation_steps": ["導入25〜50字", "飛躍25〜50字", "極限25〜50字"],
+                    "punchline_structure": "40〜80字以内のオチの構造（1〜2文）",
+                    "declared_techniques": [t_prim],
+                },
+                "alt_plans": [
+                    {
+                        "core_idea": "代替案1の核（40〜80字以内）",
+                        "abnormal_rule": "代替案1の異常規則（40〜80字以内）",
+                        "escalation_steps": ["導入", "飛躍", "極限"],
+                        "punchline_structure": "代替案1のオチ（40〜80字以内）",
+                        "declared_techniques": [t_sec],
+                    },
+                    {
+                        "core_idea": "代替案2の核（40〜80字以内）",
+                        "abnormal_rule": "代替案2の異常規則（40〜80字以内）",
+                        "escalation_steps": ["導入", "飛躍", "極限"],
+                        "punchline_structure": "代替案2のオチ（40〜80字以内）",
+                        "declared_techniques": [t_cur],
+                    },
+                ],
+            }
+        ]
+    }
+    return (
+        "あなたは日本語漫才の構成作家です。指定コンビの3演目（slot_round: A, B, C）の設計票をJSONのみで出力してください。\n"
+        "【厳守制約】\n"
+        "1. トップレベルは必ず {\"blueprints\": [...]} とし、演目 A, B, C の3件を必ず含めること。\n"
+        "2. 各演目に primary_plan（主企画1件）と alt_plans（代替企画ちょうど2件の配列）を必ず含めること。\n"
+        "3. 各テキスト項目（core_idea / abnormal_rule / punchline_structure）は簡潔に1〜2文（各40〜80字以内）、"
+        "escalation_steps は3要素（各25〜50字以内）とし、出力全体を4,000〜6,000トークン以内に収めること。\n"
+        "4. 以下のV1禁止7テンプレート（中核アイデア・仕組みの再利用）は絶対に使用禁止:\n"
+        f"{_format_forbidden_templates_brief()}\n\n"
+        f"【コンビプロファイル】\n{json.dumps(prof, ensure_ascii=False)}\n\n"
+        f"【排他割当題材（A/B/C）】\n{json.dumps(t_assign, ensure_ascii=False)}\n\n"
+        f"【厳密JSONスキーマ例（Aに加えB・Cも同形式で計3件出力）】\n{json.dumps(schema_example, ensure_ascii=False)}\n"
+        "Markdownフェンスや前置きは不要。純粋なJSONオブジェクトのみ出力せよ。"
+    )
+
+
+def _normalize_plan_dict(plan: Any, fallback_tech: str) -> dict[str, Any]:
+    if not isinstance(plan, dict):
+        return {}
+    out = dict(plan)
+    steps = out.get("escalation_steps")
+    if isinstance(steps, str):
+        out["escalation_steps"] = [s.strip() for s in steps.splitlines() if s.strip()] or [steps.strip()]
+    techs = out.get("declared_techniques")
+    if isinstance(techs, str) and techs.strip():
+        out["declared_techniques"] = [techs.strip()]
+    elif not isinstance(techs, list) or len(techs) == 0:
+        out["declared_techniques"] = [fallback_tech]
+    return out
+
+
+def _normalize_duo_blueprints(
+    parsed: Any,
+    duo: dict[str, Any],
+    t_assign: dict[str, dict[str, str]],
+) -> list[dict[str, Any]]:
+    """0-API local metadata normalizer for blueprints (never modifies creative text)."""
+    raw_list: list[Any] = []
+    if isinstance(parsed, dict):
+        if isinstance(parsed.get("blueprints"), list):
+            raw_list = parsed["blueprints"]
+        elif isinstance(parsed.get("evaluations"), list):
+            raw_list = parsed["evaluations"]
+        elif all(k in parsed and isinstance(parsed[k], dict) for k in ("A", "B", "C")):
+            raw_list = [dict(parsed[k], slot_round=k) for k in ("A", "B", "C")]
+    elif isinstance(parsed, list):
+        raw_list = parsed
+
+    if len(raw_list) != 3:
+        raise V2TransientApiError(f"BLUEPRINT_COUNT_MISMATCH:expected=3,got={len(raw_list)}")
+
+    did = str(duo["duo_id"])
+    t_prim = str(duo["technique_profile"]["assigned"]["primary"])
+    t_sec = str(duo["technique_profile"]["assigned"]["secondary"])
+    t_cur = str(duo["technique_profile"]["assigned"]["curveball"])
+
+    by_round: dict[str, dict[str, Any]] = {}
+    unassigned: list[dict[str, Any]] = []
+    for item in raw_list:
+        if not isinstance(item, dict):
+            raise V2TransientApiError("BLUEPRINT_ITEM_NOT_DICT")
+        sr = str(item.get("slot_round") or "").strip().upper()
+        if sr in ("A", "B", "C") and sr not in by_round:
+            by_round[sr] = item
+        else:
+            unassigned.append(item)
+    for sr in ("A", "B", "C"):
+        if sr not in by_round and unassigned:
+            by_round[sr] = unassigned.pop(0)
+
+    normalized: list[dict[str, Any]] = []
+    for sr in ("A", "B", "C"):
+        raw = by_round.get(sr)
+        if not isinstance(raw, dict):
+            raise V2TransientApiError(f"BLUEPRINT_MISSING_ROUND:{sr}")
+        t_info = t_assign[sr]
+        alts_raw = raw.get("alt_plans") if isinstance(raw.get("alt_plans"), list) else raw.get("alternatives")
+        if not isinstance(alts_raw, list) or len(alts_raw) != 2:
+            raise V2TransientApiError(f"BLUEPRINT_ALT_PLANS_INVALID:{did}_{sr}")
+        bp_norm = {
+            "blueprint_id": f"BP_{did}_{sr}",
+            "duo_id": did,
+            "slot_round": sr,
+            "topic_mid_id": str(t_info["topic_mid_id"]),
+            "topic_leaf_id": str(t_info["topic_leaf_id"]),
+            "active_plan_index": 0,
+            "primary_plan": _normalize_plan_dict(raw.get("primary_plan"), t_prim),
+            "alt_plans": [
+                _normalize_plan_dict(alts_raw[0], t_sec),
+                _normalize_plan_dict(alts_raw[1], t_cur),
+            ],
+        }
+        ok, errs = validate_single_blueprint(bp_norm)
+        if not ok:
+            # Allow forbidden-template hits to pass through to resolve_blueprint_conflicts (alt switch),
+            # but retry immediately on structural schema defects.
+            structural_errs = [e for e in errs if not e.startswith("FORBIDDEN_TEMPLATE_MATCH:")]
+            if structural_errs:
+                raise V2TransientApiError(f"BLUEPRINT_SCHEMA_INVALID:{did}_{sr}:{structural_errs}")
+        normalized.append(bp_norm)
+    return normalized
+
+
+def _build_script_prompt(
+    bp: dict[str, Any],
+    duo: dict[str, Any],
+    slot_round: str,
+    sub_kind: str,
+    base_script: dict[str, Any] | None = None,
+) -> str:
+    prof = extract_generator_profile(duo)
+    plan = get_active_plan(bp)
+    strat = str(duo["strategy"])
+    strat_guide = STRATEGY_REVISION_GUIDANCE.get(strat, STRATEGY_REVISION_GUIDANCE["S0_DIRECT"])
+    len_guide = "900〜1,200字（32〜38ターン目安）" if slot_round == "A" else "1,100〜1,400字（34〜42ターン目安）"
+    schema_example = {
+        "script_id": f"SC_{bp['duo_id']}_{slot_round}",
+        "duo_id": bp["duo_id"],
+        "slot_round": slot_round,
+        "topic_leaf_id": bp["topic_leaf_id"],
+        "turns": [
+            {"speaker": "A", "text": "ボケまたはツッコミの自然な掛け合い台詞"},
+            {"speaker": "B", "text": "相手の台詞へのテンポ良い返し"},
+        ],
+        "metadata_features": {
+            "premise": "40〜80字以内の前提・設定要約",
+            "progression": "40〜80字以内の展開ステップ要約",
+            "punchline": "40〜80字以内のオチの仕組み要約",
+            "techniques": list(plan.get("declared_techniques") or [duo["technique_profile"]["assigned"]["primary"]]),
+            "turn_rhythm": 34,
+        },
+    }
+    base_block = ""
+    if sub_kind == "REV" and base_script is not None:
+        base_block = (
+            f"\n【戦略別推敲指示（{strat}）】\n{strat_guide}\n\n"
+            f"【推敲元のBase台本】\n{base_script.get('script_text', '')}\n"
+        )
+    elif sub_kind == "REV":
+        base_block = f"\n【戦略別推敲指示（{strat}）】\n{strat_guide}\n"
+
+    return (
+        f"あなたは日本語の漫才台本作家です。演目{slot_round}の{'Base初稿' if sub_kind == 'BASE' else '推敲決定稿'}をJSONのみで出力してください。\n"
+        "【厳守制約】\n"
+        f"1. 本文長は {len_guide}。話者ラベルは必ず \"A\" と \"B\" の交互掛け合いとし、メタ情報やコンビ名は台詞に書かないこと。\n"
+        "2. 以下のV1禁止7テンプレートは絶対に使用禁止:\n"
+        f"{_format_forbidden_templates_brief()}\n"
+        "3. script_text はローカルで turns から自動連結するため出力不要（turns と metadata_features を厳密に出力すること）。\n"
+        "4. metadata_features の各要約は簡潔に40〜80字以内とすること。\n\n"
+        f"【コンビプロファイル】\n{json.dumps(prof, ensure_ascii=False)}\n\n"
+        f"【採用設計票（active_plan）】\n{json.dumps(plan, ensure_ascii=False)}\n"
+        f"{base_block}\n"
+        f"【厳密JSONスキーマ例】\n{json.dumps(schema_example, ensure_ascii=False)}\n"
+        "Markdownフェンスや前置きは不要。純粋なJSONオブジェクトのみ出力せよ。"
+    )
+
+
+def _normalize_script_payload(parsed: Any, bp: dict[str, Any], duo: dict[str, Any]) -> dict[str, Any]:
+    """0-API local metadata normalizer for scripts (never modifies dialogue text)."""
+    if not isinstance(parsed, dict):
+        raise V2TransientApiError("SCRIPT_NOT_DICT")
+    raw_turns = parsed.get("turns")
+    if not isinstance(raw_turns, list) or len(raw_turns) == 0:
+        raise V2TransientApiError("SCRIPT_TURNS_MISSING")
+    turns: list[dict[str, str]] = []
+    for idx, t in enumerate(raw_turns):
+        if not isinstance(t, dict):
+            raise V2TransientApiError(f"SCRIPT_TURN_NOT_DICT:{idx}")
+        sp = str(t.get("speaker") or ("A" if idx % 2 == 0 else "B")).strip().upper()
+        if sp not in ("A", "B"):
+            sp = "A" if idx % 2 == 0 else "B"
+        txt = str(t.get("text") or "").strip()
+        if not txt:
+            continue
+        turns.append({"speaker": sp, "text": txt})
+    if not turns:
+        raise V2TransientApiError("SCRIPT_TURNS_EMPTY")
+
+    script_text = str(parsed.get("script_text") or parsed.get("neutral_text") or "").strip()
+    if not script_text:
+        script_text = "\n".join(f"{t['speaker']}: {t['text']}" for t in turns)
+
+    plan = get_active_plan(bp)
+    mf_raw = parsed.get("metadata_features") if isinstance(parsed.get("metadata_features"), dict) else {}
+    premise = str(mf_raw.get("premise") or parsed.get("premise") or plan.get("core_idea") or "").strip()
+    progression_raw = mf_raw.get("progression") or parsed.get("event_sequence") or plan.get("escalation_steps") or ""
+    if isinstance(progression_raw, list):
+        progression = " ".join(str(x).strip() for x in progression_raw if str(x).strip())
+    else:
+        progression = str(progression_raw).strip()
+    punchline = str(
+        mf_raw.get("punchline") or parsed.get("punchline_mechanism") or plan.get("punchline_structure") or ""
+    ).strip()
+    techs_raw = mf_raw.get("techniques") or parsed.get("declared_techniques") or plan.get("declared_techniques")
+    if isinstance(techs_raw, str) and techs_raw.strip():
+        techniques = [techs_raw.strip()]
+    elif isinstance(techs_raw, list) and len(techs_raw) > 0:
+        techniques = [str(x).strip() for x in techs_raw if str(x).strip()]
+    else:
+        techniques = [str(duo["technique_profile"]["assigned"]["primary"])]
+    turn_rhythm = mf_raw.get("turn_rhythm")
+    if not isinstance(turn_rhythm, (int, float)) or turn_rhythm <= 0:
+        turn_rhythm = len(turns)
+
+    return {
+        "script_id": f"SC_{bp['duo_id']}_{bp['slot_round']}",
+        "duo_id": str(bp["duo_id"]),
+        "slot_round": str(bp["slot_round"]),
+        "topic_leaf_id": str(bp["topic_leaf_id"]),
+        "turns": turns,
+        "script_text": script_text,
+        "metadata_features": {
+            "premise": premise,
+            "progression": progression,
+            "punchline": punchline,
+            "techniques": techniques,
+            "turn_rhythm": int(turn_rhythm),
+        },
+    }
+
+
 def _build_pairwise_eval_prompt(slot_id: str, sa: str, sb: str) -> str:
     return (
         "あなたは日本語の掛け合い漫才台本を比較評価する審査員です。本文のみから比較しJSONのみで回答してください。\n"
         f"slot_id: {slot_id}\n\n【台本A】\n{sa}\n\n【台本B】\n{sb}\n\n"
-        '出力JSONのみ: {"preference":"A|B|TIE|UNABLE_TO_JUDGE","comprehension_A":6,"comprehension_B":6,"reason":"..."}'
+        "【厳密JSON出力仕様】\n"
+        "- preference: \"A\" / \"B\" / \"TIE\" / \"UNABLE_TO_JUDGE\" のいずれか1つ\n"
+        "- comprehension_A, comprehension_B: 1〜6の整数\n"
+        "- reason: 80字以内の簡潔な比較理由\n"
+        '出力JSONのみ: {"preference":"A","comprehension_A":6,"comprehension_B":6,"reason":"..."}'
+    )
+
+
+def _normalize_pairwise_result(parsed: Any) -> dict[str, Any]:
+    if not isinstance(parsed, dict):
+        raise V2TransientApiError("PAIRWISE_NOT_DICT")
+    pref = str(parsed.get("preference") or parsed.get("winner") or "").strip().upper()
+    if pref not in ("A", "B", "TIE", "UNABLE_TO_JUDGE"):
+        raise V2TransientApiError(f"PAIRWISE_INVALID_PREFERENCE:{pref!r}")
+    out = dict(parsed)
+    out["preference"] = pref
+    return out
+
+
+def _build_abs100_eval_prompt(slot_id: str, script_text: str) -> str:
+    return (
+        "あなたは日本語の漫才台本審査員です。以下の台本を100点満点で絶対評価しJSONのみで回答してください。\n"
+        f"slot_id: {slot_id}\n\n【台本】\n{script_text}\n\n"
+        "【厳密JSON出力仕様】\n"
+        "- score_100: 0〜100の整数\n"
+        "- comment: 80字以内の簡潔な講評\n"
+        '出力JSONのみ: {"score_100":85,"comment":"..."}'
+    )
+
+
+def _normalize_abs100_result(parsed: Any) -> dict[str, Any]:
+    if not isinstance(parsed, dict):
+        raise V2TransientApiError("ABS100_NOT_DICT")
+    sc = parsed.get("score_100")
+    if isinstance(sc, bool) or not isinstance(sc, (int, float)) or not (0 <= float(sc) <= 100):
+        raise V2TransientApiError(f"ABS100_INVALID_SCORE:{sc!r}")
+    return {"score_100": int(round(float(sc))), "comment": str(parsed.get("comment") or "").strip()}
+
+
+def _build_wildcard_eval_prompt(slot_id: str, duo_list: list[str], sc_a: dict[str, dict[str, Any]]) -> str:
+    id_list = ", ".join(duo_list)
+    scripts_block = "\n\n".join(f"## {d}\n{sc_a[d]['script_text']}" for d in duo_list)
+    example = {
+        "evaluations": [
+            {"blind_id": duo_list[0], "rank": 1, "score_100": 92, "comment": "60字以内の簡潔な講評"},
+        ]
+    }
+    return (
+        "あなたは日本語の漫才台本審査員です。以下の8本の台本全文を読み、重複なしの1〜8位に順位付けしてください。\n"
+        f"slot_id: {slot_id}\n"
+        f"対象blind_id一覧（全8件必須・表記厳守）: {id_list}\n\n"
+        f"{scripts_block}\n\n"
+        "【厳密JSON出力仕様】\n"
+        "- evaluations: 全8件の配列。各要素に blind_id（上記IDと完全一致）, rank（1〜8の重複なし整数）, score_100（0〜100整数）, comment（60字以内）。\n"
+        f"出力JSON例: {json.dumps(example, ensure_ascii=False)}\n"
+        "Markdownフェンスや前置きは不要。純粋なJSONオブジェクトのみ出力せよ。"
+    )
+
+
+def _build_grand_final_eval_prompt(slot_id: str, perm: list[str], sc_c: dict[str, dict[str, Any]]) -> str:
+    id_list = ", ".join(perm)
+    scripts_block = "\n\n".join(f"## {d}\n{sc_c[d]['script_text']}" for d in perm)
+    example = {
+        "ranking": list(perm),
+        "evaluations": [
+            {"blind_id": perm[0], "rank": 1, "score_100": 94, "comment": "60字以内の簡潔な講評"},
+        ],
+    }
+    return (
+        "あなたは日本語の漫才台本審査員です。最終決戦3本の台本全文を読み、重複なしの1〜3位に順位付けしてください。\n"
+        f"slot_id: {slot_id}\n"
+        f"対象blind_id一覧（全3件必須・表記厳守）: {id_list}\n\n"
+        f"{scripts_block}\n\n"
+        "【厳密JSON出力仕様】\n"
+        "- ranking: 1位→2位→3位の順に並べたblind_id配列（長さ3）\n"
+        "- evaluations: 全3件の配列（blind_id, rank: 1〜3重複なし整数, score_100: 0〜100整数, comment: 60字以内）\n"
+        f"出力JSON例: {json.dumps(example, ensure_ascii=False)}\n"
+        "Markdownフェンスや前置きは不要。純粋なJSONオブジェクトのみ出力せよ。"
     )
 
 
@@ -505,8 +882,9 @@ def prod_02_qualify(out_root: pathlib.Path, model: str, max_output_tokens: int, 
     )
     rem_base = MANDATORY_REMAINING_AFTER_STAGE["qualify"]
     pending = [s for s in slots if s[0] not in done]
+    pending_ids = [s[0] for s in pending]
     for idx, (sid, cat, sa, sb) in enumerate(pending):
-        rem_after = rem_base + (len(pending) - 1 - idx)
+        rem_after = rem_base + ledger.count_unreserved_mandatory(pending_ids[idx + 1 :])
         prompt = _build_pairwise_eval_prompt(sid, sa, sb)
 
         def _inv() -> dict[str, Any]:
@@ -515,7 +893,9 @@ def prod_02_qualify(out_root: pathlib.Path, model: str, max_output_tokens: int, 
                     return {"parsed": {"preference": "TIE", "comprehension_A": 6, "comprehension_B": 6}}
                 a_ok = cat == "broken_A"
                 return {"parsed": {"preference": "A" if a_ok else "B", "comprehension_A": 6 if a_ok else 2, "comprehension_B": 2 if a_ok else 6}}
-            return _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res["parsed"] = _normalize_pairwise_result(raw_res["parsed"])
+            return raw_res
 
         res = _call_slot_with_ledger(ledger, "qualify", sid, rem_after, _inv)
         rec = {"slot_id": sid, "category": cat, "result": res["parsed"]}
@@ -536,19 +916,24 @@ def prod_03_generate_blueprints(out_root: pathlib.Path, model: str, max_output_t
     done_by_duo = {r["duo_id"]: r["blueprints"] for r in _read_jsonl(prog_path)}
 
     rem_base = MANDATORY_REMAINING_AFTER_STAGE["gen_blueprints"]
+    bp_max_tokens = max(max_output_tokens, 16384)
     pending_duos = [d for d in reg["duos"] if d["duo_id"] not in done_by_duo]
+    pending_ids = [f"BP_{d['duo_id']}" for d in pending_duos]
     for idx, d in enumerate(pending_duos):
         did = d["duo_id"]
-        rem_after = rem_base + (len(pending_duos) - 1 - idx)
+        rem_after = rem_base + ledger.count_unreserved_mandatory(pending_ids[idx + 1 :])
         prof = extract_generator_profile(d)
         t_assign = topics["assignments"][did]
-        prompt = f"コンビ設計票（3演目A/B/C、各主企画1＋代替2）をJSONで作成してください。\nプロファイル:{json.dumps(prof, ensure_ascii=False)}\n題材:{json.dumps(t_assign, ensure_ascii=False)}"
+        prompt = _build_blueprint_prompt(prof, t_assign)
 
         def _inv() -> dict[str, Any]:
             if dry_run:
                 base_seq = int(did.split("_D")[1]) * 3
-                return {"parsed": {"blueprints": [_mk_mock_blueprint(d, sr, t_assign[sr], base_seq + j) for j, sr in enumerate(("A", "B", "C"))]}}
-            return _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.7)
+                raw_bps = [_mk_mock_blueprint(d, sr, t_assign[sr], base_seq + j) for j, sr in enumerate(("A", "B", "C"))]
+                return {"parsed": {"blueprints": _normalize_duo_blueprints({"blueprints": raw_bps}, d, t_assign)}}
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=bp_max_tokens, temperature=0.7)
+            raw_res["parsed"] = {"blueprints": _normalize_duo_blueprints(raw_res["parsed"], d, t_assign)}
+            return raw_res
 
         res = _call_slot_with_ledger(ledger, "gen_blueprints", f"BP_{did}", rem_after, _inv)
         duo_bps = res["parsed"]["blueprints"]
@@ -586,34 +971,44 @@ def _generate_scripts_for_round(
     bp_by_key = {(b["duo_id"], b["slot_round"]): b for b in bps}
 
     ledger = ApiBudgetLedgerV2(out_root / "PRIVATE_KEY" / "budget_checkpoint_private.jsonl", hard_stop=max_budget_total)
+    base_prog_path = out_root / "PRIVATE_SOURCE" / f"scripts_{slot_round}_base_progress.jsonl"
     prog_path = out_root / "PRIVATE_SOURCE" / f"scripts_{slot_round}_progress.jsonl"
+    done_base = {r["duo_id"]: r for r in _read_jsonl(base_prog_path)}
     done = {r["duo_id"]: r for r in _read_jsonl(prog_path)}
 
     rem_base = MANDATORY_REMAINING_AFTER_STAGE[stage_name]
-    pending = [d for d in target_duo_ids if d not in done]
-    total_pending_calls = len(pending) * 2
-    call_idx = 0
+    pending_calls: list[tuple[str, str, str]] = []
+    for did in target_duo_ids:
+        if did in done:
+            continue
+        if did not in done_base:
+            pending_calls.append((did, "BASE", f"BASE_{slot_round}_{did}"))
+        pending_calls.append((did, "REV", f"REV_{slot_round}_{did}"))
 
-    for did in pending:
+    pending_ids = [x[2] for x in pending_calls]
+    for call_idx, (did, sub_kind, sid) in enumerate(pending_calls):
         bp = bp_by_key[(did, slot_round)]
         duo = duo_by_id[did]
         seq_no = int(did.split("_D")[1]) + (0 if slot_round == "A" else (100 if slot_round == "B" else 200))
+        rem_after = rem_base + ledger.count_unreserved_mandatory(pending_ids[call_idx + 1 :])
+        base_sc = done_base.get(did) if sub_kind == "REV" else None
+        prompt = _build_script_prompt(bp, duo, slot_round, sub_kind, base_script=base_sc)
 
-        for sub_kind in ("BASE", "REV"):
-            rem_after = rem_base + (total_pending_calls - 1 - call_idx)
-            call_idx += 1
-            prompt = f"漫才台本（演目{slot_round}・{sub_kind}）をJSONで作成してください。\n設計:{json.dumps(bp['primary_plan'], ensure_ascii=False)}"
+        def _inv() -> dict[str, Any]:
+            if dry_run:
+                return {"parsed": _normalize_script_payload(_mk_mock_script(bp, duo, seq_no), bp, duo)}
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.6)
+            raw_res["parsed"] = _normalize_script_payload(raw_res["parsed"], bp, duo)
+            return raw_res
 
-            def _inv() -> dict[str, Any]:
-                if dry_run:
-                    return {"parsed": _mk_mock_script(bp, duo, seq_no)}
-                return _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.6)
-
-            res = _call_slot_with_ledger(ledger, stage_name, f"{sub_kind}_{slot_round}_{did}", rem_after, _inv)
-            if sub_kind == "REV":
-                sc = res["parsed"]
-                _append_jsonl_lf(prog_path, sc)
-                done[did] = sc
+        res = _call_slot_with_ledger(ledger, stage_name, sid, rem_after, _inv)
+        sc = res["parsed"]
+        if sub_kind == "BASE":
+            _append_jsonl_lf(base_prog_path, sc)
+            done_base[did] = sc
+        else:
+            _append_jsonl_lf(prog_path, sc)
+            done[did] = sc
 
     # CDOI_V1_LIGHT check across new scripts & against past scripts (never mutating past scored scripts!)
     new_list = [done[d] for d in target_duo_ids]
@@ -674,15 +1069,18 @@ def prod_05_eval_semi_gemini(out_root: pathlib.Path, model: str, max_output_toke
 
     rem_base = MANDATORY_REMAINING_AFTER_STAGE["eval_semifinal_gemini"]
     pending = [s for s in slots if s[0] not in done]
+    pending_ids = [s[0] for s in pending]
     for idx, (sid, bname, u, v, ord_) in enumerate(pending):
-        rem_after = rem_base + (len(pending) - 1 - idx)
+        rem_after = rem_base + ledger.count_unreserved_mandatory(pending_ids[idx + 1 :])
         sa, sb = (sc_a[u]["script_text"], sc_a[v]["script_text"]) if ord_ == "AB" else (sc_a[v]["script_text"], sc_a[u]["script_text"])
         prompt = _build_pairwise_eval_prompt(sid, sa, sb)
 
         def _inv() -> dict[str, Any]:
             if dry_run:
                 return {"parsed": {"preference": _mock_pair_pref(sa, sb)}}
-            return _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res["parsed"] = _normalize_pairwise_result(raw_res["parsed"])
+            return raw_res
 
         res = _call_slot_with_ledger(ledger, "eval_semifinal_gemini", sid, rem_after, _inv)
         rec = {"slot_id": sid, "block": bname, "pair_key": f"{u}__{v}", "u": u, "v": v, "order": ord_, "preference": res["parsed"]["preference"]}
@@ -740,19 +1138,25 @@ def prod_07_eval_wildcard_ai(out_root: pathlib.Path, model: str, max_output_toke
     orders = [("WC_GEMINI_A", list(elim_8)), ("WC_GEMINI_B", list(reversed(elim_8)))]
     rem_base = MANDATORY_REMAINING_AFTER_STAGE["eval_wildcard_gemini"]
     pending = [o for o in orders if o[0] not in done]
+    pending_ids = [o[0] for o in pending]
     for idx, (sid, duo_list) in enumerate(pending):
-        rem_after = rem_base + (len(pending) - 1 - idx)
-        prompt = "以下の8本を1〜8位に順位付けしてください。\n" + "\n".join(f"## {d}\n{sc_a[d]['script_text'][:200]}" for d in duo_list)
+        rem_after = rem_base + ledger.count_unreserved_mandatory(pending_ids[idx + 1 :])
+        prompt = _build_wildcard_eval_prompt(sid, duo_list, sc_a)
 
         def _inv() -> dict[str, Any]:
             if dry_run:
                 ranked = sorted(duo_list, key=lambda d: -int(hashlib.sha256(sc_a[d]["script_text"].encode()).hexdigest()[:8], 16))
-                return {"parsed": {"evaluations": [{"blind_id": d, "rank": i} for i, d in enumerate(ranked, 1)]}}
-            return _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+                parsed_mock = {"evaluations": [{"blind_id": d, "rank": i} for i, d in enumerate(ranked, 1)]}
+                return {"parsed": parse_and_validate_chatgpt_rankings(parsed_mock, duo_list)}
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            try:
+                raw_res["parsed"] = parse_and_validate_chatgpt_rankings(raw_res["parsed"], duo_list)
+            except ChatGPTImportError as exc:
+                raise V2TransientApiError(f"WILDCARD_EVAL_SCHEMA_INVALID:{exc}") from exc
+            return raw_res
 
         res = _call_slot_with_ledger(ledger, "eval_wildcard_gemini", sid, rem_after, _inv)
-        parsed = parse_and_validate_chatgpt_rankings(res["parsed"], duo_list)
-        rec = {"slot_id": sid, "ranks": parsed["rank_by_blind_id"]}
+        rec = {"slot_id": sid, "ranks": res["parsed"]["rank_by_blind_id"]}
         _append_jsonl_lf(log_path, rec)
         done[sid] = rec
 
@@ -877,11 +1281,11 @@ def prod_12_eval_final_r1_gemini(out_root: pathlib.Path, model: str, max_output_
     pending_pw = [s for s in pw_slots if s[0] not in pw_done]
     pending_abs = [d for d in finalists_9 if f"ABS100_{d}" not in abs_done]
     rem_base = MANDATORY_REMAINING_AFTER_STAGE["eval_final_gemini"]
-    tot_rem = len(pending_pw) + len(pending_abs)
+    all_pending_ids = [s[0] for s in pending_pw] + [f"ABS100_{d}" for d in pending_abs]
     done_now = 0
 
     for sid, u, v, ord_ in pending_pw:
-        rem_after = rem_base + (tot_rem - 1 - done_now)
+        rem_after = rem_base + ledger.count_unreserved_mandatory(all_pending_ids[done_now + 1 :])
         done_now += 1
         sa, sb = (sc_b[u]["script_text"], sc_b[v]["script_text"]) if ord_ == "AB" else (sc_b[v]["script_text"], sc_b[u]["script_text"])
         prompt = _build_pairwise_eval_prompt(sid, sa, sb)
@@ -889,7 +1293,9 @@ def prod_12_eval_final_r1_gemini(out_root: pathlib.Path, model: str, max_output_
         def _inv() -> dict[str, Any]:
             if dry_run:
                 return {"parsed": {"preference": _mock_pair_pref(sa, sb)}}
-            return _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res["parsed"] = _normalize_pairwise_result(raw_res["parsed"])
+            return raw_res
 
         res = _call_slot_with_ledger(ledger, "eval_final_gemini", sid, rem_after, _inv)
         rec = {"slot_id": sid, "pair_key": f"{u}__{v}", "u": u, "v": v, "order": ord_, "preference": res["parsed"]["preference"]}
@@ -898,16 +1304,18 @@ def prod_12_eval_final_r1_gemini(out_root: pathlib.Path, model: str, max_output_
 
     for did in pending_abs:
         sid = f"ABS100_{did}"
-        rem_after = rem_base + (tot_rem - 1 - done_now)
+        rem_after = rem_base + ledger.count_unreserved_mandatory(all_pending_ids[done_now + 1 :])
         done_now += 1
         txt = sc_b[did]["script_text"]
-        prompt = f"漫才台本を100点満点で採点してください。\n{txt}\nJSONのみ: {{\"score_100\":85,\"comment\":\"...\"}}"
+        prompt = _build_abs100_eval_prompt(sid, txt)
 
         def _inv_a() -> dict[str, Any]:
             if dry_run:
                 sc = 80 + (int(hashlib.sha256(txt.encode()).hexdigest()[:4], 16) % 18)
                 return {"parsed": {"score_100": sc, "comment": "構成とテンポが優れている。"}}
-            return _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res["parsed"] = _normalize_abs100_result(raw_res["parsed"])
+            return raw_res
 
         res = _call_slot_with_ledger(ledger, "eval_abs100_final", sid, rem_after, _inv_a)
         rec = {"slot_id": sid, "duo_id": did, "result": res["parsed"]}
@@ -1001,18 +1409,26 @@ def prod_16_eval_grand_final_gemini(out_root: pathlib.Path, model: str, max_outp
 
     perms = [(f"GF_PERM_{i}", list(p)) for i, p in enumerate(itertools.permutations(gf3), 1)]
     pending = [x for x in perms if x[0] not in done]
+    pending_ids = [x[0] for x in pending]
     for idx, (sid, perm) in enumerate(pending):
-        rem_after = len(pending) - 1 - idx
-        prompt = "以下の3本を1〜3位に順位付けしてください。\n" + "\n".join(f"## {d}\n{sc_c[d]['script_text'][:200]}" for d in perm)
+        rem_after = ledger.count_unreserved_mandatory(pending_ids[idx + 1 :])
+        prompt = _build_grand_final_eval_prompt(sid, perm, sc_c)
 
         def _inv() -> dict[str, Any]:
             if dry_run:
                 ranked = sorted(perm, key=lambda d: -int(hashlib.sha256(sc_c[d]["script_text"].encode()).hexdigest()[:8], 16))
                 return {"parsed": {"ranking": ranked}}
-            return _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            raw_res = _live_gemini_json_call(model, prompt, max_output_tokens=max_output_tokens, temperature=0.3)
+            try:
+                validated = parse_and_validate_chatgpt_rankings(raw_res["parsed"], perm)
+            except ChatGPTImportError as exc:
+                raise V2TransientApiError(f"GRAND_FINAL_EVAL_SCHEMA_INVALID:{exc}") from exc
+            rk_sorted = [e["blind_id"] for e in sorted(validated["evaluations"], key=lambda x: x["rank"])]
+            raw_res["parsed"] = {"ranking": rk_sorted, "evaluations": validated["evaluations"]}
+            return raw_res
 
         res = _call_slot_with_ledger(ledger, "eval_grand_final_gemini", sid, rem_after, _inv)
-        rk = res["parsed"].get("ranking") or [e["blind_id"] for e in sorted(res["parsed"].get("evaluations", []), key=lambda x: x["rank"])]
+        rk = res["parsed"]["ranking"]
         rec = {"slot_id": sid, "perm": perm, "ranking": rk}
         _append_jsonl_lf(log_path, rec)
         done[sid] = rec
